@@ -1,0 +1,15 @@
+target/
+/.idea/
+/.vscode/
+.env
+.env.*
+!.env.example
+!/examples/yard/.env
+/locker.toml
+*.pem
+*.pfx
+*.p12
+*.key
+*.pk8
+.DS_Store
+**/__pycache__/

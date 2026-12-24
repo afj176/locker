@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tag Press · Locker</title>
+<style>
+:root{--ink:#18251e;--muted:#536058;--paper:#faf9f4;--lime:#c8f45a;--rule:#d7dcd4}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.45 "Segoe UI",Arial,sans-serif}
+header,main,footer{width:min(1170px,90vw);margin:auto}
+header,footer,.row,.actions,.status{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding:24px 0;border-bottom:1px solid var(--rule)}
+.logo{font-size:24px;font-weight:800;letter-spacing:-1px;display:flex;gap:10px;align-items:center}
+.status{font-size:13px;color:var(--muted);gap:8px}
+.status:before{content:"";width:8px;height:8px;border-radius:50%;background:#38844b;box-shadow:0 0 0 4px #dfefdc}
+main{padding:clamp(32px,5vw,72px) 0;display:grid;grid-template-columns:minmax(300px, .8fr) 1.35fr;gap:clamp(32px,6vw,90px)}
+h1{font:800 clamp(46px,5.4vw,78px)/1 "Segoe UI",Arial,sans-serif;letter-spacing:-.075em;margin:0 0 16px}
+p{margin:0 0 34px;color:var(--muted)}
+label,legend{font-size:14px;font-weight:650}
+input,textarea{display:block;width:100%;font-weight:400;font-family:inherit;font-size:16px;background:white;color:var(--ink);border:1px solid #c3cac2;border-radius:9px;padding:12px 14px;margin:8px 0 20px}
+input:focus,textarea:focus,button:focus-visible,a:focus-visible{outline:2px solid #478235;outline-offset:2px}
+textarea{resize:vertical;min-height:92px;line-height:1.4}
+.row label:first-child{flex:1;min-width:0}.row label+label{width:27%}
+fieldset{padding:0;margin:0 0 30px;border:0}
+legend{margin-bottom:10px;padding:0}
+.swatch{display:inline-block;cursor:pointer;margin:3px 12px 3px 3px}
+.swatch input{appearance:none;width:32px;height:32px;border-radius:50%;margin:0;padding:0;background:var(--c);border:1px solid #18251e38;cursor:pointer}
+.swatch input:checked{outline:2px solid var(--ink);outline-offset:3px}
+.actions a,.actions button{font:inherit;font-weight:650;font-size:15px;color:var(--ink);text-decoration:none;padding:14px 13px;white-space:nowrap;border-radius:11px;display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;border:1px solid var(--ink);background:transparent}
+.actions a{background:var(--ink);color:white;flex:1}.actions a:hover{background:#304237}.actions button:hover{background:#ecefe8}
+.actions a:not([href]),.actions button:disabled{pointer-events:none;opacity:.55}
+.preview{position:relative;display:grid;place-items:center;min-height:360px;border:1px solid #d2dad0;border-radius:22px;background-color:#e9eee7;background-image:radial-gradient(#aabbad 0.8px,transparent 0.9px);background-size:17px 17px;isolation:isolate;overflow:hidden}
+.mono,footer{font:600 12px/1.45 Consolas,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.preview .mono{position:absolute;top:25px;left:27px}
+.preview .size{left:auto;right:27px}
+#tag{width:81%;display:block;transform:rotate(-5deg);filter:drop-shadow(1px 3px 1px #24351433) drop-shadow(0 22px 13px #3746342b)}
+#state{position:absolute;bottom:22px;text-align:center;font-size:13px;color:#3a5140;background:#e9eee7;padding:4px 10px;border-radius:6px}
+footer{border-top:1px solid var(--rule);padding:20px 0 32px;font-size:11px;flex-wrap:wrap}
+@media(max-width:800px){main{display:flex;flex-direction:column;gap:26px}.preview{min-height:clamp(280px,64vw,440px);order:-1}header{padding:15px 0}main{padding-top:24px}.preview .mono{top:14px;font-size:10px}#state{bottom:10px}p{margin-bottom:22px}}
+@media(max-width:340px){.actions{display:grid;grid-template-columns:1fr}}
+@media print{header,footer,form,.preview span{display:none!important}main,.preview{display:block;background:none;border:0;margin:0;padding:0}#tag{filter:none;transform:none;width:100mm}}
+</style>
+</head>
+<body>
+<header><div class="logo"><svg width="34" height="38" viewBox="0 0 36 40" aria-hidden="true"><rect x="3" y="2" width="30" height="35" rx="6" fill="#c8f45a" stroke="#18251e" stroke-width="2.5"/><path d="M12 8h12M12 12h12M9 20v6M16 26q4 4 8 0M10 37v2M26 37v2" stroke="#18251e" stroke-width="2.5" stroke-linecap="round" fill="none"/><circle cx="17" cy="21" r="1.8"/><circle cx="24" cy="21" r="1.8"/></svg>Locker</div>
+<div class="status">Running locally</div></header>
+<main>
+<form autocomplete="off">
+<h1>Tag Press</h1>
+<p>Make a QR label for the things you keep.</p>
+<div class="row">
+<label>Contents<input name="title" value="Camera kit" maxlength="18" required></label>
+<label>Tag no.<input name="number" value="027" maxlength="8" required></label>
+</div>
+<label>QR link or note<textarea name="payload" rows="3" required maxlength="240">Camera kit · Shelf 3
+Body, two lenses, charger and spare battery.</textarea></label>
+<fieldset><legend>Label color</legend>
+<label class="swatch" style="--c:#c8f45a"><input type="radio" name="color" value="citrus" aria-label="Citrus" checked></label>
+<label class="swatch" style="--c:#99ccff"><input type="radio" name="color" value="sky" aria-label="Sky"></label>
+<label class="swatch" style="--c:#ff926c"><input type="radio" name="color" value="coral" aria-label="Coral"></label>
+<label class="swatch" style="--c:#faf8ee"><input type="radio" name="color" value="paper" aria-label="Paper"></label>
+</fieldset>
+<div class="actions"><a id="download" download="locker-tag.svg"><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 2v11m-5-5 5 5 5-5M3 13v4h14v-4"/></svg>Download SVG</a><button type="button" disabled>Print label</button></div>
+</form>
+<div class="preview"><span class="mono">Live proof</span><span class="mono size">100 × 47 mm</span><img id="tag" alt="Your printable QR label"><span id="state" role="status">Preparing your label…</span></div>
+</main>
+<footer><span>Locker · Native build</span><span>Local processing · No saved labels</span></footer>
+<script>
+const form=document.querySelector('form'), tag=document.querySelector('#tag'),save=document.querySelector('#download'),printButton=document.querySelector('button'),state=document.querySelector('#state');
+let url,version=0,timer;
+function refresh(){
+  const id=++version;
+  clearTimeout(timer);
+  save.removeAttribute('href');printButton.disabled=true;
+  const data=Object.fromEntries(new FormData(form));
+  if(Object.values(data).some(v=>!v.trim())){state.textContent="Fill in each field to update the label.";return;}
+  state.textContent="Updating…";
+  timer=setTimeout(async()=>{
+    try{
+      const res=await fetch('/label',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+      if(!res.ok)throw Error();
+      const body=await res.blob();
+      if(id!==version)return;
+      if(url)URL.revokeObjectURL(url);
+      url=URL.createObjectURL(body);
+      tag.src=url;
+      await tag.decode();
+      if(id!==version)return;
+      save.href=url;printButton.disabled=false;
+      state.textContent="Ready to print";
+    }catch{if(id===version)state.textContent="Couldn’t create the label. Check the fields and server.";}
+  },120);
+}
+form.addEventListener('input',refresh);
+form.addEventListener('submit',e=>e.preventDefault());
+printButton.onclick=()=>window.print();
+refresh();
+</script>
+</body>
+</html>

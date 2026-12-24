@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 152 152" role="img" aria-labelledby="title">
+  <title id="title">Latch, Locker's mint-green foreman, waving in a yellow hard hat</title>
+  <ellipse cx="74" cy="137" rx="50" ry="5.5" fill="#162c40" opacity=".17"/>
+  <g stroke="#142e40" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M51 114v14m37-14v14" fill="none" stroke-width="9"/>
+    <path d="M56 134H36c0-12 20-13 20-5zm28 0h20c0-12-20-13-20-5z" fill="#ffb433"/>
+    <path d="M36 77Q16 77 19 99m84-15q23 1 25-19" fill="none" stroke-width="7"/>
+    <path d="M126 67c-4-2-12-10-7-14 3-2 6 3 6 3l3-9q3-5 6-1l-1 10q8-6 8 0-1 11-15 11zM15 108c-9-2-6-17 3-17 7 0 13 12 6 14l-3-2q0 7-6 5z" fill="#fffbed"/>
+    <rect x="32" y="33" width="81" height="86" rx="11" fill="#279f94"/>
+    <rect x="30" y="33" width="72" height="86" rx="10" fill="#7ee7c3"/>
+    <path d="M37 56v44" stroke="#c4f9dd" stroke-width="3"/>
+    <path d="M56 99h20m-20 8h20" stroke-width="3.8"/>
+    <rect x="89" y="86" width="7" height="16" rx="3.5" fill="#fffbed" stroke-width="3"/>
+    <path d="M49 65v6m32-6v6" stroke-width="7"/>
+    <path d="M59 75q6 9 12 0" fill="none" stroke-width="3.8"/>
+    <path d="M43 78h6m32 0h6" stroke="#ff8573" stroke-width="4"/>
+    <path d="M33 41a38 30 0 0 1 76 0z" fill="#ffb433"/>
+    <path d="M46 33q2-7 9-9" fill="none" stroke="#fff1a4" stroke-width="5"/>
+    <path d="M63 30V15q0-6 7-6h2q7 0 7 6v15" fill="#ffd55d"/>
+    <rect x="23" y="38" width="94" height="11" rx="5.5" fill="#ffd55d"/>
+    <path d="M122 32l6-6m-9-4 2-6m15 24 6-1" fill="none" stroke="#f49740" stroke-width="4"/>
+  </g>
+</svg>

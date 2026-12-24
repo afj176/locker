@@ -1,0 +1,13 @@
+# The front desk waits for both workers to start.
+[cache]
+image = "redis:7-alpine"
+volumes = ["cache:/data"]
+
+[queue]
+image = "rabbitmq:4-alpine"
+
+[web]
+image = "nginx:alpine"
+ports = ["8080:80"]
+after = ["cache", "queue"]
+env = { NGINX_ENTRYPOINT_QUIET_LOGS = "1" }

@@ -1,0 +1,436 @@
+//! Per-user package lifecycle. No project data is owned by the updater.
+mod feed;
+mod remove;
+
+use anyhow::{Context, Result, ensure};
+use clap::{Args, ValueEnum};
+use serde::{Deserialize, Serialize};
+use std::{
+    env,
+    fs::{self, File},
+    io::Write,
+    path::PathBuf,
+    process::{Command, Stdio},
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+const DAY: u64 = 86400;
+
+#[derive(Args)]
+pub struct Install {
+    /// HTTPS release root or a local signed channel
+    #[arg(long,default_value=feed::STABLE)]
+    from: String,
+    /// Install without running a project
+    #[arg(long,conflicts_with_all=["demo","file"])]
+    install_only: bool,
+    /// Serve the included welcome project on localhost port 8090
+    #[arg(long, conflicts_with = "file")]
+    demo: bool,
+    /// Leave the Windows user PATH unchanged
+    #[arg(long)]
+    no_path: bool,
+    /// Disable automatic updates on this installation
+    #[arg(long)]
+    manual: bool,
+    /// Defaults to locker.toml in the current directory
+    file: Option<PathBuf>,
+}
+
+#[derive(ValueEnum, Clone, Copy)]
+enum Mode {
+    On,
+    Off,
+}
+
+#[derive(Args)]
+pub struct Update {
+    /// Verify release metadata without installing it
+    #[arg(long,conflicts_with_all=["auto","status"])]
+    check: bool,
+    /// Choose an alternate signed channel
+    #[arg(long,conflicts_with_all=["auto","status"])]
+    from: Option<String>,
+    /// Enable or disable daily background updates
+    #[arg(long, value_enum, conflicts_with = "status")]
+    auto: Option<Mode>,
+    /// Show the installed version, channel and last background result
+    #[arg(long)]
+    status: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Receipt {
+    version: String,
+    source: String,
+    automatic: bool,
+    next: u64,
+    result: String,
+}
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
+struct Layout {
+    base: PathBuf,
+    cli: PathBuf,
+}
+
+impl Layout {
+    fn load() -> Result<Self> {
+        #[cfg(windows)]
+        let layout = {
+            let base = PathBuf::from(env::var_os("LOCALAPPDATA").context("missing LOCALAPPDATA")?)
+                .join("Locker/package");
+            Self {
+                cli: base.join("bin/locker.exe"),
+                base,
+            }
+        };
+        #[cfg(unix)]
+        let layout = {
+            let home = PathBuf::from(env::var_os("HOME").context("missing HOME")?);
+            Self {
+                cli: home.join(".local/bin/locker"),
+                base: home.join(".local/share/locker"),
+            }
+        };
+        ensure!(
+            layout.base.is_absolute(),
+            "expected absolute user directory"
+        );
+        Ok(layout)
+    }
+    fn managed(&self) -> Result<()> {
+        let exe = env::current_exe()?.canonicalize()?;
+        ensure!(
+            self.cli
+                .canonicalize()
+                .context("run the installed Locker CLI")?
+                == exe,
+            "run the installed Locker CLI"
+        );
+        #[cfg(unix)]
+        {
+            let dir = exe.parent().context("missing installed directory")?;
+            let releases = self.base.join("releases");
+            ensure!(
+                self.cli.is_symlink()
+                    && !releases.is_symlink()
+                    && dir.parent() == Some(releases.canonicalize()?.as_path())
+                    && dir.join(".locker-release").is_file(),
+                "not a managed Locker release"
+            );
+        }
+        #[cfg(windows)]
+        ensure!(
+            !self.cli.is_symlink()
+                && !self.base.join("bin").is_symlink()
+                && fs::read_to_string(self.base.join("installed.sha256"))?
+                    .trim()
+                    .eq_ignore_ascii_case(&feed::sha256(&fs::read(&exe)?)),
+            "installed CLI has changed"
+        );
+        Ok(())
+    }
+    fn lock(&self) -> Result<File> {
+        fs::create_dir_all(&self.base)?;
+        let lock = File::options()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(self.base.join("maintenance.lock"))?;
+        lock.try_lock()
+            .context("another installation or update is running")?;
+        Ok(lock)
+    }
+    fn read(&self) -> Result<Option<Receipt>> {
+        let path = self.base.join("distribution.json");
+        if !path.try_exists()? {
+            return Ok(None);
+        }
+        Ok(Some(serde_json::from_slice(&fs::read(path)?)?))
+    }
+    fn save(&self, name: &str, bytes: &[u8]) -> Result<()> {
+        let mut file = tempfile::NamedTempFile::new_in(&self.base)?;
+        file.write_all(bytes)?;
+        file.as_file().sync_all()?;
+        file.persist(self.base.join(name))?;
+        Ok(())
+    }
+    fn record(&self, receipt: &Receipt) -> Result<()> {
+        self.save("distribution.json", &serde_json::to_vec_pretty(receipt)?)
+    }
+    fn floor(&self) -> Result<[u32; 3]> {
+        let path = self.base.join("release-floor");
+        let mut value = feed::version(VERSION)?;
+        if path.try_exists()? {
+            value = value.max(feed::version(fs::read_to_string(path)?.trim())?);
+        }
+        if let Some(saved) = self.read()? {
+            value = value.max(feed::version(&saved.version)?);
+        }
+        Ok(value)
+    }
+    fn apply(&self, source: &str, release: &feed::Release, no_path: bool) -> Result<()> {
+        let data = release.download(source)?;
+        let temp = tempfile::Builder::new()
+            .prefix(".locker-update-")
+            .tempdir_in(&self.base)?;
+        let file = temp.path().join(feed::artifact());
+        File::create_new(&file)?.write_all(&data)?;
+        #[cfg(windows)]
+        let mut cmd = Command::new(&file);
+        #[cfg(unix)]
+        let mut cmd = {
+            let mut cmd = Command::new("/bin/sh");
+            cmd.arg(&file);
+            cmd
+        };
+        if cfg!(windows) && no_path {
+            cmd.arg("--no-path");
+        }
+        let status = cmd
+            .arg("--install-only")
+            .env("LOCKER_VERIFIED_INSTALL", "1")
+            .env("LOCKER_EXPECTED_VERSION", &release.version)
+            .stdin(Stdio::null())
+            .status()?;
+        ensure!(
+            status.success(),
+            "installer failed for Locker {}",
+            release.version
+        );
+        let check = Command::new(&self.cli).arg("--version").output()?;
+        ensure!(
+            check.status.success()
+                && String::from_utf8_lossy(&check.stdout).trim()
+                    == format!("locker {}", release.version),
+            "unexpected installed CLI version"
+        );
+        self.save("release-floor", release.version.as_bytes())?;
+        Ok(())
+    }
+}
+
+fn current(source: &str, floor: [u32; 3]) -> Result<feed::Release> {
+    let release = feed::latest(source)?;
+    ensure!(
+        feed::version(&release.version)? >= floor,
+        "refusing rollback to Locker {}",
+        release.version
+    );
+    Ok(release)
+}
+
+pub fn install(args: Install) -> Result<u8> {
+    let paths = Layout::load()?;
+    let source = feed::normalize(&args.from)?;
+    let project = args.file.unwrap_or_else(|| PathBuf::from("locker.toml"));
+    ensure!(
+        args.install_only || args.demo || project.is_file(),
+        "no project file. Use --demo or --install-only"
+    );
+    let lock = paths.lock()?;
+    let release = current(&source, paths.floor()?)?;
+    println!(
+        "Verified Locker {} for {}",
+        release.version,
+        std::env::consts::ARCH
+    );
+    paths.apply(&source, &release, args.no_path)?;
+    paths.record(&Receipt {
+        version: release.version,
+        source,
+        automatic: !args.manual,
+        next: now() + DAY,
+        result: "installed".into(),
+    })?;
+    drop(lock);
+    if args.install_only {
+        return Ok(0);
+    }
+    let file = if args.demo {
+        let dir = paths.base.join("welcome");
+        fs::create_dir_all(&dir)?;
+        let path = dir.join("locker.toml");
+        let demo = include_bytes!("../../examples/welcome/locker.toml");
+        if !path.try_exists()? {
+            File::create_new(&path)?.write_all(demo)?;
+        }
+        ensure!(
+            fs::read(&path)? == demo,
+            "welcome file has local edits. Refusing to execute it automatically"
+        );
+        path
+    } else {
+        project
+    };
+    let status = Command::new(&paths.cli)
+        .args(["up", "-f"])
+        .arg(file)
+        .status()?;
+    if args.demo && status.success() {
+        println!("Open http://127.0.0.1:8090/  |  Stop with locker down -p welcome");
+    }
+    Ok(status.code().and_then(|n| n.try_into().ok()).unwrap_or(125))
+}
+
+// Direct offline installers also participate in the stable channel.
+pub fn register() -> Result<u8> {
+    let paths = Layout::load()?;
+    let _lock = paths.lock()?;
+    paths.managed()?;
+    ensure!(
+        feed::version(VERSION)? >= paths.floor()?,
+        "older release than this installation"
+    );
+    let old = paths.read()?;
+    paths.save("release-floor", VERSION.as_bytes())?;
+    paths.record(&Receipt {
+        version: VERSION.into(),
+        automatic: old.as_ref().is_none_or(|v| v.automatic),
+        source: old.map_or_else(|| feed::STABLE.into(), |v| v.source),
+        next: now() + DAY,
+        result: "direct installation".into(),
+    })?;
+    Ok(0)
+}
+
+fn refresh(paths: &Layout, receipt: &mut Receipt, source: &str, check: bool) -> Result<()> {
+    let release = current(source, paths.floor()?)?;
+    let newer = feed::version(&release.version)? > feed::version(&receipt.version)?;
+    if check {
+        if newer {
+            println!(
+                "Locker {} available (installed {})",
+                release.version, receipt.version
+            );
+        } else {
+            println!("Locker {} is current", receipt.version);
+        }
+        return Ok(());
+    }
+    receipt.result = if newer {
+        paths.apply(source, &release, true)?;
+        receipt.version = release.version;
+        format!("updated to Locker {}", receipt.version)
+    } else {
+        format!("Locker {} is current", receipt.version)
+    };
+    receipt.source = source.into();
+    receipt.next = now() + DAY;
+    paths.record(receipt)?;
+    println!("{}", receipt.result);
+    Ok(())
+}
+
+pub fn update(args: Update) -> Result<u8> {
+    let paths = Layout::load()?;
+    let _lock = paths.lock()?;
+    paths.managed()?;
+    let mut receipt = paths
+        .read()?
+        .context("missing installation receipt. Run locker install again")?;
+    if let Some(mode) = args.auto {
+        receipt.automatic = matches!(mode, Mode::On);
+        receipt.next = 0;
+        paths.record(&receipt)?;
+    }
+    if args.status || args.auto.is_some() {
+        println!(
+            "Locker {}\n  source    {}\n  automatic {}\n  last      {}",
+            receipt.version,
+            receipt.source,
+            if receipt.automatic { "on" } else { "off" },
+            receipt.result
+        );
+        return Ok(0);
+    }
+    let source = feed::normalize(args.from.as_deref().unwrap_or(&receipt.source))?;
+    refresh(&paths, &mut receipt, &source, args.check)?;
+    Ok(0)
+}
+
+pub fn schedule() {
+    if env::var_os("LOCKER_NO_UPDATE").is_some() {
+        return;
+    }
+    let Ok(paths) = Layout::load() else { return };
+    let Ok(Some(receipt)) = paths.read() else {
+        return;
+    };
+    if !receipt.automatic || now() < receipt.next || paths.managed().is_err() {
+        return;
+    }
+    let mut task = Command::new(&paths.cli);
+    task.arg("__locker_update")
+        .current_dir(&paths.base)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        task.creation_flags(0x08000000);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        task.process_group(0);
+    }
+    // The initiating CLI is short-lived. The OS reaps the detached checker.
+    let _ = task.spawn();
+}
+
+pub fn background() -> Result<u8> {
+    let paths = Layout::load()?;
+    let _lock = paths.lock()?;
+    paths.managed()?;
+    let Some(mut receipt) = paths.read()? else {
+        return Ok(0);
+    };
+    if !receipt.automatic || now() < receipt.next {
+        return Ok(0);
+    }
+    let source = receipt.source.clone();
+    receipt.next = now() + 3600;
+    receipt.result = "checking".into();
+    paths.record(&receipt)?;
+    if let Err(e) = refresh(&paths, &mut receipt, &source, false) {
+        receipt.result = format!("update failed: {e}");
+        paths.record(&receipt)?;
+        return Err(e);
+    }
+    Ok(0)
+}
+
+pub fn uninstall() -> Result<u8> {
+    let paths = Layout::load()?;
+    let _lock = paths.lock()?;
+    paths.managed()?;
+    remove::installed(&paths)?;
+    let receipt = paths.base.join("distribution.json");
+    if receipt.try_exists()? {
+        fs::remove_file(receipt)?;
+    }
+    let demo = paths.base.join("welcome/locker.toml");
+    if !paths.base.join("welcome").is_symlink()
+        && !demo.is_symlink()
+        && fs::read(&demo)
+            .is_ok_and(|data| data == include_bytes!("../../examples/welcome/locker.toml"))
+    {
+        fs::remove_file(&demo)?;
+        let _ = fs::remove_dir(paths.base.join("welcome"));
+    }
+    println!(
+        "Removed the CLI and automatic updates. Running projects, images and volumes are preserved. Reinstall to manage them."
+    );
+    Ok(0)
+}

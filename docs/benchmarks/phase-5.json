@@ -1,0 +1,85 @@
+{
+  "platform": "Windows x64, running Locker WSL2, debug CLI and release Linux runtime",
+  "test": "balanced_recovery_scaling_and_rolling_updates_under_traffic",
+  "source": "tests/replicas.rs",
+  "image": "python:3.13-alpine",
+  "replicas": 3,
+  "cpusPerReplica": 0.5,
+  "memoryMiBPerReplica": 64,
+  "healthIntervalMs": 750,
+  "healthRetries": 2,
+  "attemptIntervalAfterResponseMs": 12,
+  "scaling": [
+    3,
+    4,
+    3
+  ],
+  "survivingPidsRetained": true,
+  "initialInternalOrder": [
+    "crew-1",
+    "crew-2",
+    "crew-3",
+    "crew-1",
+    "crew-2",
+    "crew-3"
+  ],
+  "recovery": [
+    {
+      "worker": "crew-3",
+      "cause": "process exit",
+      "pidBefore": 46519,
+      "pidAfter": 46682,
+      "observedHealthyMs": 953,
+      "successfulRequests": 25
+    },
+    {
+      "worker": "crew-2",
+      "cause": "failed health checks",
+      "pidBefore": 46514,
+      "pidAfter": 46863,
+      "observedHealthyMs": 3014,
+      "successfulRequests": 80
+    }
+  ],
+  "rollouts": [
+    {
+      "committed": false,
+      "durationMs": 4014,
+      "failedRequests": 0,
+      "maxResponseMs": 55,
+      "observedNewMembers": [
+        "crew-1"
+      ],
+      "requests": 226,
+      "responses": {
+        "bad": 60,
+        "blue": 166
+      },
+      "target": "bad"
+    },
+    {
+      "committed": true,
+      "durationMs": 4188,
+      "failedRequests": 0,
+      "maxResponseMs": 51,
+      "observedNewMembers": [
+        "crew-1",
+        "crew-2",
+        "crew-3"
+      ],
+      "requests": 235,
+      "responses": {
+        "blue": 68,
+        "green": 167
+      },
+      "target": "green"
+    }
+  ],
+  "inFlight": {
+    "path": "/slow",
+    "serverDelayMs": 4000,
+    "finishedRelease": "blue",
+    "committedRelease": "green"
+  },
+  "failedDeploymentRestoredOriginalPids": true
+}

@@ -1,0 +1,19 @@
+# A tiny web server at http://127.0.0.1:8080
+[web]
+image = "python:3.13-alpine"
+command = ["python", "-B", "-u", "-c", '''
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+class Hello(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain")
+        self.end_headers()
+        self.wfile.write(b"Hello from Locker!")
+
+HTTPServer(("127.0.0.1", 8000), Hello).serve_forever()
+''']
+ports = ["8080:8000"]
+memory_mb = 64
+cpus = 0.5
+pids = 16

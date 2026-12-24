@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{station} · Locker</title>
+<style>
+*{{box-sizing:border-box}}
+body{{margin:0;min-height:100vh;display:grid;place-items:center;color:#142e40;background:radial-gradient(#dbd5c5 1px,transparent 1px) 0 0/19px 19px,#f7f4e8;font:18px/1.5 system-ui}}
+main{{width:min(90%,610px);background:#fffcf1;border:3px solid;border-radius:20px;box-shadow:6px 7px;overflow:hidden}}
+header,footer{{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;font:bold 14px/1.5 Consolas,monospace;padding:16px 26px}}
+header{{background:#71e1bd;border-bottom:3px solid}}footer{{border-top:2px dashed #b4b9b5;font-size:13px}}
+section{{padding:34px 28px}}h1{{font-size:clamp(36px,7vw,60px);line-height:1;letter-spacing:-.055em;margin:8px 0 18px}}
+p{{margin:0}}b{{font:800 13px/1.5 monospace;border:2px solid;border-radius:7px;background:#ffda69;padding:4px 10px}}a{{color:inherit}}
+svg{{width:90px;float:right;margin:5px 0 10px 15px}}
+</style>
+<main>
+<header><span>LOCKER / RECEIVING</span><b>Redis · {redis}</b></header>
+<section>
+<svg viewBox="0 0 96 100" fill="#ffda69" stroke="#142e40" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+<path d="M8 26 48 7 88 26 48 47Z"/><path d="M8 26 48 47V93L8 70Z" fill="#ffbd53"/><path d="M48 47 88 26V70L48 93Z"/>
+<path d="m25 18 41 20v17l10-6V33L37 12Z" fill="#fffcf1"/><path d="m18 53 11 6m-11 3 6 3"/>
+</svg>
+<h1>{station}</h1>
+<p>{sign}</p>
+</section>
+<footer><span>{edition} · store {address}</span><a href="/health">Check connection ↗</a></footer>
+</main>
+</html>

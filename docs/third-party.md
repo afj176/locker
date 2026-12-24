@@ -1,0 +1,149 @@
+# Third-party components
+
+The Linux helper bundle and Windows guest include Alpine components. These are the package versions in the release build and links to their source recipes, including source URLs, checksums and patches. The ARM build uses the corresponding aarch64 Alpine packages.
+
+| Component | Version | License | Alpine source recipe |
+|---|---|---|---|
+| alpine-baselayout | 3.8.0-r0 | GPL-2.0-only | [alpine-baselayout](https://gitlab.alpinelinux.org/alpine/aports/-/tree/5b1304f9d08f9bd7f8780f7d0cf47f99518b6a65/main/alpine-baselayout) |
+| alpine-baselayout-data | 3.8.0-r0 | GPL-2.0-only | [alpine-baselayout](https://gitlab.alpinelinux.org/alpine/aports/-/tree/5b1304f9d08f9bd7f8780f7d0cf47f99518b6a65/main/alpine-baselayout) |
+| alpine-keys | 2.6-r0 | MIT | [alpine-keys](https://gitlab.alpinelinux.org/alpine/aports/-/tree/b9f23becced4d7b3ccc0fa0f28530243ccd314a0/main/alpine-keys) |
+| alpine-release | 3.25.1-r0 | MIT | [alpine-base](https://gitlab.alpinelinux.org/alpine/aports/-/tree/23591324c1a3658d08c79dbf8ddda4dec89627a4/main/alpine-base) |
+| apk-tools | 3.0.12-r0 | GPL-2.0-only | [apk-tools](https://gitlab.alpinelinux.org/alpine/aports/-/tree/74d7fe0883904788d06129b5afcdb6fc6e7a33ea/main/apk-tools) |
+| busybox | 1.38.0-r9 | GPL-2.0-only | [busybox](https://gitlab.alpinelinux.org/alpine/aports/-/tree/670c4c332e98ff2e88db95867c088c82161d1cf5/main/busybox) |
+| busybox-binsh | 1.38.0-r9 | GPL-2.0-only | [busybox](https://gitlab.alpinelinux.org/alpine/aports/-/tree/670c4c332e98ff2e88db95867c088c82161d1cf5/main/busybox) |
+| ca-certificates-bundle | 20261020-r0 | MPL-2.0 AND MIT | [ca-certificates](https://gitlab.alpinelinux.org/alpine/aports/-/tree/1c5642bff0a86736a8ae3a78f13977867add64ff/main/ca-certificates) |
+| glib | 2.90.2-r0 | LGPL-2.1-or-later | [glib](https://gitlab.alpinelinux.org/alpine/aports/-/tree/fa4232ca1f91623a9a0ddc8c22818f2b38c5895d/main/glib) |
+| libapk | 3.0.12-r0 | GPL-2.0-only | [apk-tools](https://gitlab.alpinelinux.org/alpine/aports/-/tree/74d7fe0883904788d06129b5afcdb6fc6e7a33ea/main/apk-tools) |
+| libblkid | 2.42.4-r3 | LGPL-2.1-or-later | [util-linux](https://gitlab.alpinelinux.org/alpine/aports/-/tree/087ea48145e24307010ba91f403c5ff8f402568c/main/util-linux) |
+| libcrypto3 | 3.5.10-r0 | Apache-2.0 | [openssl](https://gitlab.alpinelinux.org/alpine/aports/-/tree/50ad5d792191f346db948d0ca6614c561e3d3b4b/main/openssl) |
+| libeconf | 0.8.8-r0 | MIT | [libeconf](https://gitlab.alpinelinux.org/alpine/aports/-/tree/5eca3b0c3affd6256661bd6c5e1ba83e705b4f9a/main/libeconf) |
+| libffi | 3.8.3-r0 | MIT | [libffi](https://gitlab.alpinelinux.org/alpine/aports/-/tree/d99c3fd8c7f7a57b42ca1d1dca5638879aac924c/main/libffi) |
+| libintl | 1.0-r0 | LGPL-2.1-or-later | [gettext](https://gitlab.alpinelinux.org/alpine/aports/-/tree/a0b12dbf67fb047e79a1b76c6dfe6f2904d0d391/main/gettext) |
+| libmount | 2.42.4-r3 | LGPL-2.1-or-later | [util-linux](https://gitlab.alpinelinux.org/alpine/aports/-/tree/087ea48145e24307010ba91f403c5ff8f402568c/main/util-linux) |
+| libseccomp | 2.6.2-r0 | LGPL-2.1-or-later | [libseccomp](https://gitlab.alpinelinux.org/alpine/aports/-/tree/1873f25f664d77b27f5fec97e36e735d41821b31/main/libseccomp) |
+| libslirp | 4.9.8-r0 | BSD-3-Clause | [libslirp](https://gitlab.alpinelinux.org/alpine/aports/-/tree/c964aa1a2f253e294b884ad7b95c5c4b899b8c21/main/libslirp) |
+| libssl3 | 3.5.10-r0 | Apache-2.0 | [openssl](https://gitlab.alpinelinux.org/alpine/aports/-/tree/50ad5d792191f346db948d0ca6614c561e3d3b4b/main/openssl) |
+| musl | 1.2.6-r7 | MIT | [musl](https://gitlab.alpinelinux.org/alpine/aports/-/tree/68e3a21a1aa6cc7d2b493f6dcf2e3489d85bccac/main/musl) |
+| musl-utils | 1.2.6-r7 | MIT AND BSD-2-Clause AND GPL-2.0-or-later | [musl](https://gitlab.alpinelinux.org/alpine/aports/-/tree/68e3a21a1aa6cc7d2b493f6dcf2e3489d85bccac/main/musl) |
+| pcre2 | 10.49-r0 | BSD-3-Clause | [pcre2](https://gitlab.alpinelinux.org/alpine/aports/-/tree/da48785f59e5dda94cfe8e5017f13499dbde6e8d/main/pcre2) |
+| scanelf | 1.3.11-r0 | GPL-2.0-only | [pax-utils](https://gitlab.alpinelinux.org/alpine/aports/-/tree/b52be3442ea62ff9338745ccac4792fd4c57ab46/main/pax-utils) |
+| slirp4netns | 1.3.8-r0 | GPL-2.0-or-later | [slirp4netns](https://gitlab.alpinelinux.org/alpine/aports/-/tree/e4c7aa944b9aee1add5ca445ae82abbdbfa69a36/community/slirp4netns) |
+| ssl_client | 1.38.0-r9 | GPL-2.0-only | [busybox](https://gitlab.alpinelinux.org/alpine/aports/-/tree/670c4c332e98ff2e88db95867c088c82161d1cf5/main/busybox) |
+| zlib | 1.4-r0 | Zlib | [zlib](https://gitlab.alpinelinux.org/alpine/aports/-/tree/b2950bb0ed4be3c96c018350a4d1848316bf211c/main/zlib) |
+
+The Mac installer downloads [Lima](https://github.com/lima-vm/lima/tree/v2.3.2) and a [Debian cloud image](https://cloud.debian.org/images/cloud/trixie/) separately.
+
+## Rust dependencies
+
+The following table includes build and test dependencies. Refer to each archive for its license files, authors and copyright notices. [Cargo.lock](../Cargo.lock) pins the source checksums.
+
+| Component | Version | License |
+|---|---|---|
+| [adler2](https://crates.io/api/v1/crates/adler2/2.0.1/download) | 2.0.1 | 0BSD OR MIT OR Apache-2.0 |
+| [anstream](https://crates.io/api/v1/crates/anstream/1.0.1/download) | 1.0.1 | MIT OR Apache-2.0 |
+| [anstyle](https://crates.io/api/v1/crates/anstyle/1.0.15/download) | 1.0.15 | MIT OR Apache-2.0 |
+| [anstyle-parse](https://crates.io/api/v1/crates/anstyle-parse/1.0.1/download) | 1.0.1 | MIT OR Apache-2.0 |
+| [anstyle-query](https://crates.io/api/v1/crates/anstyle-query/1.1.6/download) | 1.1.6 | MIT OR Apache-2.0 |
+| [anstyle-wincon](https://crates.io/api/v1/crates/anstyle-wincon/3.0.12/download) | 3.0.12 | MIT OR Apache-2.0 |
+| [anyhow](https://crates.io/api/v1/crates/anyhow/1.0.105/download) | 1.0.105 | MIT OR Apache-2.0 |
+| [base64](https://crates.io/api/v1/crates/base64/0.22.1/download) | 0.22.1 | MIT OR Apache-2.0 |
+| [base64](https://crates.io/api/v1/crates/base64/0.23.1/download) | 0.23.1 | MIT OR Apache-2.0 |
+| [bitflags](https://crates.io/api/v1/crates/bitflags/2.13.2/download) | 2.13.2 | MIT OR Apache-2.0 |
+| [block-buffer](https://crates.io/api/v1/crates/block-buffer/0.10.4/download) | 0.10.4 | MIT OR Apache-2.0 |
+| [bytes](https://crates.io/api/v1/crates/bytes/1.12.2/download) | 1.12.2 | MIT |
+| [cc](https://crates.io/api/v1/crates/cc/1.15.0/download) | 1.15.0 | MIT OR Apache-2.0 |
+| [cfg-if](https://crates.io/api/v1/crates/cfg-if/1.0.5/download) | 1.0.5 | MIT OR Apache-2.0 |
+| [clap](https://crates.io/api/v1/crates/clap/4.6.10/download) | 4.6.10 | MIT OR Apache-2.0 |
+| [clap_builder](https://crates.io/api/v1/crates/clap_builder/4.6.10/download) | 4.6.10 | MIT OR Apache-2.0 |
+| [clap_derive](https://crates.io/api/v1/crates/clap_derive/4.6.9/download) | 4.6.9 | MIT OR Apache-2.0 |
+| [clap_lex](https://crates.io/api/v1/crates/clap_lex/1.1.2/download) | 1.1.2 | MIT OR Apache-2.0 |
+| [colorchoice](https://crates.io/api/v1/crates/colorchoice/1.0.6/download) | 1.0.6 | MIT OR Apache-2.0 |
+| [cpufeatures](https://crates.io/api/v1/crates/cpufeatures/0.2.17/download) | 0.2.17 | MIT OR Apache-2.0 |
+| [crc32fast](https://crates.io/api/v1/crates/crc32fast/1.5.6/download) | 1.5.6 | MIT OR Apache-2.0 |
+| [crypto-common](https://crates.io/api/v1/crates/crypto-common/0.1.7/download) | 0.1.7 | MIT OR Apache-2.0 |
+| [digest](https://crates.io/api/v1/crates/digest/0.10.7/download) | 0.10.7 | MIT OR Apache-2.0 |
+| [equivalent](https://crates.io/api/v1/crates/equivalent/1.0.3/download) | 1.0.3 | Apache-2.0 OR MIT |
+| [errno](https://crates.io/api/v1/crates/errno/0.3.15/download) | 0.3.15 | MIT OR Apache-2.0 |
+| [fastrand](https://crates.io/api/v1/crates/fastrand/2.5.0/download) | 2.5.0 | Apache-2.0 OR MIT |
+| [filetime](https://crates.io/api/v1/crates/filetime/0.2.30/download) | 0.2.30 | MIT/Apache-2.0 |
+| [find-msvc-tools](https://crates.io/api/v1/crates/find-msvc-tools/0.1.18/download) | 0.1.18 | MIT OR Apache-2.0 |
+| [flate2](https://crates.io/api/v1/crates/flate2/1.1.11/download) | 1.1.11 | MIT OR Apache-2.0 |
+| [generic-array](https://crates.io/api/v1/crates/generic-array/0.14.7/download) | 0.14.7 | MIT |
+| [getrandom](https://crates.io/api/v1/crates/getrandom/0.2.17/download) | 0.2.17 | MIT OR Apache-2.0 |
+| [getrandom](https://crates.io/api/v1/crates/getrandom/0.4.4/download) | 0.4.4 | MIT OR Apache-2.0 |
+| [glob](https://crates.io/api/v1/crates/glob/0.3.4/download) | 0.3.4 | MIT OR Apache-2.0 |
+| [hashbrown](https://crates.io/api/v1/crates/hashbrown/0.17.2/download) | 0.17.2 | MIT OR Apache-2.0 |
+| [heck](https://crates.io/api/v1/crates/heck/0.5.0/download) | 0.5.0 | MIT OR Apache-2.0 |
+| [http](https://crates.io/api/v1/crates/http/1.6.0/download) | 1.6.0 | MIT OR Apache-2.0 |
+| [httparse](https://crates.io/api/v1/crates/httparse/1.10.1/download) | 1.10.1 | MIT OR Apache-2.0 |
+| [indexmap](https://crates.io/api/v1/crates/indexmap/2.15.0/download) | 2.15.0 | Apache-2.0 OR MIT |
+| [is_terminal_polyfill](https://crates.io/api/v1/crates/is_terminal_polyfill/1.70.2/download) | 1.70.2 | MIT OR Apache-2.0 |
+| [itoa](https://crates.io/api/v1/crates/itoa/1.0.19/download) | 1.0.19 | MIT OR Apache-2.0 |
+| [libc](https://crates.io/api/v1/crates/libc/0.2.192/download) | 0.2.192 | MIT OR Apache-2.0 |
+| [linux-raw-sys](https://crates.io/api/v1/crates/linux-raw-sys/0.12.1/download) | 0.12.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
+| [log](https://crates.io/api/v1/crates/log/0.4.35/download) | 0.4.35 | MIT OR Apache-2.0 |
+| [memchr](https://crates.io/api/v1/crates/memchr/2.8.4/download) | 2.8.4 | Unlicense OR MIT |
+| [miniz_oxide](https://crates.io/api/v1/crates/miniz_oxide/0.9.1/download) | 0.9.1 | MIT OR Zlib OR Apache-2.0 |
+| [mio](https://crates.io/api/v1/crates/mio/1.2.6/download) | 1.2.6 | MIT |
+| [once_cell](https://crates.io/api/v1/crates/once_cell/1.21.4/download) | 1.21.4 | MIT OR Apache-2.0 |
+| [once_cell_polyfill](https://crates.io/api/v1/crates/once_cell_polyfill/1.70.2/download) | 1.70.2 | MIT OR Apache-2.0 |
+| [percent-encoding](https://crates.io/api/v1/crates/percent-encoding/2.3.2/download) | 2.3.2 | MIT OR Apache-2.0 |
+| [pin-project-lite](https://crates.io/api/v1/crates/pin-project-lite/0.2.19/download) | 0.2.19 | Apache-2.0 OR MIT |
+| [proc-macro2](https://crates.io/api/v1/crates/proc-macro2/1.0.107/download) | 1.0.107 | MIT OR Apache-2.0 |
+| [quote](https://crates.io/api/v1/crates/quote/1.0.47/download) | 1.0.47 | MIT OR Apache-2.0 |
+| [r-efi](https://crates.io/api/v1/crates/r-efi/7.2.0/download) | 7.2.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later |
+| [ring](https://crates.io/api/v1/crates/ring/0.17.14/download) | 0.17.14 | Apache-2.0 AND ISC |
+| [rustix](https://crates.io/api/v1/crates/rustix/1.1.7/download) | 1.1.7 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
+| [rustls](https://crates.io/api/v1/crates/rustls/0.23.49/download) | 0.23.49 | Apache-2.0 OR ISC OR MIT |
+| [rustls-pki-types](https://crates.io/api/v1/crates/rustls-pki-types/1.16.0/download) | 1.16.0 | MIT OR Apache-2.0 |
+| [rustls-webpki](https://crates.io/api/v1/crates/rustls-webpki/0.103.17/download) | 0.103.17 | ISC |
+| [ryu](https://crates.io/api/v1/crates/ryu/1.0.23/download) | 1.0.23 | Apache-2.0 OR BSL-1.0 |
+| [serde](https://crates.io/api/v1/crates/serde/1.0.230/download) | 1.0.230 | MIT OR Apache-2.0 |
+| [serde_core](https://crates.io/api/v1/crates/serde_core/1.0.230/download) | 1.0.230 | MIT OR Apache-2.0 |
+| [serde_derive](https://crates.io/api/v1/crates/serde_derive/1.0.230/download) | 1.0.230 | MIT OR Apache-2.0 |
+| [serde_json](https://crates.io/api/v1/crates/serde_json/1.0.157/download) | 1.0.157 | MIT OR Apache-2.0 |
+| [serde_spanned](https://crates.io/api/v1/crates/serde_spanned/1.1.3/download) | 1.1.3 | MIT OR Apache-2.0 |
+| [serde_yaml_ng](https://crates.io/api/v1/crates/serde_yaml_ng/0.10.0/download) | 0.10.0 | MIT |
+| [sha2](https://crates.io/api/v1/crates/sha2/0.10.9/download) | 0.10.9 | MIT OR Apache-2.0 |
+| [shlex](https://crates.io/api/v1/crates/shlex/2.0.1/download) | 2.0.1 | MIT OR Apache-2.0 |
+| [simd-adler32](https://crates.io/api/v1/crates/simd-adler32/0.3.10/download) | 0.3.10 | MIT |
+| [socket2](https://crates.io/api/v1/crates/socket2/0.6.7/download) | 0.6.7 | MIT OR Apache-2.0 |
+| [strsim](https://crates.io/api/v1/crates/strsim/0.11.1/download) | 0.11.1 | MIT |
+| [subtle](https://crates.io/api/v1/crates/subtle/2.6.1/download) | 2.6.1 | BSD-3-Clause |
+| [syn](https://crates.io/api/v1/crates/syn/3.0.10/download) | 3.0.10 | MIT OR Apache-2.0 |
+| [tar](https://crates.io/api/v1/crates/tar/0.4.47/download) | 0.4.47 | MIT OR Apache-2.0 |
+| [tempfile](https://crates.io/api/v1/crates/tempfile/3.27.0/download) | 3.27.0 | MIT OR Apache-2.0 |
+| [tokio](https://crates.io/api/v1/crates/tokio/1.55.0/download) | 1.55.0 | MIT |
+| [toml](https://crates.io/api/v1/crates/toml/1.2.3+spec-1.1.0/download) | 1.2.3+spec-1.1.0 | MIT OR Apache-2.0 |
+| [toml_datetime](https://crates.io/api/v1/crates/toml_datetime/1.1.3+spec-1.1.0/download) | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 |
+| [toml_parser](https://crates.io/api/v1/crates/toml_parser/1.1.7+spec-1.1.0/download) | 1.1.7+spec-1.1.0 | MIT OR Apache-2.0 |
+| [toml_writer](https://crates.io/api/v1/crates/toml_writer/1.2.0+spec-1.1.0/download) | 1.2.0+spec-1.1.0 | MIT OR Apache-2.0 |
+| [typenum](https://crates.io/api/v1/crates/typenum/1.20.1/download) | 1.20.1 | MIT OR Apache-2.0 |
+| [unicode-ident](https://crates.io/api/v1/crates/unicode-ident/1.0.27/download) | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 |
+| [unsafe-libyaml](https://crates.io/api/v1/crates/unsafe-libyaml/0.2.11/download) | 0.2.11 | MIT |
+| [untrusted](https://crates.io/api/v1/crates/untrusted/0.9.0/download) | 0.9.0 | ISC |
+| [ureq](https://crates.io/api/v1/crates/ureq/3.6.0/download) | 3.6.0 | MIT OR Apache-2.0 |
+| [ureq-proto](https://crates.io/api/v1/crates/ureq-proto/0.7.2/download) | 0.7.2 | MIT OR Apache-2.0 |
+| [utf8-zero](https://crates.io/api/v1/crates/utf8-zero/0.8.1/download) | 0.8.1 | MIT OR Apache-2.0 |
+| [utf8parse](https://crates.io/api/v1/crates/utf8parse/0.2.2/download) | 0.2.2 | Apache-2.0 OR MIT |
+| [version_check](https://crates.io/api/v1/crates/version_check/0.9.5/download) | 0.9.5 | MIT/Apache-2.0 |
+| [wasi](https://crates.io/api/v1/crates/wasi/0.11.1+wasi-snapshot-preview1/download) | 0.11.1+wasi-snapshot-preview1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
+| [webpki-roots](https://crates.io/api/v1/crates/webpki-roots/1.0.12/download) | 1.0.12 | CDLA-Permissive-2.0 |
+| [windows-link](https://crates.io/api/v1/crates/windows-link/0.2.1/download) | 0.2.1 | MIT OR Apache-2.0 |
+| [windows-link](https://crates.io/api/v1/crates/windows-link/0.101.0/download) | 0.101.0 | MIT OR Apache-2.0 |
+| [windows-sys](https://crates.io/api/v1/crates/windows-sys/0.52.0/download) | 0.52.0 | MIT OR Apache-2.0 |
+| [windows-sys](https://crates.io/api/v1/crates/windows-sys/0.61.2/download) | 0.61.2 | MIT OR Apache-2.0 |
+| [windows-sys](https://crates.io/api/v1/crates/windows-sys/0.101.0/download) | 0.101.0 | MIT OR Apache-2.0 |
+| [windows-targets](https://crates.io/api/v1/crates/windows-targets/0.52.6/download) | 0.52.6 | MIT OR Apache-2.0 |
+| [windows_aarch64_gnullvm](https://crates.io/api/v1/crates/windows_aarch64_gnullvm/0.52.6/download) | 0.52.6 | MIT OR Apache-2.0 |
+| [windows_aarch64_msvc](https://crates.io/api/v1/crates/windows_aarch64_msvc/0.52.6/download) | 0.52.6 | MIT OR Apache-2.0 |
+| [windows_i686_gnu](https://crates.io/api/v1/crates/windows_i686_gnu/0.52.6/download) | 0.52.6 | MIT OR Apache-2.0 |
+| [windows_i686_gnullvm](https://crates.io/api/v1/crates/windows_i686_gnullvm/0.52.6/download) | 0.52.6 | MIT OR Apache-2.0 |
+| [windows_i686_msvc](https://crates.io/api/v1/crates/windows_i686_msvc/0.52.6/download) | 0.52.6 | MIT OR Apache-2.0 |
+| [windows_x86_64_gnu](https://crates.io/api/v1/crates/windows_x86_64_gnu/0.52.6/download) | 0.52.6 | MIT OR Apache-2.0 |
+| [windows_x86_64_gnullvm](https://crates.io/api/v1/crates/windows_x86_64_gnullvm/0.52.6/download) | 0.52.6 | MIT OR Apache-2.0 |
+| [windows_x86_64_msvc](https://crates.io/api/v1/crates/windows_x86_64_msvc/0.52.6/download) | 0.52.6 | MIT OR Apache-2.0 |
+| [winnow](https://crates.io/api/v1/crates/winnow/1.0.5/download) | 1.0.5 | MIT |
+| [zeroize](https://crates.io/api/v1/crates/zeroize/1.9.2/download) | 1.9.2 | Apache-2.0 OR MIT |
+| [zlib-rs](https://crates.io/api/v1/crates/zlib-rs/0.6.10/download) | 0.6.10 | Zlib |
+| [zmij](https://crates.io/api/v1/crates/zmij/1.0.23/download) | 1.0.23 | MIT |

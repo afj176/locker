@@ -1,0 +1,22 @@
+[redis]
+image = "redis:7-alpine"
+command = [
+  "redis-server", "--bind", "127.0.0.1", "--dir", "/data",
+  "--appendonly", "yes", "--appendfsync", "always",
+  "--save", "", "--maxmemory", "32mb", "--maxmemory-policy", "noeviction"
+]
+volumes = ["deliveries:/data"]
+memory_mb = 96
+cpus = 0.5
+pids = 32
+
+[web]
+image = "python:3.13-alpine"
+after = ["redis"]
+files = ["server.py", "index.html", "latch.svg"]
+command = ["python", "-B", "-u", "/app/server.py"]
+env = { REDIS_HOST = "redis" }
+ports = ["8080:8000"]
+memory_mb = 64
+cpus = 0.5
+pids = 32

@@ -1,0 +1,21 @@
+# One public port, three independent workers. Change RELEASE and run locker up.
+[crew]
+image = "python:3.13-alpine"
+replicas = 3
+ports = ["8085:8000"]
+files = ["worker.py"]
+command = ["python", "-B", "-u", "/app/worker.py"]
+env = { RELEASE = "blue" }
+restart = "always"
+read_only = true
+memory_mb = 64
+cpus = 0.5
+pids = 24
+
+[crew.healthcheck]
+test = ["CMD", "python", "-B", "-c", "import http.client as h; c=h.HTTPConnection('127.0.0.1',8000,timeout=1); c.request('GET','/health'); assert c.getresponse().status == 200"]
+interval = "2s"
+start_period = "1s"
+start_interval = "200ms"
+timeout = "2s"
+retries = 2

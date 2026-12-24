@@ -1,0 +1,9 @@
+# Locker's first shift. One tiny web server on a private network.
+[web]
+image = "busybox:1.37"
+command = ["sh", "-ec", """
+echo 'Tiny crew. Real containers. Welcome to Locker!' > /tmp/index.html
+exec httpd -f -p 8000 -h /tmp
+"""]
+ports = ["8090:8000"]
+restart = "unless-stopped"

@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Locker · The Mailroom</title>
+<link rel="icon" href="/latch.svg">
+<style>
+:root{--ink:#142e40;--mint:#71e1bd;--gold:#ffd25c;--paper:#fffcf1}
+*{box-sizing:border-box}
+body{margin:0;background-color:#f7f4e8;background-image:radial-gradient(#c8cdc7 .9px,transparent .9px);background-size:19px 19px;color:var(--ink);font-family:"Segoe UI",system-ui,sans-serif}
+main{width:min(960px,92%);margin:auto;padding:clamp(28px,8vh,90px) 0 36px}
+header,footer,.brand,.signal,button,.top{display:flex;align-items:center}
+header,footer,.top{justify-content:space-between}
+header{margin-bottom:26px}
+.brand{font-weight:900;font-size:31px;letter-spacing:-1.7px;gap:7px}
+.brand img{height:53px}
+.signal,.label,footer,.top{font:700 13px/1.5 Consolas,"Courier New",monospace}
+.signal{gap:9px;padding:6px 12px;background:var(--paper);border:2px solid;border-radius:50px}
+.signal:before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;border:2px solid var(--ink);background:var(--gold)}
+.online:before{background:#32cc8a}
+.offline:before{background:tomato}
+.panel{overflow:hidden;background:var(--paper);border:3px solid;border-radius:23px;box-shadow:6px 7px var(--ink)}
+.top{padding:14px 28px;background:var(--mint);border-bottom:3px solid;letter-spacing:1.6px;text-transform:uppercase}
+.screw{display:inline-block;width:12px;height:12px;border:2px solid;background:linear-gradient(135deg,#fff 39%,var(--ink) 40%,var(--ink) 58%,#fff 59%);border-radius:50%}
+section{display:grid;grid-template-columns:1fr 46%;align-items:center;padding:46px clamp(24px,5vw,54px);gap:12px}
+h1{font-size:clamp(38px,5.25vw,64px);letter-spacing:-.065em;line-height:1.06;margin:0 0 17px;font-weight:850}
+p{margin:0 0 26px;color:#435765;line-height:1.5;font-size:17px;max-width:365px}
+.label{text-transform:uppercase;letter-spacing:1.5px}
+output{display:block;line-height:1.04;font-family:Consolas,monospace;font-size:clamp(48px,7vw,78px);font-weight:800;letter-spacing:.015em;margin:4px 0 26px;overflow-wrap:anywhere}
+button{line-height:1.2;font-family:inherit;font-weight:750;font-size:18px;gap:12px;padding:15px 26px;background:var(--gold);color:inherit;border:2.5px solid var(--ink);box-shadow:3px 4px var(--ink);border-radius:12px;cursor:pointer}
+button:hover{background:#ffde7c}button:active{box-shadow:none;transform:translate(3px,4px)}button:disabled{cursor:wait;opacity:.68}
+.art{position:relative}.art>svg{display:block;width:100%}.art>img{position:absolute;width:45%;bottom:1%;right:1%;transform:rotate(4deg)}
+footer{margin:22px 6px;color:#405662;flex-wrap:wrap;gap:10px}a{color:inherit}
+#message{min-height:22px;font-size:14px;color:#485f66;margin-top:16px}
+@media(max-width:720px){section{grid-template-columns:1fr;text-align:center;padding:30px 20px 24px}p,button{margin-inline:auto}.art{width:min(220px,75%);margin:auto}.top{padding:11px 14px;font-size:11px}.signal{font-size:11px}.brand{font-size:26px}.brand img{height:44px}footer{font-size:11px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="brand"><img src="/latch.svg" alt="">Locker</div>
+  <div id="status" class="signal" role="status">Connecting…</div>
+</header>
+<div class="panel">
+  <div class="top"><i class="screw"></i>Local delivery service<i class="screw"></i></div>
+  <section>
+    <div>
+      <h1>The Mailroom</h1>
+      <p>Send a parcel to Latch. Redis keeps the count on a named volume, even when you restart the project.</p>
+      <div class="label" id="label">Parcels delivered</div>
+      <output id="count" aria-labelledby="label">······</output>
+      <button id="deliver" type="button" disabled>
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="2" aria-hidden="true">
+          <path d="M12 2 2 7v10l10 5 10-5V7zM2 7l10 5 10-5M12 12v10M7 4.5l10 5v4"/>
+        </svg>
+        Send a parcel
+      </button>
+      <div id="message" role="status"></div>
+    </div>
+    <div class="art" aria-hidden="true">
+      <svg viewBox="0 0 380 380">
+        <circle cx="194" cy="194" r="167" fill="#e2f6e8"/>
+        <ellipse cx="192" cy="334" rx="156" ry="14" fill="#142e40" opacity=".13"/>
+        <g stroke="#142e40" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+          <path fill="#285a68" d="M61 309h24v26H61zm196 0h22v26h-22z"/>
+          <rect x="48" y="57" width="267" height="261" rx="10" fill="#288f89"/>
+          <rect x="48" y="57" width="241" height="261" rx="9" fill="#59c9ae"/>
+          <rect x="60" y="69" width="217" height="59" rx="5" fill="#9aefd1"/>
+          <rect x="83" y="87" width="171" height="17" rx="6" fill="#142e40"/>
+          <path d="M130 95V56l80-16v55z" fill="#fff5d2"/>
+          <path d="m130 56 40 23 40-39" fill="#ffdf7f"/>
+          <path d="M155 39v-14m-23 21-12-11m71-6 7-13" stroke="#f6ad30" stroke-width="6"/>
+          <g id="door"><rect x="60" y="138" width="103" height="79" rx="5" fill="#81e5c6"/><path d="M75 153h25m-25 9h25"/><rect x="136" y="169" width="12" height="21" rx="4" fill="#fff9d9"/></g>
+          <use href="#door" x="114"/><use href="#door" x="114" y="89"/>
+          <rect x="60" y="227" width="103" height="79" rx="5" fill="#235668"/>
+          <path d="m60 227-37 16v78l37-15z" fill="#b0f2d8"/>
+          <path d="M78 302v-42l26-13 43 10v45z" fill="#ffb448"/>
+          <path d="m78 260 44 11 25-14m-25 14v31" fill="none"/>
+          <path d="m95 264 28-12m-28 12v15" stroke="#ffecae" stroke-width="7"/>
+          <path d="M334 102v30m-15-15h30M27 144v20m-10-10h20" stroke="#ffb443" stroke-width="6"/>
+        </g>
+      </svg>
+      <img src="/latch.svg" alt="">
+    </div>
+  </section>
+</div>
+<footer><span>web:8000 → redis:6379</span><a href="/health">Check connection ↗</a></footer>
+</main>
+<script>
+const button=document.querySelector('#deliver'), statusLabel=document.querySelector('#status'),
+  counter=document.querySelector('#count'), message=document.querySelector('#message');
+let busy=false;
+async function update(send=false){
+  if(busy)return;
+  busy=true;
+  if(send)button.disabled=true;
+  try {
+    const response=await fetch(send?'/api/increment':'/api/count',send?{method:'POST',headers:{'X-Locker':'delivery'}}:{});
+    if(!response.ok)throw Error();
+    const {count}=await response.json();
+    counter.textContent=String(count).padStart(6,'0');
+    statusLabel.className='signal online';
+    statusLabel.textContent='Redis connected';
+    if(send)message.textContent='Parcel #'+count+' delivered.';
+    else if(button.disabled)message.textContent='';
+    button.disabled=false;
+  }catch{
+    statusLabel.className='signal offline';
+    statusLabel.textContent='Disconnected';
+    message.textContent='Checking the connection again shortly.';
+    button.disabled=true;
+  }finally{busy=false;}
+}
+button.addEventListener('click',()=>update(true));
+update();
+setInterval(()=>{if(!document.hidden)update()},5000);
+</script>
+</body>
+</html>

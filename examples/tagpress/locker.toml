@@ -1,0 +1,38 @@
+[press]
+ports = ["8084:8000"]
+memory_mb = 96
+cpus = 0.5
+pids = 32
+read_only = true
+restart = "on-failure:3"
+
+[press.healthcheck]
+test = ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=1)"]
+interval = "10s"
+start_period = "3s"
+start_interval = "150ms"
+timeout = "2s"
+
+[press.build]
+context = "site"
+
+[[press.build.stages]]
+name = "packages"
+from = "python:3.13-alpine"
+workdir = "/install"
+steps = [
+  { copy = "requirements.txt" },
+  { run = ["python", "-m", "pip", "install", "--disable-pip-version-check", "--no-cache-dir", "--no-compile", "--require-hashes", "--only-binary=:all:", "--target", "/opt/packages", "-r", "requirements.txt"] }
+]
+
+[[press.build.stages]]
+name = "release"
+from = "python:3.13-alpine"
+workdir = "/srv"
+env = { PYTHONPATH = "/opt/packages", PYTHONDONTWRITEBYTECODE = "1" }
+steps = [
+  { copy = "/opt/packages", from = "packages", to = "/opt/packages" },
+  { copy = ["index.html", "app.py"] },
+  { run = ["env", "-u", "PYTHONDONTWRITEBYTECODE", "python", "-c", "import app; assert app.smoke_test()"], network = "none" }
+]
+command = ["python", "-u", "app.py"]

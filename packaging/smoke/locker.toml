@@ -1,0 +1,12 @@
+# Exercised from a path containing spaces by the installer tests.
+[web]
+ports = ["18091:8000"]
+egress = true
+
+[web.build]
+from = "busybox:1.37"
+workdir = "/site"
+steps = [
+  { run = ["sh", "-ec", "echo 'Locker unpacked' > index.html"], network = "none" }
+]
+command = ["httpd", "-f", "-p", "8000", "-h", "/site"]

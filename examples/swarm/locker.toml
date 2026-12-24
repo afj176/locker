@@ -1,0 +1,4 @@
+[web]
+image = "nginx:alpine"
+egress = true
+replicas = 2

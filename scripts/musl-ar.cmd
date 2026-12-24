@@ -1,0 +1,1 @@
+@"%LOCKER_ZIG%" ar %*

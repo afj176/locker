@@ -1,0 +1,18 @@
+name: parcel
+services:
+  desk:
+    image: locker-local/parcel:dev
+    build:
+      context: ./web
+      target: release
+    ports: ["127.0.0.1:${PARCEL_PORT:-8083}:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=1)"]
+      interval: 10s
+      start_period: 3s
+      start_interval: 500ms
+      timeout: 2s
+    restart: on-failure:3
+    mem_limit: 96m
+    pids_limit: 32
+    cpus: 0.5

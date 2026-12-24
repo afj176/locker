@@ -1,0 +1,12 @@
+# Random marker survives both an upgrade and a complete project restart.
+[web]
+image = "busybox:1.37"
+ports = ["18092:8000"]
+volumes = ["keepsakes:/data"]
+restart = "always"
+command = ["sh", "-ec", """
+if [ ! -s /data/index.html ]; then
+    head -c 24 /dev/urandom | sha256sum > /data/index.html
+fi
+exec httpd -f -p 8000 -h /data
+"""]
