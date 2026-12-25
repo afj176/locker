@@ -39,6 +39,14 @@ pub(crate) struct Options {
     /// Include fresh verification proofs from storage owners
     #[arg(long, conflicts_with_all=["file","scale","cancel","expect"])]
     storage: bool,
+    #[arg(long,hide=true,requires_all=["pin","volume","vault_action"],conflicts_with_all=["file","scale","storage","cancel","ticket","task","identity_info","setup","add_node","remove_node"])]
+    vault: Option<PathBuf>,
+    #[arg(long, hide = true, requires = "vault")]
+    volume: Option<String>,
+    #[arg(long, hide = true, requires = "vault")]
+    vault_action: Option<String>,
+    #[arg(long, hide = true, requires = "vault")]
+    point: Option<String>,
     /// Review a native deployment, including membership changes
     #[arg(short, long, conflicts_with_all=["scale","cancel"])]
     file: Option<PathBuf>,
@@ -404,7 +412,17 @@ pub(super) fn run(options: Options) -> Result<u8> {
             .is_none_or(|pin| pin == t.operator_pin()),
         "Operator identity changed. Reconnect the fleet."
     );
-    if let Some(name) = options.ticket {
+    if let Some(dir) = options.vault {
+        let result = runtime()?.block_on(archive::desktop::operate(
+            &t,
+            &dir,
+            &options.volume.context("Choose a volume")?,
+            &options.vault_action.context("Choose an action")?,
+            options.point.as_deref(),
+            options.expect.as_deref(),
+        ))?;
+        println!("{result}");
+    } else if let Some(name) = options.ticket {
         use std::io::Write;
         std::io::stdout()
             .write_all(&t.ticket(&name, options.serial.context("Missing ticket serial")?)?)?;

@@ -511,3 +511,137 @@ fn native_lifecycle() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+#[ignore = "requires an isolated store78 cluster and desk78 SSH alias. Stops store78 and replaces both lab volumes"]
+fn remote_recovery_lifecycle() -> Result<()> {
+    let lab = PathBuf::from(env::var_os("LOCKER_TEST_LAB").context("Set LOCKER_TEST_LAB")?);
+    ensure!(
+        env::var_os("LOCKER_SSH_CONFIG").context("Missing test config")? == lab.join("config"),
+        "Use an isolated SSH config"
+    );
+    let dir = tempfile::tempdir_in(&lab)?;
+    let mut c = Connections::load(dir.path())?;
+    c.enroll(lab.join("keys/operator.locker-id"), cli(), 1)?;
+    ensure!(
+        matches!(&c.profiles[0],Profile::Fleet{project,..} if project=="store78"),
+        "Wrong lab"
+    );
+    call(&mut c, json!({"id":2,"op":"addhost","value":"desk78"}))?;
+    let wait = |c: &mut Connections| -> Result<()> {
+        let start = Instant::now();
+        loop {
+            ensure!(
+                start.elapsed() < Duration::from_secs(55),
+                "Storage took too long"
+            );
+            let v = call(c, json!({"id":34,"op":"storageprogress"}))?;
+            if v["busy"] != true {
+                ensure!(v["failed"] == false, "{v}");
+                println!("{}", v["message"]);
+                return Ok(());
+            }
+            std::thread::sleep(Duration::from_millis(80));
+        }
+    };
+    for (i, project) in [(1, "store78"), (0, "desk78test")] {
+        let open = |c: &mut Connections| -> Result<Value> {
+            let rev = c.list_id;
+            call(
+                c,
+                json!({"id":10,"op":"remoteview","revision":rev,"value":"storage","index":i}),
+            )?;
+            let v = call(
+                c,
+                json!({"id":11,"op":"storageopen","revision":10,"index":i,"instance":"ledger","project":project}),
+            )?;
+            ensure!(
+                v["guard"].is_null() && v["name"] == "ledger" && v["project"] == project,
+                "Unexpected review"
+            );
+            Ok(v)
+        };
+        let apply = |c: &mut Connections,
+                     op: &str,
+                     point: Option<&str>,
+                     confirm: Option<&str>,
+                     seconds: Option<u64>|
+         -> Result<()> {
+            let r = call(
+                c,
+                json!({"id":12,"op":"storageapply","index":i,"revision":11,"value":op,"point":point,"confirm":confirm,"seconds":seconds}),
+            )?;
+            if r["busy"] == true {
+                wait(c)?
+            }
+            Ok(())
+        };
+        println!("Checking {project}");
+        let first = open(&mut c)?;
+        if i == 1 {
+            assert_eq!(first["suggested"], 600);
+            assert_eq!(first["current"]["bytes"], 8);
+        }
+        apply(&mut c, "snapshot", None, None, None)?;
+        let v = open(&mut c)?;
+        let p = &v["snapshots"][0];
+        let key = format!(
+            "s-{}",
+            p["id"]
+                .as_str()
+                .or_else(|| p["version"].as_str())
+                .context("Snapshot missing")?
+        );
+        apply(&mut c, "verify", Some(&key), None, None)?;
+        open(&mut c)?;
+        apply(&mut c, "schedule", None, None, Some(3600))?;
+        c = Connections::load(dir.path())?;
+        c.maintain(cli());
+        wait(&mut c)?;
+        let v = open(&mut c)?;
+        assert_eq!(v["total"], 1);
+        assert_eq!(v["schedule"]["seconds"], 3600);
+        assert!(v["schedule"]["success"].as_u64().is_some_and(|t| t > 0));
+        let backup = format!(
+            "b-{}",
+            v["backups"][0]["id"].as_str().context("Backup missing")?
+        );
+        apply(&mut c, "schedule", None, None, Some(0))?;
+        let v = open(&mut c)?;
+        assert_eq!(v["schedule"]["seconds"], 0);
+        apply(&mut c, "verify", Some(&backup), None, None)?;
+        if i == 1 {
+            open(&mut c)?;
+            apply(&mut c, "scrub", None, None, None)?;
+        }
+        if open(&mut c)?["active"] == true {
+            assert!(
+                apply(
+                    &mut c,
+                    "restore",
+                    Some(&backup),
+                    Some(&format!("{project}/ledger")),
+                    None
+                )
+                .is_err()
+            );
+            open(&mut c)?;
+            apply(&mut c, "stop", None, Some(project), None)?;
+            open(&mut c)?;
+        }
+        apply(
+            &mut c,
+            "restore",
+            Some(&backup),
+            Some(&format!("{project}/ledger")),
+            None,
+        )?;
+        let v = open(&mut c)?;
+        assert_eq!(v["active"], false);
+        if i == 1 {
+            assert_eq!(v["current"]["bytes"], 8);
+        }
+        apply(&mut c, "backup", Some(&key), None, None)?;
+    }
+    Ok(())
+}

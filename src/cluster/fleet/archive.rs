@@ -2,6 +2,7 @@
 use super::*;
 use locker_core::storage::{MAX_KIB, Tree, valid_id};
 use std::io::Write;
+pub(super) mod desktop;
 
 pub(super) const CONTEXT: &[u8] = b"volume-admin-v1";
 const MANIFEST_LIMIT: usize = 4 * 1024 * 1024;
@@ -244,6 +245,7 @@ async fn export(
     name: String,
     tree: Tree,
     compress: bool,
+    quiet: bool,
 ) -> Result<String> {
     let db = blocks::Depot::open(dir)?;
     db.compress
@@ -276,11 +278,13 @@ async fn export(
     tmp.persist(dir.join(format!("{id}.json")))?;
     #[cfg(unix)]
     fs::File::open(dir)?.sync_all()?;
-    println!(
-        "Backup {id}   {copied} new blocks   {} reused\n{}",
-        ids.len() - copied,
-        dir.display()
-    );
+    if !quiet {
+        println!(
+            "Backup {id}   {copied} new blocks   {} reused\n{}",
+            ids.len() - copied,
+            dir.display()
+        );
+    }
     Ok(id)
 }
 
@@ -416,6 +420,7 @@ pub(crate) fn run(v: Volume) -> Result<u8> {
                 name,
                 tree,
                 spec.storage_policy.compression,
+                false,
             ))?;
             return Ok(0);
         }
@@ -507,7 +512,7 @@ async fn due(t: &Transport, job: &Job) -> Result<()> {
     let Reply::Manifest(tree) = contact(t, &request, &mut leader).await? else {
         bail!("missing volume manifest")
     };
-    let id = export(t, &job.dir, job.name.clone(), *tree, job.compress).await?;
+    let id = export(t, &job.dir, job.name.clone(), *tree, job.compress, false).await?;
     let mut file = tempfile::NamedTempFile::new_in(&job.dir)?;
     writeln!(file, "{id}")?;
     file.as_file().sync_all()?;

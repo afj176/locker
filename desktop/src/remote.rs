@@ -13,6 +13,8 @@ mod remote_test;
 mod runtime;
 #[path = "ssh.rs"]
 mod ssh;
+#[path = "storage.rs"]
+mod storage;
 
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
 enum Profile {
@@ -54,6 +56,7 @@ impl Profile {
 #[derive(Default)]
 pub(super) struct Connections {
     engine: runtime::Manager,
+    storage: storage::Manager,
     path: PathBuf,
     profiles: Vec<Profile>,
     list_id: u64,
@@ -129,6 +132,7 @@ impl Connections {
 
     fn list(&mut self, id: u64) -> Value {
         self.engine.clear_review();
+        self.storage.clear();
         self.current = None;
         self.review = None;
         self.setup = None;
@@ -190,6 +194,14 @@ impl Connections {
     pub fn dispatch(&mut self, req: Request, mut cli: Command) -> Result<Value> {
         use Op::*;
         cli.env("LOCKER_NO_UPDATE", "1");
+        if matches!(req.op, Storageopen | Storageapply | Storageprogress) {
+            return self.storage_command(req, cli);
+        }
+        if self.storage.busy()
+            && !matches!(req.op, Remotes | Remoteview | Remotelogs | Runtimeprogress)
+        {
+            bail!("Wait for the storage operation to finish")
+        }
         if matches!(req.op, Runtimeplan | Runtimeapply | Runtimeprogress) {
             return self.runtime(req, cli);
         }
@@ -240,6 +252,7 @@ impl Connections {
             self.upload = None;
             if matches!(req.op, Forgetremote) {
                 runtime::forget(&self.path, profile)?;
+                storage::forget(&self.path, profile)?;
                 let mut next = self.profiles.clone();
                 next.remove(index);
                 self.save(next)?;

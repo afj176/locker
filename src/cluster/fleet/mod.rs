@@ -388,6 +388,12 @@ enum Request {
         json: bool,
     },
     Scrub,
+    Vault {
+        name: String,
+        expect: Option<String>,
+        id: String,
+        change: Option<archive::Action>,
+    },
     Protect {
         id: String,
         op: archive::Action,

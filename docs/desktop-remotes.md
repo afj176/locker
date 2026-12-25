@@ -1,10 +1,12 @@
-# Desktop Remotes · Phase 7.7
+# Desktop Remotes · Phase 7.8
+
+[Protect and recover a volume](desktop-storage.md) from **Storage** on a cluster or **Named volumes** on a machine. Use the matching Linux runtime on each machine.
 
 Use [Runtime](desktop-maintenance.md) to install Locker over SSH, schedule updates and configure startup after a reboot.
 
 To set up a new cluster or deploy a project, start with [Create clusters, deploy and inspect](desktop-operations.md).
 
-Use [Locker Desktop 0.2.10](https://locker.wiki/#downloads) and [matching Linux nodes](native-fleet.md#1-prepare-three-nodes-and-an-operator). Each Desktop installer includes the operator CLI. The separate CLI-only channel remains on 0.2.2 for local projects.
+Use [Locker Desktop 0.2.11](https://locker.wiki/#downloads) and [matching Linux nodes](native-fleet.md#1-prepare-three-nodes-and-an-operator). Each Desktop installer includes the operator CLI. The separate CLI-only channel remains on 0.2.2 for local projects.
 
 ![Three voting nodes in the Remotes view of a sample cluster](../website/assets/remotes.webp)
 
@@ -32,7 +34,7 @@ Choose **Import cluster**, select the operator file and open the saved cluster. 
 | Storage | Verified owners versus required copies, writer readiness, warm standbys, logical size, snapshots and disk pressure. Select a node for scan progress, faults, transfers and repairs. |
 | Rollout | Queued, checking and promoted replicas, current assignments, readiness, failure reason and rollback when available. |
 
-Only the open target is polled. Storage verification runs on the Storage tab. The cluster overview and storage proof are separate reads from the same leadership term. Refresh pauses while a dialog is open or the webview is hidden. On a connection failure the last reading is marked disconnected and writes are disabled. Desktop retries. A live majority is required to read cluster state and commit changes.
+Only the open target is polled for live status. Enabled Desktop backup schedules also contact saved connections when a backup is due. Storage verification runs on the Storage tab. The cluster overview and storage proof are separate reads from the same leadership term. Refresh pauses while a dialog is open or the webview is hidden. On a connection failure the last reading is marked disconnected and writes are disabled. Desktop retries. A live majority is required to read cluster state and commit changes.
 
 ## Scale and deploy
 

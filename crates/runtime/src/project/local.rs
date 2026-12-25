@@ -1,6 +1,7 @@
 //! Local inventory and guarded mutations. No logs, environment or launch
 //! commands go into the inventory. Cluster leases have no local control lock.
 use super::*;
+mod protection;
 use serde_json::{Value, json};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 
@@ -127,12 +128,11 @@ fn directory(path: &Path, create: bool) -> Result<()> {
     Ok(())
 }
 
-fn volume(root: &Path, project: &str, name: &str, expected: Option<&str>) -> Result<()> {
+fn lock_project(root: &Path, project: &str, name: &str, create: bool) -> Result<(File, File)> {
     ensure!(
         valid_name(project) && valid_name(name),
         "invalid project or volume name"
     );
-    let create = expected.is_none();
     let states = root.join("projects");
     directory(&states, create)?;
     let dir = states.join(project);
@@ -161,8 +161,12 @@ fn volume(root: &Path, project: &str, name: &str, expected: Option<&str>) -> Res
         Ok(lock)
     };
     // Same order as up. The resident lock protects parked instances too.
-    let _apply = acquire("apply.lock")?;
-    let _owner = acquire("lock")?;
+    Ok((acquire("apply.lock")?, acquire("lock")?))
+}
+
+fn volume(root: &Path, project: &str, name: &str, expected: Option<&str>) -> Result<()> {
+    let create = expected.is_none();
+    let _locks = lock_project(root, project, name, create)?;
     let pools = root.join("volumes");
     directory(&pools, create)?;
     let pool = pools.join(project);
@@ -249,6 +253,14 @@ pub(super) fn run(args: Vec<String>) -> Result<()> {
     let parts: Vec<_> = args.iter().map(String::as_str).collect();
     match parts.as_slice() {
         ["list"] => println!("{}", inventory()?),
+        ["protect", project, name, action, guard, point] => protection::run(
+            cache_root()?.parent().unwrap(),
+            project,
+            name,
+            action,
+            guard,
+            point,
+        )?,
         ["tools", name, instance, launch] => tools(name, instance, launch, None)?,
         ["tools", name, instance, launch, path] => tools(name, instance, launch, Some(path))?,
         ["untag", image, id] => {

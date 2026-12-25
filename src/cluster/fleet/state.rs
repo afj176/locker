@@ -99,6 +99,10 @@ pub(super) struct World {
     pub storage_order: Vec<String>,
     #[serde(default)]
     pub storage_caps: BTreeMap<String, u64>,
+    // Preserve only the volume limits and retention after down, never the
+    // project bundle, secrets or operator's backup path.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub retained_limits: BTreeMap<String, (u32, usize)>,
     #[serde(default)]
     pub scrub_request: u64,
     // One outstanding mutation per single-writer mount. Keep only its last
@@ -226,7 +230,17 @@ impl World {
                 }
             }
             Change::Down(id) => {
+                if let Some(active) = &self.active {
+                    let c = &active.deployment.cluster;
+                    for (name, capacity) in &c.storage {
+                        self.retained_limits.insert(
+                            name.clone(),
+                            (*capacity, c.protection.get(name).map_or(3, |p| p.keep)),
+                        );
+                    }
+                }
                 *self = Self {
+                    retained_limits: std::mem::take(&mut self.retained_limits),
                     ledger: std::mem::take(&mut self.ledger),
                     gc: self.gc,
                     policy: self.policy,

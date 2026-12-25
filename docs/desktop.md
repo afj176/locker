@@ -1,8 +1,10 @@
-# Locker Desktop · Phase 7.7
+# Locker Desktop · Phase 7.8
+
+**New in 0.2.11** · [Volume recovery in Remotes](desktop-storage.md) adds snapshots, scheduled backups and guarded restores for Linux machines and clusters, plus on-demand replica checks. Update the remote Linux runtimes to 0.2.11 as well.
 
 Desktop 0.2.10 adds [Runtime controls in Remotes](desktop-maintenance.md) for signed installations, daily updates, rolling upgrades, rollback and startup after a reboot.
 
-[Locker Desktop 0.2.10](desktop-install.md) can [create a cluster](desktop-operations.md), add and remove nodes, deploy projects to remote targets and open logs and terminals on individual containers.
+[Locker Desktop 0.2.11](desktop-install.md) can [create a cluster](desktop-operations.md), add and remove nodes, deploy projects to remote targets and open logs and terminals on individual containers.
 
 Use [Remotes](desktop-remotes.md) to inspect nodes, scale services, monitor distributed storage and follow rolling updates. Use the bundled operator CLI and matching Linux nodes.
 

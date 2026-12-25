@@ -4,12 +4,13 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 
 const script=readFileSync(new URL('../ui/remote.js',import.meta.url),'utf8');
+const storage=readFileSync(new URL('../ui/storage.js',import.meta.url),'utf8');
 const runtime=readFileSync(new URL('../ui/runtime.js',import.meta.url),'utf8');
 const provision=readFileSync(new URL('../ui/provision.js',import.meta.url),'utf8');
 const app=readFileSync(new URL('../ui/app.js',import.meta.url),'utf8');
 function harness(){
   const globals={stateColor:()=>'',dialog:(...args)=>{globals.review=args}};
-  runInNewContext(app.slice(0,app.indexOf('function icons()'))+script+provision+runtime+
+  runInNewContext(app.slice(0,app.indexOf('function icons()'))+script+provision+runtime+storage+
     '\nglobalThis.state=remote;',globals);
   globals.state.list={profiles:[{name:'sample',kind:'fleet',fingerprint:'abc'}]};
   globals.state.index=0;
@@ -123,4 +124,42 @@ test('a clean host offers installation and explains unavailable startup',()=>{
   assert.match(h.review[1],/lingering/);
   assert.match(h.review[1],/data-choice="boot" disabled/);
   assert.match(h.remoteList(),/data-act="runtime"/);
+});
+
+test('recovery controls show owner progress and lock stale machines',()=>{
+  const h=harness();
+  const storage={health:'healthy',volumes:{data:{version:4,warm_standbys:['b'],logical_bytes:512,snapshots:1,vault:1}},
+    target_owners:['a','b'],scrub_request:5,nodes:{a:{status:'ok',metrics:{scrubbed_through:5}},b:{status:'checking'}}};
+  const html=h.remoteStorage({storage});
+  assert.match(html,/Checked 1 \/ 2 owners/);
+  assert.match(html,/data-act="openvolume"/);
+  h.state.stale=true;
+  assert.match(h.remoteStorage({storage}),/data-act="checkowners"[^>]*disabled/);
+  assert.match(h.remoteHost({instances:[],projects:[],volume_rows:[{name:'data',project:'app'}]}),/data-act="openvolume"[^>]*disabled/);
+  delete storage.volumes.data.vault;
+  assert.doesNotMatch(h.remoteStorage({storage}),/data-act="openvolume"/);
+});
+
+test('live restore is split from stopping and only selected snapshots are exported',()=>{
+  const h=harness();
+  const plan={name:'data',project:'app',active:true,keep:3,current:{version:'8',bytes:12},limit:1024,
+    snapshots:[{version:'7',bytes:12}],backups:[{id:'abc',bytes:22,time:100}],schedule:{seconds:3600,result:'<b>offline</b>'}};
+  const m={plan};
+  h.storageHistory(m,'snapshots');
+  assert.match(h.review[1],/Every hour/);
+  assert.match(h.review[1],/&lt;b&gt;offline/);
+  h.recoveryPoint(m,0);
+  assert.equal(m.point,'s-7');
+  assert.match(h.review[1],/Back up snapshot/);
+  assert.match(h.review[1],/data-choice="stop"/);
+  assert.doesNotMatch(h.review[1],/data-choice="restore"/);
+  plan.active=false;
+  h.storageHistory(m,'backups');
+  h.recoveryPoint(m,0);
+  assert.equal(m.point,'b-abc');
+  assert.doesNotMatch(h.review[1],/Back up snapshot/);
+  assert.match(h.review[1],/data-choice="restore"/);
+  plan.limit=1;
+  h.recoveryPoint(m,0);
+  assert.match(h.review[1],/data-choice="restore" disabled/);
 });

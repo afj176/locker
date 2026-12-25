@@ -67,12 +67,12 @@ function remoteStorage(d) {
   const esc=escapeHTML, volumes=Object.entries(storage.volumes);
   const band=remoteBand(`${remoteState(cap(storage.health),storage.health==='healthy'?'':storage.health==='degraded'?'bad':'amber')}
     <span>${storage.verified_owners} verified · ${storage.required_copies} required</span>
-    <span>Verified at commit ${storage.verification_index}</span>`,storage.health!=='healthy');
-  const table=volumes.length?remoteTable([['Volume',25],['Writer',21],['Standbys',21],['Data',16],['Snapshots',17]],volumes.map(([name,v])=>[
-    remoteCell(name,'Version '+v.version),v.writer?remoteState(v.writer,v.writer_ready?'':'amber'):'Retained',
+    <span>Verified at commit ${storage.verification_index}</span>${checkReplicas(storage,volumes)}`,storage.health!=='healthy');
+  const table=volumes.length?remoteTable([['Volume',25],['Writer',21],['Standbys',21],['Data',16],['Snapshots',17]],volumes.map(([name,v],i)=>[
+    (v.vault===1?remoteBtn('openvolume',esc(name),`class="node" data-index="${i}" ${remote.stale?'disabled':''}`):remoteCell(name))+'<small>Version '+v.version+'</small>',v.writer?remoteState(v.writer,v.writer_ready?'':'amber'):'Retained',
     esc(v.warm_standbys.join(', ')||'—'),remoteBytes(v.logical_bytes),v.snapshots
   ])):remoteNote('No distributed volumes or retained data.');
-  return band+table+'<h2>Replica health</h2>'+remoteTable([['Node',23],['Status',23],['Stored',17],['Disk free',19],['Repaired',18]],
+  return band+table+(volumes.length?remoteNote(volumes.some(([,v])=>v.vault===1)?'Select a volume to manage snapshots, backups and restores.':'Upgrade the cluster runtime to manage recovery points.'):'')+'<h2>Replica health</h2>'+remoteTable([['Node',23],['Status',23],['Stored',17],['Disk free',19],['Repaired',18]],
     Object.entries(storage.nodes).map(([name,node],i)=>{
       const m=node.metrics, state=node.status||'offline';
       return [remoteBtn('storageinfo',esc(name),`data-index="${i}"`)+`<small>${esc(node.role||'Unavailable')}</small>`,
@@ -101,7 +101,10 @@ function remoteHost(d) {
   const busy=d.projects.filter(p=>p.legacy||p.unavailable).map(p=>p.name);
   return remoteBand(`<span>${remoteCount(d.projects.length,'project')}</span><span>${remoteCount(d.instances.length,'instance')}</span><span>${remoteCount(d.images,'image')}</span><span>${remoteCount(d.volumes,'volume')}</span>`)+
     (busy.length?remoteNote('Unavailable or older supervisors · '+busy.join(', ')):'')+
-    (actions.length?remoteTable([['Instance',26],['State',17],['Memory',15],['Tasks',10],['',32]],actions):remoteNote('No visible service instances on this host.'));
+    (actions.length?remoteTable([['Instance',26],['State',17],['Memory',15],['Tasks',10],['',32]],actions):remoteNote('No visible service instances on this host.'))+
+    (d.volume_rows?.length?'<h2>Named volumes</h2>'+remoteTable([['Volume',38],['Project',39],['',23]],d.volume_rows.map((v,i)=>[
+      remoteCell(v.name),remoteCell(v.project),remoteBtn('openvolume','Manage',`data-index="${i}" ${remote.stale?'disabled':''}`)
+    ])):'');
 }
 
 function renderRemote() {
@@ -213,6 +216,7 @@ function remoteAction(button,op) {
   const p=remoteProfile(), d=remote.data, esc=escapeHTML;
   const target={index:remote.index,revision:d?.revision_id};
   if(op==='runtime'||op==='enginechoice'||op==='applyengine')return runtimeAction(op,i,choice);
+  if(storageOps.has(op))return storageAction(op,i,choice);
   if(provisionOps.has(op))return provisionAction(op,i,target);
   if(op==='connections' || (op==='retry'&&!p))return perform('',t=>openRemotes(t));
   if(op==='newhost'){

@@ -34,6 +34,15 @@ pub enum Command {
         #[arg(short = 'f', long = "file")]
         files: Vec<PathBuf>,
     },
+    /// Internal streaming transport for named volumes over SSH.
+    #[command(hide = true)]
+    Protect {
+        project: String,
+        name: String,
+        action: String,
+        guard: String,
+        point: String,
+    },
     /// Create a named volume for a stopped project
     CreateVolume { project: String, name: String },
     /// Permanently remove a stopped project's volume using the identity from list
@@ -113,6 +122,13 @@ pub fn run(command: Command) -> Result<u8> {
             println!("{inventory}");
             return Ok(0);
         }
+        Command::Protect {
+            project,
+            name,
+            action,
+            guard,
+            point,
+        } => vec!["protect".into(), project, name, action, guard, point],
         Command::CreateVolume { project, name } => vec!["create-volume".into(), project, name],
         Command::RemoveVolume {
             project,

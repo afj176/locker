@@ -24,13 +24,13 @@ test('the homepage leads with Locker and the handbook covers container tools', (
   }
 })
 test('Remotes has searchable setup guidance and signed node packages matching Desktop', () => {
-  assert.ok(load('index.html').includes('./docs/desktop/#runtime'))
+  assert.ok(load('index.html').includes('./docs/desktop/#recovery'))
   const desktop=docs.find(p=>p.path==='docs/desktop/')
   assert.ok(desktop.content.includes('operator.locker-id') && desktop.content.includes('openssh'))
   const clusters=docs.find(p=>p.path==='docs/clusters/')
   for(const word of ['verified copies','preview placement','roll back','remotes','create cluster','preview removal','deploy project','start nodes','terminal']) assert.ok(clusters.content.includes(word),word)
-  for (const phrase of ['daily updates','start at boot','install locker','roll back']) assert.ok(desktop.content.includes(phrase),phrase)
-  for (const phrase of ['review upgrade','install signed locker packages','ready replicas','protecting quorum']) assert.ok(clusters.content.includes(phrase),phrase)
+  for (const phrase of ['daily updates','start at boot','install locker','roll back','safety snapshot','scheduled backups','named volumes']) assert.ok(desktop.content.includes(phrase),phrase)
+  for (const phrase of ['review upgrade','install signed locker packages','ready replicas','protecting quorum','repair damaged blocks']) assert.ok(clusters.content.includes(phrase),phrase)
   const page=load('docs/clusters/index.html')
   assert.ok(page.includes("docs/desktop-operations.md"))
   assert.ok(desktop.content.includes('import cluster') && desktop.content.includes('compose'))

@@ -666,3 +666,86 @@ fn pressure_redirects_writes_and_only_releases_old_copy_after_catch_up() {
         assert!(db("birch").read(&next).is_err());
     })
 }
+
+#[test]
+fn desktop_recovers_stopped_volume_and_rejects_stale_restore() {
+    use archive::desktop::operate;
+    let tmp = tempfile::tempdir().unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let out = tempfile::tempdir().unwrap();
+    runtime().unwrap().block_on(async {
+        let lab = Lab::start(
+            deployment(&LOCAL.replace("ledger", "scratch")),
+            tmp.path(),
+            other.path(),
+        )
+        .await;
+        let call =
+            |op, point, guard| operate(&lab.operator, out.path(), "scratch", op, point, guard);
+        let write = |version| {
+            lab.send(Some(Mutation {
+                version,
+                time: 0,
+                edit: Edit::Write {
+                    ino: 2,
+                    offset: 0,
+                    data: vec![version as u8; 4096],
+                },
+            }))
+        };
+        assert!(matches!(write(2).await, Answer::Saved));
+        let first = call("list", None, None).await.unwrap();
+        call("snapshot", None, first["guard"].as_str())
+            .await
+            .unwrap();
+        let saved = call("list", None, None).await.unwrap();
+        let key = format!("s-{}", saved["snapshots"][0]["version"].as_str().unwrap());
+        assert!(matches!(write(3).await, Answer::Saved));
+        let b = call("backup", Some(&key), None).await.unwrap();
+        let backup = format!("b-{}", b["backup"].as_str().unwrap());
+        call("verify", Some(&backup), None).await.unwrap();
+        let active = call("list", None, None).await.unwrap();
+        assert!(
+            call("restore", Some(&key), active["guard"].as_str())
+                .await
+                .is_err()
+        );
+        assert!(call("stop", None, first["guard"].as_str()).await.is_err());
+        call("stop", None, active["guard"].as_str()).await.unwrap();
+        let stopped = call("list", None, None).await.unwrap();
+        assert_eq!(stopped["active"], false);
+        call("restore", Some(&backup), stopped["guard"].as_str())
+            .await
+            .unwrap();
+        assert!(
+            call("restore", Some(&key), stopped["guard"].as_str())
+                .await
+                .is_err()
+        );
+        let latest = call("list", None, None).await.unwrap();
+        assert_eq!(latest["snapshots"].as_array().unwrap().len(), 2);
+        eventually(|| {
+            lab.members.values().all(|m| {
+                let s = m.state.read().unwrap();
+                s.disks["scratch"]
+                    .hashes()
+                    .any(|v| v == &digest(&vec![2; 4096]))
+            })
+        })
+        .await;
+        let v = format!("s-{}", latest["snapshots"][0]["version"].as_str().unwrap());
+        call("restore", Some(&v), latest["guard"].as_str())
+            .await
+            .unwrap();
+        eventually(|| {
+            lab.members.values().all(|m| {
+                let s = m.state.read().unwrap();
+                s.disks["scratch"]
+                    .hashes()
+                    .any(|v| v == &digest(&vec![3; 4096]))
+            })
+        })
+        .await;
+        call("scrub", None, None).await.unwrap();
+    });
+}

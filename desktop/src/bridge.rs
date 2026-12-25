@@ -21,6 +21,9 @@ enum Op {
     Runtimeplan,
     Runtimeapply,
     Runtimeprogress,
+    Storageopen,
+    Storageapply,
+    Storageprogress,
     Addfleet,
     Setupfleet,
     Createfleet,
@@ -84,6 +87,9 @@ struct Request {
     project: Option<String>,
     instance: Option<String>,
     launch: Option<String>,
+    point: Option<String>,
+    confirm: Option<String>,
+    seconds: Option<u64>,
     rows: Option<u16>,
     replicas: Option<u16>,
     cols: Option<u16>,
@@ -350,10 +356,11 @@ impl Bridge {
                 self.terminal = Some(terminal::Terminal::start(command, req.id, launch)?);
                 return Ok(json!(req.id));
             }
-            Runtimeplan | Runtimeapply | Runtimeprogress | Setupfleet | Createfleet | Nodelist
-            | Provision | Reviewnode | Reviewhost | Submithost | Remotelogs | Remotes
-            | Addfleet | Addhost | Forgetremote | Remoteview | Reviewscale | Reviewfleet
-            | Submitfleet | Cancelrollout | Hostservice => {
+            Storageopen | Storageapply | Storageprogress | Runtimeplan | Runtimeapply
+            | Runtimeprogress | Setupfleet | Createfleet | Nodelist | Provision | Reviewnode
+            | Reviewhost | Submithost | Remotelogs | Remotes | Addfleet | Addhost
+            | Forgetremote | Remoteview | Reviewscale | Reviewfleet | Submitfleet
+            | Cancelrollout | Hostservice => {
                 if matches!(
                     req.op,
                     Remotes | Forgetremote | Addfleet | Addhost | Setupfleet | Nodelist

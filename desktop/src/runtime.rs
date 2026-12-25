@@ -617,7 +617,7 @@ impl Manager {
 }
 impl Connections {
     pub(in crate::bridge) fn maintain(&mut self, cli: Command) {
-        if self.engine.busy() {
+        if self.engine.busy() || self.storage.busy() {
             return;
         }
         for profile in &self.profiles {
@@ -625,10 +625,12 @@ impl Connections {
                 && setting.daily
                 && setting.next <= now()
             {
+                self.storage.clear();
                 let _ = self.engine.start(self.path.clone(), cli, setting, None);
                 return;
             }
         }
+        self.run_backup(cli);
     }
     pub(super) fn runtime(&mut self, req: Request, cli: Command) -> Result<Value> {
         if matches!(req.op, Op::Runtimeprogress) {

@@ -63,7 +63,7 @@ fn transport(alias: &str) -> Result<Command> {
     Ok(ssh)
 }
 
-fn command(alias: &str) -> Result<Command> {
+pub(super) fn command(alias: &str) -> Result<Command> {
     let mut ssh = transport(alias)?;
     ssh.arg(r#"unset LOCKER_FLEET_IDENTITY; bin="$HOME/.locker/engine/current/locker"; if [ ! -x "$bin" ]; then bin="$HOME/.local/bin/locker"; fi; LOCKER_NO_UPDATE=1 exec "$bin""#);
     Ok(ssh)
@@ -94,7 +94,7 @@ pub(super) fn engine(alias: &str, args: &[&str], body: Vec<u8>) -> Result<String
         .to_owned())
 }
 
-fn run(alias: &str, args: &[&str]) -> Result<Vec<u8>> {
+pub(super) fn run(alias: &str, args: &[&str]) -> Result<Vec<u8>> {
     exchange(alias, args, vec![], 12)
 }
 
@@ -212,8 +212,18 @@ pub(super) fn inventory(alias: &str) -> Result<Value> {
                 "pid":s["pid"],"memory_bytes":s["memory_bytes"],"tasks":s["tasks"],"restarts":s["restarts"],"tools":s["tools"]}));
         }
     }
+    let volumes = data["volumes"]
+        .as_array()
+        .context("Missing volume inventory")?;
+    ensure!(
+        volumes
+            .iter()
+            .all(|v| v["project"].as_str().is_some_and(identifier)
+                && v["name"].as_str().is_some_and(identifier)),
+        "Unexpected volume identity"
+    );
     Ok(
-        json!({"projects":projects,"instances":instances,"images":data["images"].as_array().map(Vec::len),
+        json!({"volume_rows":volumes,"projects":projects,"instances":instances,"images":data["images"].as_array().map(Vec::len),
         "volumes":data["volumes"].as_array().map(Vec::len)}),
     )
 }

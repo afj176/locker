@@ -70,7 +70,7 @@ fn run() -> Result<()> {
         loop {
             if std::time::Instant::now() >= next {
                 bridge.maintain();
-                next = std::time::Instant::now() + std::time::Duration::from_secs(60);
+                next = std::time::Instant::now() + std::time::Duration::from_secs(5);
             }
             let raw =
                 match rx.recv_timeout(next.saturating_duration_since(std::time::Instant::now())) {

@@ -7,6 +7,8 @@ publish.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 anyhow.workspace = true
 ring = "0.17"
+tar = { version = "0.4.47", default-features = false }
+flate2 = "1"
 libc = "0.2"
 fuser = { version = "0.17", default-features = false, features = ["abi-7-31"] }
 locker-images = { path = "../images" }

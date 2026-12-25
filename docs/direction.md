@@ -10,6 +10,10 @@ The [roadmap](../README.md) lists 17 working cluster proofs of concept from Phas
 
 Three cluster follow-ups remain open. Add global services that run once on each eligible node, repeat the failure and performance drills on independent physical machines when available, and verify public DNS and ACME issuance on a real domain. The local drills cover the native runtime and separate processes on one host.
 
+## Phase 7 status
+
+The [Desktop roadmap](../README.md) runs through [7.8, volume recovery](desktop-storage.md), available in Desktop 0.2.11. No later phase has been scheduled. Two proposed follow-ups would bring the existing ingress and traffic controls into Desktop, then harden releases and complete cross-platform tests. The cluster follow-ups above are tracked separately.
+
 ## The native workflow
 
 Use `locker plan` offline, then `locker preview` against a live project. For example, editing just the bundled server in [the Mailroom](../examples/counter/locker.toml) gives a preview like this.

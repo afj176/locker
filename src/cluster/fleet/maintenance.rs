@@ -211,7 +211,7 @@ impl View {
                 "writer":writer,"writer_epoch":epoch,"writer_ready":task.is_some_and(|t| s.ready(t)),
                 "warm_standbys":warm,"promoted_from_standby":promoted,
                 "standby_plan":task.and_then(|w| s.health(&t.id.name)?.standby_plan.get(&w.key)),
-                "logical_bytes":tree.size(),"version":tree.version,"snapshots":snapshots,"page_bytes":tree.page_bytes
+                "vault":1,"logical_bytes":tree.size(),"version":tree.version,"snapshots":snapshots,"page_bytes":tree.page_bytes
             }));
             lines.push_str(&format!(
                 "\n  volume {name}   {} bytes   version {}   {snapshots} snapshots   writer {}",

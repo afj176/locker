@@ -449,6 +449,48 @@ impl Group {
         let w = &s.world;
         let mut review = None;
         let req = match req {
+            Request::Vault {
+                name,
+                expect,
+                id,
+                change,
+            } => {
+                let data = archive::desktop::catalog(&s, roster.epoch, &name)?;
+                let Some(expect) = expect else {
+                    return Ok(Reply::Dashboard {
+                        roster: (*roster).clone(),
+                        data,
+                    });
+                };
+                if w.id == id {
+                    return Ok(Reply::Accepted);
+                }
+                ensure!(
+                    data["guard"] == expect && data["pending"] == false,
+                    "Volume or deployment changed. Review it again."
+                );
+                if let Some(op) = change {
+                    ensure!(
+                        op.name == name && op.keep == data["keep"].as_u64().unwrap() as usize,
+                        "Volume policy changed"
+                    );
+                    if let Some(tree) = &op.restore {
+                        let bytes = data["limit"]
+                            .as_u64()
+                            .context("Unknown quota. Deploy the volume first.")?;
+                        tree.validate(bytes as usize).map_err(|_| {
+                            anyhow::anyhow!("Restore exceeds declared volume limit")
+                        })?;
+                    }
+                    Request::Protect { id, op }
+                } else {
+                    ensure!(
+                        w.active.is_some() && self.idle(),
+                        "Project stopped or another operation is in progress"
+                    );
+                    Request::Down(id)
+                }
+            }
             Request::Dashboard => {
                 return Ok(Reply::Dashboard {
                     roster: (*roster).clone(),
@@ -489,7 +531,10 @@ impl Group {
             other => other,
         };
         match req {
-            Request::Dashboard | Request::CancelRollout { .. } | Request::Operate { .. } => {
+            Request::Vault { .. }
+            | Request::Dashboard
+            | Request::CancelRollout { .. }
+            | Request::Operate { .. } => {
                 unreachable!()
             }
             Request::Certificate => Ok(Reply::Certificate(Box::new(w.ledger.cert.clone()))),
