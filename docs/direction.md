@@ -8,7 +8,7 @@ Locker is a lightweight container platform for running an application on a lapto
 
 The [roadmap](../README.md) lists 17 working cluster proofs of concept from Phase 6 through [6.16](gateways.md). No further numbered Phase 6 milestones are currently scheduled. [Phase 7](desktop.md) builds a desktop interface on the CLI's plan, preview and inspection commands. [Phase 7.1](desktop-install.md) packages the app with its CLI and runtime for Windows, Linux and macOS. Both editions share a trust root and have separate signed release manifests. [Phase 7.2](https://locker.wiki/#downloads) adds public downloads, tray and menu bar support, old-version cleanup and shorter CLI installs.
 
-[Global services](global-services.md) run one worker per eligible node in Desktop 0.2.13 and its matching Linux runtime. Two cluster follow-ups remain open. Repeat the failure and performance drills on independent physical machines when available, and verify public DNS and ACME issuance on a real domain. The local drills cover the native runtime and separate processes on one host.
+[Global services](global-services.md) run one worker per eligible node in Desktop 0.2.13 and its matching Linux runtime. Two cluster follow-ups remain open. Repeat the failure and performance drills on independent physical machines when available, and run the [staging ACME drill](public-acme.md) on a dedicated public hostname. The local drills cover the native runtime and separate processes on one host.
 
 ## Phase 7 status
 

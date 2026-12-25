@@ -2,7 +2,7 @@ use super::*;
 use http_body_util::BodyExt;
 use instant_acme::{
     Account, AuthorizationStatus, BodyWrapper, BytesResponse, ChallengeType, Error, HttpClient,
-    Identifier, LetsEncrypt, NewAccount, NewOrder, OrderStatus, RetryPolicy,
+    Identifier, NewAccount, NewOrder, OrderStatus, RetryPolicy,
 };
 
 // Reuse Locker's HTTPS transport and embedded roots on minimal guests.
@@ -45,17 +45,24 @@ pub(super) async fn issue(
     keys: &Keys,
     lease: Option<(&Transport, &str)>,
 ) -> Result<Material> {
+    #[cfg(not(test))]
     let directory = match mode {
-        Tls::Staging => LetsEncrypt::Staging,
-        Tls::LetsEncrypt => LetsEncrypt::Production,
+        Tls::Staging => instant_acme::LetsEncrypt::Staging,
+        Tls::LetsEncrypt => instant_acme::LetsEncrypt::Production,
         Tls::Local => bail!("local certificates do not use ACME"),
-    };
+    }
+    .url()
+    .to_owned();
     let path = dir.join(format!("{mode:?}-account.json"));
-    let tls = ureq::tls::TlsConfig::builder()
-        .unversioned_rustls_crypto_provider(provider())
-        .build();
-    let agent = ureq::Agent::config_builder()
-        .tls_config(tls)
+    let tls = ureq::tls::TlsConfig::builder().unversioned_rustls_crypto_provider(provider());
+    let agent = ureq::Agent::config_builder();
+    #[cfg(test)]
+    let (directory, tls, agent) = {
+        let (url, roots) = crate::cluster::fleet::tests::pebble::endpoint(mode, names)?;
+        (url, tls.root_certs(roots), agent.proxy(None))
+    };
+    let agent = agent
+        .tls_config(tls.build())
         .https_only(true)
         .max_redirects(0)
         .http_status_as_error(false)
@@ -75,7 +82,7 @@ pub(super) async fn issue(
                     terms_of_service_agreed: true,
                     only_return_existing: false,
                 },
-                directory.url().to_owned(),
+                directory,
                 None,
             )
             .await?;

@@ -106,4 +106,4 @@ The first-success timer starts after the killed process exits. It includes openi
 
 The two gateways never exceeded the shared burst. A second loopback IP with the same forwarded headers received a separate budget. The leaf changed under the original root during rotation. A returning gateway, then a completely fresh pair with just the original operator identity, recovered that leaf. The separate Front Desk regression kept its 80/20 split, live rollback and automatic canary pause.
 
-The tests used local certificates. Public issuance and independent physical failure domains remain open. The Windows CLI and Linux ARM64 build are included for preview use. The live workload tests ran on Linux x86-64.
+These application tests used local certificates. The separate [ACME drill](public-acme.md) exercised HTTP-01, automatic renewal and recovery with a loopback test authority. Public issuance and independent physical failure domains remain open. The Windows CLI and Linux ARM64 build are included for preview use. The live workload tests ran on Linux x86-64.

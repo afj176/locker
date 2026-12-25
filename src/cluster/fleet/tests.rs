@@ -1,5 +1,6 @@
 use super::*;
 mod global;
+pub(super) mod pebble;
 use schedule::Budget;
 use state::{Change, World};
 
