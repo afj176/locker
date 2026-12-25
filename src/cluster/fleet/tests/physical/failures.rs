@@ -250,7 +250,40 @@ fn losing_majority_during_rebuild_refuses_a_write_even_with_two_data_voters() {
         })
         .await;
         eventually(|| current(&lab, "cedar", version)).await;
-        patch(&lab, &mut version, vec![81; 4096], 0).await;
+        // A new leader may have reassigned the volume while the voters
+        // rejoined. Only the current assignment can resume writing.
+        let write = failover::write_call(&lab.writer, version, 81);
+        match lab.send(write.change).await {
+            Answer::Saved => version += 1,
+            Answer::Fenced => {
+                let next = {
+                    let s = lab.members[&lab.leader].state.read().unwrap();
+                    assert_eq!(s.disks["scratch"].version, version);
+                    s.world.writer("scratch").unwrap().clone()
+                };
+                assert_ne!(next.key, lab.writer.key, "current writer was fenced");
+                println!("Recovery reassigned {} to {}", lab.writer.node, next.node);
+                eventually(|| {
+                    lab.members.values().all(|m| {
+                        let s = m.state.read().unwrap();
+                        s.world.writer("scratch").is_some_and(|w| w.key == next.key)
+                            && s.disks["scratch"].version == version
+                    })
+                })
+                .await;
+                let dir = drive(&next.node, first.path(), second.path());
+                let id = dir.join(&next.node).join("node.locker-id");
+                lab.voter = Transport::load(&id, false).unwrap();
+                lab.writer = next;
+                let Answer::Mounted { tree, .. } = lab.send(None).await else {
+                    panic!("replacement writer could not mount")
+                };
+                version += 1;
+                assert_eq!(tree.version, version);
+                patch(&lab, &mut version, vec![81; 4096], 0).await;
+            }
+            other => panic!("unexpected write response: {other:?}"),
+        }
         eventually(|| current(&lab, "cedar", version) && current(&lab, "birch", version)).await;
         let report = serde_json::json!({
             "failed": failed, "version": version, "acknowledged_without_quorum": false
