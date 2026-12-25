@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Locker · Tiny crew. Real containers.</title>
+  <meta name="description" content="A lightweight container runtime. Bring a Docker Compose file or start with locker.toml, preview changes and run your app with Locker.">
+  <meta name="theme-color" content="#fffcf6">
+  <link rel="icon" href="./assets/favicon.svg">
+  <link rel="preload" as="font" href="./assets/fonts/fredoka.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./site.js"></script>
+</head>
+<body class="home" data-root="./">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-head">
+      <a class="logo" href="./" aria-label="Locker home"><img src="./assets/locker.svg" alt="Locker" width="637" height="144"></a>
+      <button class="menu" aria-controls="nav" aria-expanded="false" aria-label="Menu"><i aria-hidden="true" class="icon i-list"></i></button>
+      <nav id="nav" aria-label="Main"><a href="./docs/">Docs</a><a href="./docs/examples/">Examples</a><a href="https://github.com/afj176/locker/releases">Releases</a><a class="git" href="https://github.com/afj176/locker"><i aria-hidden="true" class="icon i-github"></i>GitHub<i aria-hidden="true" class="icon i-arrow-up-right"></i></a></nav>
+    </header>
+    <main id="main">
+      <section class="hero">
+        <div class="pitch">
+          <h1>Tiny crew.<br>Real <span>containers.<img alt="" width="468" height="38" src="./assets/stroke.webp"></span></h1>
+          <p>Locker is a lightweight container runtime. Preview changes and update only the services that need it.</p>
+          <div class="actions"><a class="install" href="./docs/installation/"><i aria-hidden="true" class="icon i-download-simple"></i>Install Locker</a>
+          <a href="./docs/">Read the docs <i aria-hidden="true" class="icon i-arrow-right"></i></a></div>
+        </div>
+        <img class="conveyor" src="./assets/conveyor.webp" alt="Pip riding a mint shipping container on a yellow conveyor." width="1458" height="960" fetchpriority="high">
+      </section>
+      <section class="formats">
+        <div><h2>One command. Either file.</h2>
+          <p>Bring your Docker Compose file or start fresh with <code>locker.toml</code>. Either way, run <code>locker up</code>.</p>
+          <a href="./docs/compose/">Docker Compose compatibility <i aria-hidden="true" class="icon i-arrow-right"></i></a>
+        </div>
+        <div class="switcher compact">
+    <div class="tabs" aria-label="Project format"><a id="tab-toml" href="#toml">locker.toml</a><a id="tab-compose" href="#compose">compose.yaml</a><button type="button" class="copy" aria-label="Copy code" title="Copy code"><i aria-hidden="true" class="icon i-copy-simple"></i></button></div>
+    <section class="panel" id="toml"><h2 class="fallback">locker.toml</h2><pre tabindex="0"><code><b>[web]</b>
+<strong>image</strong> = <em>&quot;nginxinc/nginx-unprivileged:alpine&quot;</em>
+<strong>ports</strong> = [<em>&quot;8080:8080&quot;</em>]</code></pre></section><section class="panel" id="compose"><h2 class="fallback">compose.yaml</h2><pre tabindex="0"><code><strong>services</strong>:
+  <strong>web</strong>:
+    <strong>image</strong>: nginxinc/nginx-unprivileged:alpine
+    <strong>ports</strong>: [<em>&quot;8080:8080&quot;</em>]</code></pre></section>
+  </div>
+      </section>
+    </main>
+    <footer><a href="./docs/examples/">Explore examples <i aria-hidden="true" class="icon i-arrow-right"></i></a><a href="https://github.com/afj176/locker/releases/latest">Latest release</a></footer>
+  <div id="notice" role="status"></div>
+</body>
+</html>
