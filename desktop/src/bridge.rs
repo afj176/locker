@@ -1,5 +1,7 @@
-//! Fixed, local operations. The webview cannot send paths, executable names,
-//! command lines or URLs. Only the OS picker and launch arguments add paths.
+//! Only the OS picker and launch arguments add host paths. Terminal input
+//! and file paths are scoped to a specific inspected guest launch.
+#[path = "terminal.rs"]
+mod terminal;
 use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -8,6 +10,7 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
+use terminal::Terminal;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -27,6 +30,11 @@ enum Op {
     Resumebridge,
     Refresh,
     Inspect,
+    Files,
+    Terminal,
+    Termwrite,
+    Termread,
+    Termclose,
     Review,
     Apply,
     Down,
@@ -51,6 +59,9 @@ struct Request {
     value: Option<String>,
     project: Option<String>,
     instance: Option<String>,
+    launch: Option<String>,
+    rows: Option<u16>,
+    cols: Option<u16>,
     port: Option<u16>,
     #[serde(default)]
     logs: bool,
@@ -72,6 +83,7 @@ pub struct Bridge {
     selected: Option<(String, String)>,
     review: Option<Review>,
     live: Value,
+    terminal: Option<Terminal>,
 }
 
 impl Bridge {
@@ -112,6 +124,7 @@ impl Bridge {
             selected: None,
             review: None,
             live: Value::Null,
+            terminal: None,
         };
         let cwd = env::current_dir()?;
         let files = env::args_os()
@@ -147,10 +160,11 @@ impl Bridge {
         self.selected = None;
         self.review = None;
         self.live = Value::Null;
+        self.terminal = None;
         Ok(())
     }
 
-    fn cli(&self, args: &[&str]) -> Result<Vec<u8>> {
+    fn command(&self, args: &[&str]) -> Command {
         let mut command = Command::new(&self.cli);
         command.current_dir(self.cli.parent().unwrap()).args(args);
         #[cfg(windows)]
@@ -158,7 +172,12 @@ impl Bridge {
             use std::os::windows::process::CommandExt;
             command.creation_flags(0x08000000);
         }
-        let output = command
+        command
+    }
+
+    fn cli(&self, args: &[&str]) -> Result<Vec<u8>> {
+        let output = self
+            .command(args)
             .output()
             .context("Could not launch the Locker CLI")?;
         if !output.status.success() {
@@ -388,6 +407,52 @@ impl Bridge {
 
         let (path, name) = self.selected.clone().context("Open a project first")?;
         match req.op {
+            Terminal | Files => {
+                let instance = req.instance.context("Select a container")?;
+                let launch = req.launch.context("Refresh the running container")?;
+                ensure!(
+                    self.instances()
+                        .any(|s| s["name"] == instance && s["tools"] == launch),
+                    "Container changed. Refresh and reconnect."
+                );
+                let mut args = vec!["local", "tools", &name, &instance, &launch];
+                if matches!(req.op, Files) {
+                    let path = req.value.context("Missing container path")?;
+                    ensure!(
+                        path.starts_with('/') && path.len() <= 4096 && !path.contains('\0'),
+                        "Use an absolute container path"
+                    );
+                    args.push(&path);
+                    return self.read(&args);
+                }
+                self.terminal = Some(terminal::Terminal::start(
+                    self.command(&args),
+                    req.id,
+                    launch,
+                )?);
+                return Ok(json!(req.id));
+            }
+            Termread | Termwrite | Termclose => {
+                let session = self
+                    .terminal
+                    .as_ref()
+                    .filter(|t| Some(t.id) == req.revision)
+                    .context("Terminal disconnected")?;
+                if matches!(req.op, Termread) {
+                    let output = session.read();
+                    if output["done"] == true {
+                        self.terminal = None;
+                    }
+                    return Ok(output);
+                }
+                if matches!(req.op, Termclose) {
+                    self.terminal = None;
+                } else if let Some(data) = req.value {
+                    session.send(json!(data))?;
+                } else {
+                    session.send(json!({"rows":req.rows.context("Missing rows")?,"cols":req.cols.context("Missing columns")?}))?;
+                }
+            }
             Inspect => {
                 let data = self.inspect(&name, req.logs)?;
                 // Keep only the fields needed for validating service and port actions.
@@ -395,8 +460,15 @@ impl Bridge {
                     .as_array()
                     .unwrap()
                     .iter()
-                    .map(|s| json!({"name":s["name"], "ports":s["ports"]}))
+                    .map(|s| json!({"name":s["name"], "ports":s["ports"],"tools":s["tools"]}))
                     .collect::<Vec<_>>();
+                if self
+                    .terminal
+                    .as_ref()
+                    .is_some_and(|t| !targets.iter().any(|s| s["tools"] == t.launch))
+                {
+                    self.terminal = None;
+                }
                 self.live = json!({"instances":targets, "legacy":data["legacy"]});
                 return Ok(data);
             }
@@ -426,6 +498,8 @@ impl Bridge {
                     "Project changed. Refresh before stopping."
                 );
                 self.cli(&["down", "-p", &name])?;
+                self.terminal = None;
+                self.live = Value::Null;
             }
             Start | Restart | Stop => {
                 let instance = req.instance.context("Missing service")?;
@@ -439,6 +513,12 @@ impl Bridge {
                     _ => "stop",
                 };
                 self.cli(&["service", action, &instance, "-p", &name])?;
+                if self.terminal.as_ref().is_some_and(|t| {
+                    self.instances()
+                        .any(|s| s["name"] == instance && s["tools"] == t.launch)
+                }) {
+                    self.terminal = None;
+                }
             }
             Reveal => open::that_detached(
                 Path::new(&path)
@@ -491,6 +571,7 @@ impl Bridge {
                     "Unknown project"
                 );
                 self.selected = Some((String::new(), name.into()));
+                self.terminal = None;
                 self.review = None;
                 self.live = Value::Null;
                 return Ok(json!(name));
@@ -629,6 +710,7 @@ mod tests {
             selected: Some(("file".into(), "test".into())),
             review: None,
             live: json!({"instances":[{"name":"web","ports":[{"host":8080}]}]}),
+            terminal: None,
         }
     }
 

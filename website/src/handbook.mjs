@@ -33,13 +33,20 @@ page(0, 'desktop','Locker Desktop','Get Locker Desktop',
   <p>On Linux, use a glibc desktop with GTK 3, WebKitGTK 4.1 and unprivileged user namespaces. On macOS, first launch needs Apple virtualization and a download for the private Linux guest. ${source('docs/desktop-install.md','Full setup guide')}</p>
   <h2>Open projects</h2><p>Choose <strong>Open project</strong> and select one or more <code>locker.toml</code> or <a href="../compose/">Docker Compose</a> files. Review the proposed changes and choose <strong>Start project</strong> when ready. Opening a file leaves services untouched.</p>
   <p><strong>Projects</strong> shows saved files and active local supervisors. Switch between projects to view services, logs and resource usage. Files with the same project name control the same supervisor. Give independent projects different names.</p>
+  <h2>Container tools</h2>
+  <p>Select a running project. The bottom panel has three tabs. Choose a container beside the tabs, then drag the top edge to resize the panel or expand it to fill the workspace.</p>
+  <p><strong>Terminal</strong> runs <code>/bin/sh</code> inside the selected container. Commands can change the workload and its mounted data. Changing projects or containers disconnects the shell. Images without a shell can still use Files.</p>
+  <p><strong>Files</strong> lets you browse directories and preview the first 64 KiB of a text file. The explorer is read-only and skips symbolic links and system directories.</p>
+  <p><strong>Logs</strong> lets you narrow output by service, level and time. Press <kbd>Ctrl</kbd> + <kbd>F</kbd> to include or exclude text. Enter <code>timeout | retry</code> to match either word or <code>request.id=72</code> to find a JSON field. Times show when Desktop received each line.</p>
+  <p>Open <strong>Resources</strong> above the panel for one or five minutes of live CPU, memory and task graphs. Select an instance or view all services. Hover to compare readings at the same time.</p>
+  <p>Older projects keep running during an update. To enable Terminal and Files on an older supervisor, save any changes in writable layers, then stop the project and start it again from its file. Named volumes survive. ${source('docs/desktop.md#container-tools','Container tools guide')}</p>
   <h2>Manage local resources</h2>
   <p><strong>Images</strong> lets you pull a public image, inspect its references, verify it offline and remove an idle tag. Shared layers stay cached.</p>
   <p><strong>Volumes</strong> shows which services mount your data. Stop the owning project before creating or deleting a named volume. Deletion is permanent and requires typing the full project and volume name.</p>
   <p><strong>Networks</strong> shows members, addresses and aliases. Pause a private bridge to test how services handle an interruption. Resume it before applying changes. Older supervisors may need a project restart to report networks. ${source('docs/desktop.md#manage-the-local-runtime','Workspace guide')}</p>
   <h2>Close, reopen and quit</h2><p>Closing the window keeps Locker in the system tray or Mac menu bar. Select <strong>Open Locker</strong> to restore it. If no tray is available, look for the minimized window. Choose <strong>Quit Locker</strong> in Settings or the tray menu to leave the app. Your projects keep running.</p>
   <h2>Updates</h2><p>Leave <strong>Settings → Daily updates</strong> on to receive signed releases from GitHub. Desktop checks when due on launch or while running in the tray. Use <strong>Update now</strong> for an immediate check. After an upgrade, choose <strong>Quit Locker</strong> and reopen the app to load the new version. Locker removes unused application versions and keeps your workloads and volumes.</p>
-  <p>Only need the terminal? <a href="../installation/">Install the CLI</a>.</p>`,'downloads app macos windows linux tray updates installer system requirements')
+  <p>Prefer the command line? <a href="../installation/">Install the CLI</a>.</p>`,'downloads app macos windows linux tray updates installer system requirements terminal shell file explorer resources graphs logs filters')
 page(0, 'installation','Install the CLI','Install the CLI',
   'Already using <a href="../desktop/">Locker Desktop</a>? The CLI is included. For a standalone installation, choose your terminal below.',
   `<h2>Windows PowerShell</h2>

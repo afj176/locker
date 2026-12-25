@@ -25,6 +25,7 @@ use std::{
 
 pub(super) struct Slot {
     child: Option<Child>,
+    tools: Option<tempfile::TempDir>,
     group: Group,
     backend: std::sync::Arc<network::Backend>,
     namespace: Option<File>,
@@ -64,6 +65,7 @@ impl Slot {
             namespace,
             uplink,
             child: None,
+            tools: None,
             state: "starting",
             started: Instant::now(),
             next: None,
@@ -84,6 +86,19 @@ impl Slot {
             .truncate(!restarting && !spec.pooled())
             .open(format!("{name}.log"))?;
         let mut cmd = Command::new(locker_images::sibling("locker-runtime-v1")?);
+        // Only a local supervisor owns a control socket. A fresh private
+        // directory per launch also separates overlapping rolling replicas.
+        self.tools = if Path::new("control").exists() {
+            let dir = tempfile::Builder::new()
+                .prefix("desk-")
+                .rand_bytes(24)
+                .tempdir_in(std::env::current_dir()?)?;
+            cmd.arg("--tools").current_dir(dir.path());
+            Some(dir)
+        } else {
+            cmd.current_dir("/");
+            None
+        };
         if let Some(layer) = d.layers.get(name) {
             cmd.arg("--layer")
                 .arg(layer.path().file_name().context("missing layer name")?);
@@ -95,7 +110,6 @@ impl Slot {
             name,
         ])
         .args(&spec.command)
-        .current_dir("/")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(log);
@@ -157,6 +171,7 @@ impl Slot {
             }
             if let Some(status) = exit {
                 self.child = None;
+                self.tools = None;
                 self.exit = Some(status);
                 if self.started.elapsed() >= Duration::from_secs(10) {
                     self.consecutive = 0;
@@ -268,6 +283,7 @@ impl Slot {
     // An explicit stop parks the slot, retaining its namespace, layer and port.
     // No exit is fed to the automatic restart policy.
     fn halt(&mut self) {
+        self.tools = None;
         self.backend.admit(false);
         self.next = None;
         self.state = "stopped";
@@ -685,6 +701,7 @@ impl Supervisor {
                     "ports": spec.ports, "volumes": spec.volumes, "memory_mb": spec.memory_mb,
                     "cpus": spec.cpus, "pids": spec.pids, "state": slot.state,
                     "pid": slot.child.as_ref().map(Child::id), "restarts": slot.restarts,
+                    "tools": slot.tools.as_ref().and_then(|dir| dir.path().file_name()?.to_str()),
                     "cpu_us": cpu_us,
                     "memory_bytes": slot.group.read("memory.current").parse::<u64>().ok(),
                     "tasks": slot.group.read("pids.current").parse::<u32>().ok()

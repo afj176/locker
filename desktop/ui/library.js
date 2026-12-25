@@ -25,6 +25,7 @@ async function readCatalog(token) {
   }
 }
 async function openPage(token, next) {
+  resetTools();
   page = next;
   expanded = false;
   drawer();

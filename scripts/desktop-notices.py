@@ -16,7 +16,7 @@ for platform in targets:
         if package['source']:
             packages[package['id']] = package
 
-lines = ['Locker Desktop', '', 'Fonts and icons', '']
+lines = ['Locker Desktop', '', 'Fonts, icons and terminal libraries', '']
 for file in sorted((root / 'desktop/ui/assets').glob('*-LICENSE.txt')):
     lines += [file.name, file.read_text(encoding='utf-8'), '']
 lines += ['Rust dependencies across the five desktop targets, including build dependencies.',

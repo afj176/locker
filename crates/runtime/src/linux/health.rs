@@ -131,9 +131,15 @@ impl Probe {
     }
 }
 
-pub(super) fn supervise(main: i32, guest: &Guest, config: HealthCheck) -> Result<u8> {
+pub(super) fn supervise(
+    main: i32,
+    guest: &Guest,
+    config: Option<HealthCheck>,
+    listener: Option<std::os::unix::net::UnixListener>,
+) -> Result<u8> {
     CHILD.store(main, Ordering::Relaxed);
-    let mut probe = Probe::new(config);
+    let mut probe = config.map(Probe::new);
+    let mut tools = listener.map(|l| super::tools::Server::new(l, main));
     loop {
         let mut status = 0;
         // SAFETY: the status buffer remains valid for the synchronous syscall.
@@ -149,15 +155,27 @@ pub(super) fn supervise(main: i32, guest: &Guest, config: HealthCheck) -> Result
                 });
             }
             Ok(0) => {
-                probe.tick(guest)?;
-                let delay = probe.deadline.saturating_duration_since(Instant::now());
-                let cap = Duration::from_millis(if probe.pid.is_some() { 10 } else { 75 });
-                thread::sleep(delay.clamp(Duration::from_millis(1), cap));
+                let delay = if let Some(probe) = &mut probe {
+                    probe.tick(guest)?;
+                    let delay = probe.deadline.saturating_duration_since(Instant::now());
+                    let cap = Duration::from_millis(if probe.pid.is_some() { 10 } else { 75 });
+                    delay.clamp(Duration::from_millis(1), cap)
+                } else {
+                    Duration::from_millis(500)
+                };
+                if let Some(server) = &mut tools {
+                    server.poll(guest, delay);
+                } else {
+                    thread::sleep(delay);
+                }
             }
-            Ok(pid) if probe.pid == Some(pid) => {
-                probe.finish(libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0)?
+            Ok(pid) => {
+                if let Some(probe) = probe.as_mut().filter(|p| p.pid == Some(pid)) {
+                    probe.finish(libc::WIFEXITED(status) && libc::WEXITSTATUS(status) == 0)?
+                } else if let Some(server) = &mut tools {
+                    server.reap(pid);
+                }
             }
-            Ok(_) => {}
         }
     }
 }

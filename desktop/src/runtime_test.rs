@@ -66,6 +66,26 @@ impl Sandbox {
         }
         Ok(msg["result"].clone())
     }
+
+    fn output(&mut self, session: &Value, expected: &str) -> Result<()> {
+        let start = Instant::now();
+        let mut bytes = Vec::new();
+        loop {
+            let response = self.action(json!({"op":"termread","revision":session}))?;
+            bytes.extend(serde_json::from_value::<Vec<u8>>(
+                response["bytes"].clone(),
+            )?);
+            let text = String::from_utf8_lossy(&bytes);
+            if text.contains(expected) {
+                return Ok(());
+            }
+            ensure!(
+                response["done"] != true && start.elapsed() < Duration::from_secs(8),
+                "Missing {expected} in {text:?}"
+            );
+            thread::sleep(Duration::from_millis(40));
+        }
+    }
     fn wait(&mut self, state: &str) -> Result<Value> {
         let start = Instant::now();
         loop {
@@ -142,6 +162,69 @@ memory_mb = 64
     Ok(())
 }
 
+#[test]
+#[ignore = "requires the current Locker CLI, guest and alpine:3.22"]
+fn terminal_and_files_follow_one_launch() -> Result<()> {
+    let mut test = sandbox("tools")?;
+    let file = test.dir.join("locker.toml");
+    fs::write(
+        &file,
+        r#"[worker]
+image = "alpine:3.22"
+command = ["sh", "-c", "echo hello; exec sleep 600"]
+memory_mb = 64
+"#,
+    )?;
+    test.bridge.remember(vec![file])?;
+    test.request("review")?;
+    ensure!(
+        test.request("inspect")?["active"] == false,
+        "Existing project"
+    );
+    test.owns_project = true;
+    test.request("apply")?;
+    let first = test.wait("running")?;
+    let key = &first["tools"];
+    ensure!(key.is_string(), "Missing tool socket {first}");
+    let files = |path: &str| json!({"op":"files","launch":key,"instance":"worker","value":path});
+    let listing = test.action(files("/"))?;
+    assert!(
+        listing["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["name"] == "tmp")
+    );
+    let start = json!({"op":"terminal","instance":"worker","launch":key});
+    let id = test.action(start.clone())?;
+    let send = |data: &str| json!({"op":"termwrite","revision":id,"value":data});
+    test.action(json!({"op":"termwrite","revision":id,"rows":31,"cols":97}))?;
+    test.output(&id, "\x1b[6n")?;
+    test.action(send("\x1b[1;5R"))?;
+    test.action(send(
+        "cd /tmp; test -t 0 && stty size; echo $PPID > guest; ln -s /proc link\r",
+    ))?;
+    test.output(&id, "31 97")?;
+    test.action(send("echo \"uid-$(id -u) at $PWD\"; sleep 60\r"))?;
+    test.output(&id, "uid-1000 at /tmp")?;
+    test.action(send("\u{3}"))?;
+    test.action(send("echo $((200 + 871))\r"))?;
+    test.output(&id, "1071")?;
+    assert!(test.action(files("/tmp/guest"))?["text"].is_string());
+    for path in ["/tmp/link/self/status", "/proc/1/environ", "/../etc/passwd"] {
+        assert!(test.action(files(path)).is_err());
+    }
+    test.action(json!({"op":"termclose","revision":id}))?;
+    assert!(test.action(send("exit\r")).is_err());
+    test.action(start.clone())?;
+    test.request("restart")?;
+    assert_ne!(test.wait("running")?["tools"], *key);
+    assert!(test.action(start).is_err());
+    assert!(test.action(files("/")).is_err());
+    assert!(test.action(send("exit\r")).is_err());
+    Ok(())
+}
+
 fn sandbox(prefix: &str) -> Result<Sandbox> {
     let cli = PathBuf::from(env::var_os("LOCKER_TEST_CLI").context("Set LOCKER_TEST_CLI")?)
         .canonicalize()?;
@@ -159,6 +242,7 @@ fn sandbox(prefix: &str) -> Result<Sandbox> {
         selected: None,
         review: None,
         live: Value::Null,
+        terminal: None,
     };
     Ok(Sandbox {
         bridge,

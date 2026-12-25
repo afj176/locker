@@ -196,10 +196,61 @@ fn volume(root: &Path, project: &str, name: &str, expected: Option<&str>) -> Res
     Ok(())
 }
 
+fn tools(name: &str, instance: &str, launch: &str, path: Option<&str>) -> Result<()> {
+    ensure!(
+        launch
+            .strip_prefix("desk-")
+            .is_some_and(|id| id.len() == 24 && id.bytes().all(|c| c.is_ascii_alphanumeric())),
+        "invalid launch"
+    );
+    let data = project(&state(name)?, name)?.context("project stopped")?;
+    ensure!(
+        data["instances"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["name"] == instance && s["pid"].is_number() && s["tools"] == launch),
+        "container changed, refresh and reconnect"
+    );
+    let mut stream =
+        UnixStream::connect(format!("{launch}/io")).context("container disconnected")?;
+    stream.set_write_timeout(Some(Duration::from_secs(5)))?;
+    writeln!(stream, "{}", json!(path))?;
+    if path.is_some() {
+        stream.set_read_timeout(Some(Duration::from_secs(6)))?;
+        let mut reply = Vec::new();
+        stream.take(1024 * 1024).read_to_end(&mut reply)?;
+        let data: Value = serde_json::from_slice(&reply).context("file browser disconnected")?;
+        if let Some(error) = data["error"].as_str() {
+            bail!("{error}");
+        }
+        println!("{data}");
+    } else {
+        let mut input = stream.try_clone()?;
+        std::thread::spawn(move || {
+            let _ = io::copy(&mut io::stdin().lock(), &mut input);
+            let _ = input.shutdown(Shutdown::Write);
+        });
+        let mut out = io::stdout().lock();
+        let mut buffer = [0; 8192];
+        loop {
+            let count = stream.read(&mut buffer)?;
+            if count == 0 {
+                break;
+            }
+            out.write_all(&buffer[..count])?;
+            out.flush()?;
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn run(args: Vec<String>) -> Result<()> {
     let parts: Vec<_> = args.iter().map(String::as_str).collect();
     match parts.as_slice() {
         ["list"] => println!("{}", inventory()?),
+        ["tools", name, instance, launch] => tools(name, instance, launch, None)?,
+        ["tools", name, instance, launch, path] => tools(name, instance, launch, Some(path))?,
         ["untag", image, id] => {
             let digest = Digest::try_from(id.to_string()).map_err(anyhow::Error::msg)?;
             Store::inspect(cache_root()?).untag(&Reference::parse(image)?, &digest)?;

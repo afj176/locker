@@ -100,7 +100,7 @@ function renderPanel() {
     <b>${escapeHTML(s.name)}</b>${changes().some(c => c.service === s.service) ? dot('amber') : ''}
     <small title="${escapeHTML(s.image)}">${escapeHTML(s.image)}</small></span></div>`;
   const cpu = s => {
-    const n = historyByName.get(s.name)?.at(-1);
+    const n = historyByName.get(s.name)?.at(-1)?.cpu;
     return `<div class="cpu"><span>${n == null ? '—' : n.toFixed(1)+'%'}</span>
       <canvas aria-hidden="true" data-graph="${escapeHTML(s.name)}"></canvas></div>`;
   };
@@ -114,7 +114,7 @@ function renderPanel() {
       '<p class="summary">No volumes mounted in this project.</p>';
   } else if (view === 'resources') {
     html = table([['Service',30],['CPU',19],['Limit',12],['Memory',23],['Tasks',16]],
-      services.map(s => `<tr><td>${service(s)}</td><td>${cpu(s)}</td><td>${s.cpus ?? '—'} cores</td><td>${memory(s)}</td>
+      services.map(s => `<tr><td>${service(s)}</td><td>${cpu(s)}</td><td>${s.cpus == null ? '—' : s.cpus+(s.cpus===1?' core':' cores')}</td><td>${memory(s)}</td>
         <td>${s.tasks ?? '—'} / ${s.pids ?? '—'}</td></tr>`)) +
       '<div class="summary">CPU is measured per logical core. Memory and tasks show usage against limits.</div>';
   } else if (services.length) {
@@ -133,12 +133,14 @@ function renderPanel() {
   } else if (plan) html = '<p class="summary">No services defined in this project.</p>';
   if (html !== panelHTML) {
     const focused = document.activeElement;
-    const panel = $('#panel');
+    const panel = $('#table');
     const restore = panel.contains(focused);
     panel.innerHTML = panelHTML = html;
     icons();
     if (restore) [...panel.querySelectorAll('button')].find(b => b.title === focused.title)?.focus({preventScroll:true});
   }
+  $('#graphs').hidden = view !== 'resources';
+  syncTools(services);
   drawGraphs();
   const options = '<option value="">All services</option>' + [...new Set([...services.map(s=>s.name),...logged.keys()])].map(
     name => `<option>${escapeHTML(name)}</option>`).join('');
@@ -149,8 +151,9 @@ function renderPanel() {
   }
 }
 function drawGraphs() {
+  if (view === 'resources') renderGraphs();
   for (const canvas of all('[data-graph]')) {
-    const samples = historyByName.get(canvas.dataset.graph) ?? [];
+    const samples = (historyByName.get(canvas.dataset.graph) ?? []).slice(-32).map(p=>p.cpu).filter(n=>n!=null);
     const w = canvas.width = Math.round(canvas.clientWidth * devicePixelRatio);
     const h = canvas.height = Math.round(canvas.clientHeight * devicePixelRatio);
     if (samples.length < 2 || !w || !h) continue;
@@ -172,20 +175,22 @@ function drawer() {
   logs.hidden = !!page;
   $('#catalog').hidden = !page;
   $('#toggle').setAttribute('aria-expanded', String(!collapsed));
-  $('#toggle').innerHTML = icon(collapsed ? 'caret-up' : 'caret-down') + 'Logs';
+  $('#toggle').innerHTML = icon(collapsed ? 'caret-up' : 'caret-down');
+  showTool();
   const tool = (act, name, image) => {
     const el = $('button[data-act="'+act+'"]');
     el.title = name;
     el.setAttribute('aria-label', name);
     el.innerHTML = icon(image);
   };
-  tool('expand', expanded ? 'Restore logs' : 'Expand logs', expanded ? 'arrows-in-simple' : 'arrows-out-simple');
+  tool('expand', expanded ? 'Restore panel' : 'Expand panel', expanded ? 'arrows-in-simple' : 'arrows-out-simple');
   tool('pause', paused ? 'Resume logs' : 'Pause logs', paused ? 'play' : 'pause');
   $('[data-act=pause]').setAttribute('aria-pressed', String(paused));
-  const size = Math.min(height || innerHeight*.275, innerHeight-245);
+  const size = Math.min(height || innerHeight*(toolView === 'logs' ? .275 : .41), innerHeight-245);
   logs.style.setProperty('--height', Math.max(95, size)+'px');
   $('#grip').hidden = expanded;
   $('#grip').setAttribute('aria-valuenow',Math.round(100*size/innerHeight));
+  if (view === 'resources' && !expanded) requestAnimationFrame(drawGraphs);
   icons();
 }
 function resizeLogs(value) {
@@ -213,15 +218,10 @@ function ingest(data) {
   let dirty = false;
   for (const s of data.instances) {
     const prev = live?.instances.find(v => v.name === s.name);
-    const dt = data.sample_ms - live?.sample_ms;
-    const points = historyByName.get(s.name) ?? [];
-    if (s.pid && prev?.pid === s.pid && s.cpu_us != null && prev.cpu_us != null && dt > 0 && s.cpu_us >= prev.cpu_us) {
-      points.push((s.cpu_us - prev.cpu_us) / dt / 10);
-      historyByName.set(s.name,points.slice(-32));
-    } else historyByName.delete(s.name);
+    sampleUsage(historyByName, data.sample_ms, live?.sample_ms, interval, s, prev);
     if (s.log_error) {
       if (prev?.log_error !== s.log_error) {
-        rows.push({time, service:s.name, text:'Log unavailable • '+s.log_error});
+        rows.push(logRow(data.sample_ms,time,s,'Log unavailable • '+s.log_error));
         dirty = true;
       }
       continue;
@@ -234,31 +234,21 @@ function ingest(data) {
     if (offset === s.log_end) continue;
     const fresh = s.log_end < offset ? s.log_end : s.log_end - offset;
     const bytes = new TextEncoder().encode(s.log);
-    if (offset && fresh > bytes.length) rows.push({time, service:s.name, text:'… earlier output skipped …'});
+    if (offset && fresh > bytes.length) rows.push(logRow(data.sample_ms,time,s,'… earlier output skipped …'));
     const output = new TextDecoder().decode(bytes.slice(-fresh || bytes.length));
     for (const text of output.replace(/\r?\n$/, '').split(/\r?\n/).slice(-1600)) {
       const clean = text.replace(/\x1b\[[0-9;]*m/g,'');
-      rows.push({time, service:s.name, data:s.volumes.length, text:clean.length>4096 ? clean.slice(0,4096)+'…' : clean});
+      rows.push(logRow(data.sample_ms,time,s,clean));
     }
     dirty = true;
   }
   if (!data.active) { logged.clear(); historyByName.clear(); }
+  for (const key of historyByName.keys()) if (!data.instances.some(s=>s.name===key)) historyByName.delete(key);
   live = data;
   if (rows.length > 1600) rows.splice(0,rows.length-1600);
-  if (dirty || !rows.length) renderLogs();
+  if (dirty || !rows.length || +$('#age').value) renderLogs();
 }
-function renderLogs(force = false) {
-  if (collapsed) return;
-  const atEnd = force || lines.scrollTop + lines.clientHeight >= lines.scrollHeight-26;
-  const query = $('#search').value.toLowerCase(), filter = $('#filter').value;
-  const items = rows.filter(r => (!filter || r.service === filter) && r.text.toLowerCase().includes(query));
-  lines.innerHTML = items.slice(-600).map(r =>
-    `<div class="entry"><time>${r.time}</time><strong title="${escapeHTML(r.service)}" class="${r.data ? '' : 'gold'}">${escapeHTML(r.service)}</strong><span>${
-      escapeHTML(r.text).replace(/\b([245]\d\d)\b/g, n => n.startsWith('2') ? '<em>'+n+'</em>' : '<em class="warn">'+n+'</em>')}</span></div>`
-  ).join('') || `<span class="quiet">${query || filter ? 'No matching lines.' : paused ? 'Logs paused.' : live?.legacy ? 'Live logs require a supervisor restart.' : live?.active ? 'Waiting for output…' : 'Start the project to see logs here.'}</span>`;
-  if (atEnd) lines.scrollTop = lines.scrollHeight;
-}
-$('#filter').onchange = $('#search').oninput = () => renderLogs(true);
+// Log display and filtering live in filters.js.
 
 function dialog(title, body, action, label) {
   $('#dialog-title').textContent = title;
@@ -334,7 +324,7 @@ function settings() {
   dialog('Settings',`<label>Refresh usage every <select id="interval">${[1,2,5,10].map(n=>
     `<option value="${n*1000}" ${interval===n*1000?'selected':''}>${n} second${n===1?'':'s'}</option>`).join('')}</select></label>
     <p>Close to keep Locker in the tray or menu bar. Quitting Locker leaves your projects running.</p>
-    <button class="btn" data-act="reset">Reset log layout</button>
+    <button class="btn" data-act="reset">Reset panel layout</button>
     <div class="item" id="updates" aria-live="polite"></div>
     <button class="btn" data-act="quit">Quit Locker</button>
     ${!page && !detached && paths.length ? '<p><button data-act="forget" class="danger">Remove current project from recents</button></p><small>Files, running services and volumes are kept.</small>' : ''}`);
@@ -420,8 +410,9 @@ async function openProjects(token, op, index) {
   rows.length = 0;
   logged.clear();
   historyByName.clear();
-  $('#search').hidden = true;
-  $('#filter').value = $('#search').value = '';
+  resetTools();
+  resetFilters();
+  $('#scope').value = '';
   lines.replaceChildren();
   drawer();
   renderProjects();
@@ -438,6 +429,8 @@ document.addEventListener('click', event => {
   const b = event.target.closest('button');
   if (!b) return;
   const op = b.dataset.act;
+  if (b.dataset.tool) return switchTool(b.dataset.tool);
+  if (!op && !b.dataset.page && !b.dataset.tab) return;
   if (op === 'quit') return window.ipc.postMessage('quit-desktop');
   if (b.dataset.tab) {view = b.dataset.tab; renderPanel(); return}
   if (op === 'close') return modal.close();
@@ -450,15 +443,15 @@ document.addEventListener('click', event => {
     if (op === 'expand') {expanded = !expanded; collapsed = false}
     if (op === 'pause') paused = !paused;
     if (op === 'reset') {height = 0; localStorage.removeItem('height'); expanded = collapsed = false; modal.close()}
-    if (op === 'showlogs') {modal.close(); collapsed = false; $('#filter').value = modal.dataset.service}
+    if (op === 'showlogs') {modal.close(); toolView = 'logs'; collapsed = false; $('#filter').value = modal.dataset.service}
     if (op === 'search') {
-      $('#search').hidden = !$('#search').hidden && !collapsed;
-      if ($('#search').hidden) $('#search').value = '';
+      filtersOpen = !filtersOpen || collapsed || toolView !== 'logs';
+      toolView = 'logs';
       collapsed = false;
     }
     localStorage.collapsed = collapsed;
     drawer();
-    if (op === 'search') $('#search').focus();
+    if (op === 'search' && filtersOpen) $('#search').focus();
     renderLogs(true);
     if (!page && !paused && !collapsed) poll();
     return;
@@ -477,11 +470,12 @@ document.addEventListener('click', event => {
   });
 });
 document.addEventListener('keydown', e => {
-  if (modal.open) return;
-  if (!page && e.key === 'Escape' && !$('#search').hidden) $('[data-act=search]').click();
+  if (modal.open || $('#console').contains(e.target)) return;
+  if (!page && e.key === 'Escape' && !$('#filters').hidden) $('[data-act=search]').click();
   if (!(e.ctrlKey || e.metaKey)) return;
   const op = ({o:'pick',l:'toggle',f:'search'})[e.key.toLowerCase()];
   if (page && op==='search') {e.preventDefault(); $('#find').focus(); return}
+  if (!page && op==='search' && !$('#filters').hidden) {e.preventDefault(); $('#search').focus(); $('#search').select(); return}
   if (op && (op==='pick' || !page)) {e.preventDefault(); $('[data-act="'+op+'"]').click()}
 });
 document.addEventListener('visibilitychange', () => document.hidden ? clearTimeout(timer) : poll());

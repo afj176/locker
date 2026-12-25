@@ -14,6 +14,15 @@ test('the Pages build preserves the custom domain', () => {
   assert.equal(load('CNAME').trim(), 'locker.wiki')
   assert.ok(statSync(new URL('.nojekyll',dist)).isFile())
 })
+test('the homepage leads with Locker and the handbook covers container tools', () => {
+  const html=load('index.html')
+  assert.ok(html.includes('Run containers on your machine with Locker’s own lightweight runtime. See what will change before you start your project.'))
+  assert.ok(html.includes('Bring your Docker Compose file'))
+  const desktop=docs.find(p=>p.path==='docs/desktop/')
+  for (const phrase of ['terminal','files','request.id=72','task graphs','named volumes']) {
+    assert.ok(desktop.content.includes(phrase), phrase)
+  }
+})
 test('all local links, snippets, search results and assets work on a project subpath', () => {
   assert.equal(new Set(pages).size,13)
   for (const page of pages) {

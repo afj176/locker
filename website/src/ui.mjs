@@ -44,7 +44,7 @@ export function examples(compact = false) {
       `<div class="step"><span>01</span><div><h2>Create a <code>${file}</code> file</h2>${snippet(text, id)}</div></div>`]
   ), 'Project format', compact)
 }
-export const desktopVersion = '0.2.6'
+export const desktopVersion = '0.2.7'
 const platforms = [
   ['windows', 'Windows', [['x86_64','x64']]],
   ['macos', 'macOS', [['aarch64','Apple silicon'],['x86_64','Intel']]],
@@ -67,7 +67,7 @@ export function home() {
       <section class="hero">
         <div class="pitch">
           <h1>Tiny crew.<br>Real <span>containers.<img alt="" width="468" height="38" src="./assets/stroke.webp"></span></h1>
-          <p>Open your Docker Compose files and locker.toml projects in one lightweight window. Preview changes, manage services and follow live logs.</p>
+          <p>Run containers on your machine with Locker’s own lightweight runtime. See what will change before you start your project.</p>
           <div class="actions"><a class="install" href="#downloads">${icon('download-simple')}<span>Get Locker Desktop</span></a>
           <a href="#downloads">All platforms ${icon('arrow-right')}</a></div>
         </div>
@@ -76,12 +76,12 @@ export function home() {
       <section class="get" id="downloads">
         <div class="get-copy">
           <h2>Get Locker Desktop</h2>
-          <p>Version ${desktopVersion} includes the app, CLI and Locker runtime, with automatic updates.</p>
+          <p>Version ${desktopVersion} adds a terminal, file explorer, live graphs and log filters. The CLI, runtime and automatic updates are included.</p>
           ${downloads()}
           <div class="links"><a href="./docs/desktop/">Setup guide ${icon('arrow-right')}</a><a href="./docs/installation/">Prefer the CLI?</a></div>
         </div>
         <div class="frame"><div aria-hidden="true"><i></i><i></i><i></i></div>
-          <img src="./assets/desktop.webp" width="2120" height="1272" alt="Locker Desktop showing four running services, memory use and logs in a sample project.">
+          <img src="./assets/desktop.webp" width="2120" height="1272" alt="Locker Desktop showing live resource graphs and service logs for a sample project.">
         </div>
       </section>
       <section class="formats">

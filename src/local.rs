@@ -13,6 +13,14 @@ pub enum Command {
     // invalidates the review without disclosing the environment to the UI.
     #[command(hide = true)]
     Review { file: PathBuf },
+    /// Desktop transport. Input is framed, never passed to a host shell.
+    #[command(hide = true)]
+    Tools {
+        project: String,
+        instance: String,
+        launch: String,
+        path: Option<String>,
+    },
     /// Show the local workspace as JSON, optionally matching saved files
     List {
         #[arg(short = 'f', long = "file")]
@@ -46,6 +54,16 @@ pub enum Command {
 
 pub fn run(command: Command) -> Result<u8> {
     let args = match command {
+        Command::Tools {
+            project,
+            instance,
+            launch,
+            path,
+        } => {
+            let mut args = vec!["tools".into(), project, instance, launch];
+            args.extend(path);
+            args
+        }
         Command::Review { file } => {
             let (p, cluster) = load_project(&file, None, None)?;
             ensure!(cluster.is_none(), "Use the CLI to manage cluster projects");

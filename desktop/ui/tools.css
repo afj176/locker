@@ -1,0 +1,65 @@
+/* Container tools share one resizable drawer and the existing log palette. */
+.toolbar [data-tool]{position:relative;align-self:stretch;border-radius:0;font-size:1rem;padding:0 .65rem;color:#bfd8da;font-weight:600}
+.toolbar [data-tool][aria-pressed=true]{font-weight:800;color:white}
+.toolbar [data-tool][aria-pressed=true]:after{content:'';position:absolute;height:3px;bottom:-1px;inset-inline:.45rem;background:#93ebbd;border-radius:2px}
+#grip{height:13px}
+#toggle{padding-right:.24rem}
+#target,#filter{max-width:clamp(95px,16vw,245px)}
+#shell,#reload-files,#filters{font-size:.89rem}
+#tool-status{padding:1rem 0;color:#c9e5de;font-size:1rem}
+#console{min-height:0;flex:1;margin:.6rem 0 .35rem;overflow:hidden}
+#console .xterm{height:100%}
+#console .xterm-viewport{background:#053641;scrollbar-width:thin;scrollbar-color:#70959b transparent}
+#console textarea:focus{outline:none}
+#files{flex:1;display:flex;flex-direction:column;min-height:0}
+#pathbar,#filters{display:flex;align-items:center;gap:.55rem;border-bottom:1px solid #55808a;padding:.36rem 0;font-size:.87rem}
+#logs input{background:#022b36;border:1px solid #578088;border-radius:.3rem;outline-color:#91efc8;min-width:0;padding:.21rem .5rem;font-size:inherit}
+#logs input::placeholder{color:#afcacf}
+#location{flex:1;font-family:var(--mono)}
+#file-info,#count{color:#c3dadd;white-space:nowrap}
+#logs #search,#exclude{flex:1;width:auto}
+#filters select{max-width:8.4em;appearance:auto;padding:0}
+#filters button:hover,#pathbar button:hover,[data-file]:hover{background:#ffffff14}
+#filters button[aria-pressed=true]{background:#bff1c5;color:var(--ink)}
+.entry.error>span{color:#ffb0a2}
+.entry.warn>span{color:#ffe4a2}
+#listing{overflow:auto;scrollbar-width:thin;scrollbar-color:#70959b transparent;padding:.35rem 0 .5rem;flex:1;color:#d2e7e6;font:var(--log-size)/1.45 var(--mono)}
+#listing:focus-visible{outline:1px solid #91efc8;outline-offset:-1px}
+#listing pre{margin:.2rem 0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;color:#f9faf7}
+#listing button{width:100%;display:grid;grid-template-columns:minmax(0,1fr) 7em 4em 18em;gap:1rem;padding:.33rem .4rem;text-align:left;font:inherit}
+#listing span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#listing span:first-child{display:flex;align-items:center;gap:.7em;color:white}
+#listing bdi{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#listing span.directory{color:#95efcb}
+#listing button i{width:1.22em;height:1.22em}
+#listing button:disabled{opacity:.56}
+/* Charts use wall-clock time so switching polling intervals retains scale. */
+.graph-controls,.graph-controls label,.graph-controls div,.chart div{display:flex;align-items:center}
+.graph-controls{padding:1rem 0;gap:1rem;font-size:.97rem;color:var(--ink)}
+.graph-controls label{position:relative;font-weight:750}
+.graph-controls i{position:absolute;right:0;pointer-events:none;width:1em}
+.graph-controls div{margin-left:auto;gap:.15rem;background:#e6f0e7;border-radius:.46rem;padding:.16rem}
+.graph-controls button{padding:.25rem .64rem;font-size:.88rem}
+.graph-controls button[aria-pressed=true]{background:#fff;box-shadow:0 1px 3px #11382327;font-weight:750}
+#sample-status,.chart div:last-child{font-size:.83rem;color:#46645e;font-variant-numeric:tabular-nums}
+.charts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem}
+.chart{padding:.85rem 1rem;border:1px solid #abc9bb;border-radius:.68rem;background:#fffdf9;min-width:0}
+.chart div{justify-content:space-between;gap:.2rem;font-size:1rem;color:#244944}
+.chart strong{font-size:1.15rem;white-space:nowrap;font-variant-numeric:tabular-nums}
+.chart canvas{width:100%;height:clamp(55px,9.5vh,120px);margin:.65rem 0 .4rem;cursor:crosshair}
+@media(max-width:1000px){
+  .toolbar [data-tool]{padding:0 .47rem}
+  .filter{padding-left:.7rem;margin-left:.35rem}
+  .tools{gap:.25rem}
+  #filters{gap:.22rem}
+  .charts{gap:.52rem}
+  .chart{padding:.62rem}
+  .chart strong{font-size:1rem}
+  .chart div:last-child{font-size:.76rem}
+  #listing button{grid-template-columns:minmax(0,1fr) 6.6em 4em 15em;gap:.55rem}
+}
+@media(max-height:660px){
+  .graph-controls{padding:.54rem 0}
+  .chart canvas{margin:.28rem 0;height:45px}
+  #graphs:not([hidden])+#table th{padding-top:.8rem}
+}

@@ -55,7 +55,7 @@ function render(page) {
   const path = page ? url(page) : ''
   const root = page ? page.slug ? '../../' : '../' : './'
   const title = page ? page.label + ' · Locker Handbook' : 'Locker · Tiny crew. Real containers.'
-  const description = page ? plain(page.intro) : 'Download Locker Desktop for Windows, macOS and Linux. Manage containers, preview changes and view live logs. Use locker.toml or bring a Docker Compose file to the CLI.'
+  const description = page ? plain(page.intro) : 'Run containers on your machine with Locker’s own lightweight runtime. Download Locker Desktop for Windows, macOS and Linux. Use locker.toml or bring a Docker Compose file.'
   write(path+'index.html',`<!doctype html>
 <html lang="en">
 <head>

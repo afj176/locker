@@ -51,7 +51,7 @@ fn validate_mounts(root: &Path) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn install(guest: &super::Guest) -> Result<()> {
+pub(super) fn install(guest: &super::Guest, tools: bool) -> Result<()> {
     let root = &guest.root;
     let member = guest.member.as_ref();
     let building = guest.building;
@@ -87,6 +87,16 @@ pub(super) fn install(guest: &super::Guest) -> Result<()> {
         mount(Some(&source), &target, None, MS_BIND, None)?;
     }
     let restricted = MS_NOSUID | MS_NODEV | MS_NOEXEC;
+    if tools {
+        directory(Path::new("dev/pts"))?;
+        mount(
+            Some(c"devpts"),
+            c"dev/pts",
+            Some(c"devpts"),
+            MS_NOSUID | MS_NOEXEC,
+            Some(c"newinstance,ptmxmode=0666,mode=0620,gid=1000"),
+        )?;
+    }
     mount(
         Some(c"tmpfs"),
         c"tmp",

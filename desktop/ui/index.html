@@ -6,8 +6,16 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Locker Desktop</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="assets/xterm.css">
+  <link rel="stylesheet" href="tools.css">
+  <script defer src="assets/xterm.js"></script>
+  <script defer src="assets/addon-fit.js"></script>
+  <script defer src="samples.js"></script>
   <script defer src="app.js"></script>
   <script defer src="library.js"></script>
+  <script defer src="tools.js"></script>
+  <script defer src="graphs.js"></script>
+  <script defer src="filters.js"></script>
 </head>
 <body>
   <aside>
@@ -61,22 +69,59 @@
         <button data-tab="volumes" aria-pressed="false"><i data-icon="database"></i>Volumes</button>
         <button data-tab="resources" aria-pressed="false"><i data-icon="chart-bar"></i>Resources</button>
       </div>
-      <section id="panel" aria-label="Project details"></section>
+      <section id="panel" aria-label="Project details">
+        <div id="graphs" hidden>
+          <div class="graph-controls">
+            <label><select id="scope" aria-label="Resource usage for"></select><i data-icon="caret-down"></i></label>
+            <span id="sample-status"></span>
+            <div role="group" aria-label="Graph time range">
+              <button data-span="60" aria-pressed="true">1 min</button><button data-span="300" aria-pressed="false">5 min</button>
+            </div>
+          </div>
+          <div class="charts"></div>
+        </div>
+        <div id="table"></div>
+      </section>
     </section>
     <div id="notice" hidden role="status"></div>
-    <section id="logs" aria-label="Project logs" hidden>
-      <div id="grip" tabindex="0" role="separator" aria-label="Resize logs" aria-orientation="horizontal"></div>
+    <section id="logs" aria-label="Container tools" hidden>
+      <div id="grip" tabindex="0" role="separator" aria-label="Resize tools" aria-orientation="horizontal"></div>
       <div class="toolbar">
-        <button id="toggle" data-act="toggle" aria-controls="lines" title="Toggle logs (Ctrl+L)"><i data-icon="caret-down"></i>Logs</button>
+        <button id="toggle" data-act="toggle" aria-controls="lines console files" aria-label="Toggle panel" title="Toggle panel (Ctrl+L)"><i data-icon="caret-down"></i></button>
+        <button data-tool="logs" aria-pressed="true">Logs</button>
+        <button data-tool="terminal" aria-pressed="false">Terminal</button>
+        <button data-tool="files" aria-pressed="false">Files</button>
         <label class="filter"><select id="filter" aria-label="Filter by service"><option value="">All services</option></select><i data-icon="caret-down"></i></label>
+        <label class="filter" hidden><select id="target" aria-label="Target container"></select><i data-icon="caret-down"></i></label>
         <div class="tools">
-          <input id="search" type="search" autocomplete="off" placeholder="Search logs" aria-label="Search logs" hidden>
-          <button data-act="search" title="Search logs (Ctrl+F)" aria-label="Search logs"><i data-icon="magnifying-glass"></i></button>
+          <button data-act="search" title="Search and filter logs (Ctrl+F)" aria-label="Search and filter logs"><i data-icon="magnifying-glass"></i></button>
           <button data-act="pause" title="Pause logs" aria-label="Pause logs"><i data-icon="pause"></i></button>
+          <button id="shell" hidden>Open shell</button>
+          <button id="reload-files" title="Refresh files" aria-label="Refresh files" hidden><i data-icon="arrow-clockwise"></i></button>
           <button data-act="expand" title="Expand logs" aria-label="Expand logs"><i data-icon="arrows-out-simple"></i></button>
         </div>
       </div>
+      <div id="filters" hidden>
+        <input id="search" type="search" maxlength="512" autocomplete="off" placeholder="Include  ·  api | db" aria-label="Include text or JSON field" title="Use | for alternatives or key=value for a JSON field">
+        <input id="exclude" type="search" maxlength="512" autocomplete="off" placeholder="Exclude" aria-label="Exclude text or JSON field">
+        <button id="case" aria-pressed="false" title="Match case" aria-label="Match case">Aa</button>
+        <select id="level" aria-label="Log level"><option value="">All levels</option><option value="error">Error</option><option value="warn">Warning</option><option value="info">Info</option><option value="debug">Debug</option><option value="other">Other</option></select>
+        <select id="age" aria-label="Observed within" title="Time since Locker first saw the line"><option value="0">All time</option><option value="60">Last 1m</option><option value="300">Last 5m</option><option value="900">Last 15m</option></select>
+        <output id="count"></output>
+        <button id="clear" title="Clear filters">Clear</button>
+      </div>
       <div id="lines" tabindex="0" aria-label="Log messages. Times show when Locker observed each line."></div>
+      <div id="tool-status" role="status" hidden></div>
+      <div id="console" hidden></div>
+      <div id="files" hidden>
+        <form id="pathbar">
+          <button type="button" id="parent" title="Parent directory" aria-label="Parent directory"><i data-icon="caret-up"></i></button>
+          <input id="location" aria-label="Container path" autocomplete="off" spellcheck="false">
+          <button type="submit">Go</button>
+          <span id="file-info"></span>
+        </form>
+        <div id="listing" tabindex="0"></div>
+      </div>
     </section>
   </main>
   <dialog aria-labelledby="dialog-title">

@@ -1,5 +1,6 @@
 mod health;
 mod root;
+mod tools;
 
 use std::{
     collections::BTreeMap,
@@ -176,6 +177,10 @@ fn check(value: i32) -> io::Result<i32> {
 
 pub fn run() -> Result<u8> {
     let mut args = env::args_os().skip(1).peekable();
+    let tools = args.peek().is_some_and(|s| s == "--tools");
+    if tools {
+        args.next();
+    }
     let online = args.peek().is_some_and(|s| s == "--online");
     if online {
         args.next();
@@ -261,6 +266,17 @@ pub fn run() -> Result<u8> {
         uid != 0 && gid != 0,
         "run as the unprivileged Locker account"
     );
+    // Bind before entering the guest mount tree. The listening descriptor
+    // is close-on-exec and only PID 1 accepts requests after restrict().
+    let listener = if tools {
+        ensure!(in_project, "tools require a project service");
+        let socket = std::os::unix::net::UnixListener::bind("io")?;
+        socket.set_nonblocking(true)?;
+        env::set_current_dir("/")?;
+        Some(socket)
+    } else {
+        None
+    };
     // The waiter holds this shared lock through namespace teardown.
     let lease = if let Some(id) = image.as_ref() {
         Some(locker_images::store::Store::open(cache_root()?)?.lease(id)?)
@@ -355,7 +371,7 @@ pub fn run() -> Result<u8> {
     let pid = check(unsafe { libc::fork() }).context("forking namespace init")?;
     if pid == 0 {
         drop(lease);
-        let code = match init(guest) {
+        let code = match init(guest, listener) {
             Ok(code) => code,
             Err(e) => {
                 eprintln!("locker-runtime: {e:#}");
@@ -365,17 +381,18 @@ pub fn run() -> Result<u8> {
         // SAFETY: do not repeat parent cleanup or stdio flushing in the child.
         unsafe { libc::_exit(i32::from(code)) };
     }
+    drop(listener);
     drop(guest);
     wait_child(pid, pid)
 }
 
-fn init(mut guest: Guest) -> Result<u8> {
+fn init(mut guest: Guest, listener: Option<std::os::unix::net::UnixListener>) -> Result<u8> {
     // SAFETY: process-local prctl flags and a read-only PID query.
     unsafe {
         check(libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL, 0, 0, 0))?;
         ensure!(libc::getpid() == 1, "expected to be namespace PID 1");
     }
-    root::install(&guest)?;
+    root::install(&guest, listener.is_some())?;
     // The bundled files now live in the private overlay.
     let service = guest.member.is_some();
     let check = guest
@@ -406,8 +423,8 @@ fn init(mut guest: Guest) -> Result<u8> {
             if service {
                 health::report(b'S')?;
             }
-            if let Some(check) = check {
-                health::supervise(pid, &guest, check)
+            if check.is_some() || listener.is_some() {
+                health::supervise(pid, &guest, check, listener)
             } else {
                 wait_for(pid)
             }
