@@ -8,8 +8,10 @@ publish.workspace = true
 anyhow.workspace = true
 ring = "0.17"
 libc = "0.2"
+fuser = { version = "0.17", default-features = false, features = ["abi-7-31"] }
 locker-images = { path = "../images" }
 locker-core.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 base64 = "0.22"
 tempfile = "3"

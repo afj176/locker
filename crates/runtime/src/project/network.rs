@@ -17,6 +17,10 @@ use tokio::{net::TcpStream, sync::Semaphore, time::timeout};
 use locker_runtime::egress::Uplink;
 
 enum Request {
+    Dial(
+        u16,
+        tokio::sync::oneshot::Sender<io::Result<std::net::TcpStream>>,
+    ),
     Bind(u16, mpsc::Sender<io::Result<TcpListener>>),
     Connect(fs::File, mpsc::Sender<Result<Uplink>>),
 }
@@ -172,6 +176,12 @@ pub fn isolate() -> Result<Network> {
         .spawn(move || {
             for request in requests {
                 match request {
+                    Request::Dial(port, reply) => {
+                        let _ = reply.send(std::net::TcpStream::connect_timeout(
+                            &(Ipv4Addr::LOCALHOST, port).into(),
+                            Duration::from_millis(300),
+                        ));
+                    }
                     Request::Bind(port, reply) => {
                         let _ = reply.send(TcpListener::bind((Ipv4Addr::LOCALHOST, port)));
                     }
@@ -317,5 +327,60 @@ async fn forward(listener: tokio::net::TcpListener, target: Arc<Pool>, slots: Ar
             let _permit = permit;
             let _ = route.proxy(&mut client).await;
         });
+    }
+}
+
+// A native lease owns one private bridge and one local replica. Stable virtual
+// addresses resolve to the node's loopback routers, never arbitrary host ports.
+pub(super) type Links = BTreeMap<String, BTreeMap<u16, u16>>;
+
+fn virtual_ip(index: usize) -> Ipv4Addr {
+    Ipv4Addr::new(10, 219, 1, 128 + index as u8)
+}
+
+pub(super) fn records(links: &Links) -> String {
+    let mut text = "127.0.0.1 localhost\n".to_string();
+    for (i, name) in links.keys().enumerate() {
+        text.push_str(&format!("{} {name}\n", virtual_ip(i)));
+    }
+    text
+}
+
+impl Network {
+    pub(super) fn discover(&self, links: &Links) -> Result<()> {
+        let _guard = self.rt.enter();
+        for (i, ports) in links.values().enumerate() {
+            let ip = virtual_ip(i);
+            locker_runtime::link::address("br1", ip)?;
+            for (&container, &host) in ports {
+                let listener = TcpListener::bind((ip, container))?;
+                listener.set_nonblocking(true)?;
+                let listener = tokio::net::TcpListener::from_std(listener)?;
+                let binder = self.bind.clone();
+                let limit = self.slots.clone();
+                self.rt.spawn(async move {
+                    while let Ok((mut client, _)) = listener.accept().await {
+                        let Ok(permit) = limit.clone().try_acquire_owned() else {
+                            continue;
+                        };
+                        let (tx, rx) = tokio::sync::oneshot::channel();
+                        if binder.send(Request::Dial(host, tx)).is_err() {
+                            break;
+                        }
+                        tokio::spawn(async move {
+                            let _permit = permit;
+                            if let Ok(Ok(socket)) = rx.await
+                                && socket.set_nonblocking(true).is_ok()
+                                && let Ok(mut remote) = TcpStream::from_std(socket)
+                            {
+                                let _ =
+                                    tokio::io::copy_bidirectional(&mut client, &mut remote).await;
+                            }
+                        });
+                    }
+                });
+            }
+        }
+        Ok(())
     }
 }

@@ -224,3 +224,36 @@ dialog input:focus-visible{outline:0}
   .handbook .icon{display:none}
   .compact .tabs a{padding:.7em}
 }
+
+.home .actions{font-size:.95em;gap:1.2em}
+.home .actions .install{font-size:1em;padding:.7em 1.1em}
+.home .hero p{margin-bottom:calc(var(--unit)*2.1);font-size:.96em;max-width:calc(var(--unit)*46)}
+.get{display:grid;grid-template-columns:40% 55%;gap:5%;align-items:center;border-top:2px solid var(--ink);padding:calc(var(--unit)*3.5) .4em calc(var(--unit)*3.8) 0;scroll-margin-top:1em}
+.get h2{font:700 calc(var(--unit)*3.76)/1.08 Fredoka,Nunito,sans-serif;letter-spacing:-.01em}
+.get p{font-size:.9em;line-height:1.42;margin:.7em 0 .85em}
+.links{display:flex;gap:1.5em;font-size:.77em;margin:1.4em 0 0;font-weight:700}
+.links a{text-decoration:underline;text-underline-offset:.2em}
+.frame{border:2px solid var(--ink);border-radius:.68em;overflow:hidden;box-shadow:.3em .36em 0 #91e6bd;background:#e3f6e6}
+.frame>div{padding:.34em .58em;display:flex;gap:.21em;border-bottom:1px solid #628d80}
+.frame i{width:.36em;height:.36em;border:1px solid var(--ink);background:#fbfbef;border-radius:50%}
+.frame i:first-child{background:#ffbf4d}
+.frame i:nth-child(2){background:#73e7b8}
+.systems>div{display:flex;align-items:center;gap:.95em;border-top:1px solid #acc4b7;padding:.56em 0}
+.systems>div:last-child{border-bottom:1px solid #acc4b7}
+.systems b{font-size:.94em;margin-right:auto}
+.systems a{font-size:.79em;font-weight:700;color:#04583d}
+.systems a:hover{text-decoration:underline;text-underline-offset:.2em}
+.systems>div{scroll-margin-top:8em}
+.systems>div:target{background:#dcf8e8;box-shadow:0 0 0 .3em #dcf8e8}
+@media(max-width:900px){.home .actions{font-size:1.8vw}.get{grid-template-columns:43% 53%;gap:4%}.systems>div{gap:.7em}}
+@media(max-width:700px){
+.home .hero p{margin-bottom:1.3em;font-size:1.06em;max-width:34em}
+.home .actions{font-size:clamp(13px,3.9vw,19px);gap:.85em}
+.home .actions .install{padding:.77em .95em}
+.get{display:flex;flex-direction:column;gap:1.8em;align-items:stretch;padding:1.7em 0 2em}
+.frame{margin-right:.4em}
+.systems>div{padding:.85em 0}
+.systems b{font-size:1em}
+.systems a,.links{font-size:.9em}
+.get h2{font-size:7.6vw}
+.get p{font-size:1em}}

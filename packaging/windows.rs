@@ -13,6 +13,9 @@ const DISTRO: &str = env!("LOCKER_WSL_DISTRO");
 const CLI: &[u8] = include_bytes!(env!("LOCKER_CLI"));
 const GUEST: &[u8] = include_bytes!(env!("LOCKER_GUEST"));
 const DEMO: &str = include_str!("../examples/welcome/locker.toml");
+#[cfg(desktop)]
+#[path = "desktop/windows.rs"]
+mod desktop;
 
 fn system(exe: &str) -> Command {
     Command::new(
@@ -24,6 +27,8 @@ fn system(exe: &str) -> Command {
 
 fn powershell(script: &str) -> Command {
     let mut cmd = system(r"WindowsPowerShell\v1.0\powershell.exe");
+    // Let Windows PowerShell discover its own modules when invoked from pwsh.
+    cmd.env_remove("PSModulePath");
     cmd.args([
         "-NoLogo",
         "-NoProfile",
@@ -225,16 +230,34 @@ fn install_file(file: &Path, bytes: &[u8]) -> io::Result<()> {
 fn run() -> io::Result<ExitCode> {
     let mut args = env::args_os().skip(1).peekable();
     let path = args.next_if(|s| s == "--no-path").is_none();
-    let mode = args.next().unwrap_or_else(|| "locker.toml".into());
+    let mode = args.next().unwrap_or_else(|| {
+        if cfg!(desktop) {
+            "--desktop".into()
+        } else {
+            "locker.toml".into()
+        }
+    });
     if args.next().is_some() || mode == "--help" || mode == "-h" {
-        println!("locker-windows-x86_64.exe [--no-path] [locker.toml | --demo | --install-only]");
+        let name = if cfg!(desktop) {
+            "locker-desktop"
+        } else {
+            "locker"
+        };
+        println!("{name}-windows-x86_64.exe [--no-path] [locker.toml | --demo | --install-only]");
+        if cfg!(desktop) {
+            println!("With no arguments, install and open Locker Desktop.");
+        }
         return Ok(if mode == "--help" || mode == "-h" {
             ExitCode::SUCCESS
         } else {
             ExitCode::FAILURE
         });
     }
-    if mode != "--demo" && mode != "--install-only" && !Path::new(&mode).is_file() {
+    if mode != "--demo"
+        && mode != "--install-only"
+        && !(cfg!(desktop) && mode == "--desktop")
+        && !Path::new(&mode).is_file()
+    {
         return Err(io::Error::other(
             "Pass an existing locker.toml file or use --demo.",
         ));
@@ -259,12 +282,40 @@ fn run() -> io::Result<ExitCode> {
             return Err(io::Error::other("Refusing to downgrade"));
         }
     }
+    #[cfg(desktop)]
+    let mut gui = desktop::Stage::prepare(&base)?;
     ensure_wsl()?;
     guest(&base)?;
+    #[cfg(desktop)]
+    gui.activate()?;
     install_cli(&base, &cli)?;
+    #[cfg(desktop)]
+    gui.commit();
+    // The guest registration and the new runtime have both been verified.
+    // Never remove a version while one of its worker processes is alive.
+    let _ = system("wsl.exe")
+        .args([
+            "-d",
+            DISTRO,
+            "-u",
+            "root",
+            "--cd",
+            "/",
+            "--exec",
+            "/bin/sh",
+            "-ec",
+            include_str!("retire-guest.sh"),
+            "locker",
+            VERSION,
+        ])
+        .stdin(Stdio::null())
+        .status();
     if env::var_os("LOCKER_VERIFIED_INSTALL").is_none() {
+        let mut register = Command::new(&cli);
+        #[cfg(desktop)]
+        register.env("LOCKER_DESKTOP_INSTALL", "1");
         check(
-            Command::new(&cli).arg("__locker_register"),
+            register.arg("__locker_register"),
             "Could not register automatic updates",
         )?;
     }
@@ -279,6 +330,11 @@ fn run() -> io::Result<ExitCode> {
         "#).env("LOCKER_BIN", cli.parent().unwrap()).env("LOCKER_PATH_MARK",base.join("path-added")),"Could not update the user PATH. Run the installer with --no-path.")?;
     }
     println!("Installed {}", cli.display());
+    #[cfg(desktop)]
+    if mode == "--desktop" {
+        Command::new(base.join("bin/locker-desktop.exe")).spawn()?;
+        return Ok(ExitCode::SUCCESS);
+    }
     if mode == "--install-only" {
         return Ok(ExitCode::SUCCESS);
     }
@@ -304,6 +360,11 @@ fn run() -> io::Result<ExitCode> {
 fn main() -> ExitCode {
     run().unwrap_or_else(|e| {
         eprintln!("locker: {e}");
+        #[cfg(desktop)]
+        if env::args_os().len() == 1 {
+            let _ = powershell(r#"Add-Type -AssemblyName PresentationFramework; [Windows.MessageBox]::Show($env:LOCKER_ERROR,'Locker Desktop setup')"#)
+                .env("LOCKER_ERROR",e.to_string()).status();
+        }
         ExitCode::FAILURE
     })
 }

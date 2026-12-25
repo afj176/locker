@@ -1,0 +1,72 @@
+# The availability command replaces these addresses with local test peers.
+[cluster]
+balance = "adaptive"
+
+[cluster.nodes]
+atlas = 4
+birch = 4
+cedar = 4
+
+[cluster.peers]
+atlas = "192.0.2.11:7441"
+birch = "192.0.2.12:7442"
+cedar = "192.0.2.13:7443"
+
+[cluster.autoscale.web]
+min = 2
+max = 4
+target_connections = 2
+scale_up_seconds = 1
+scale_down_seconds = 3
+
+[cluster.availability]
+service = "web"
+path = "/ready"
+next_release = "green"
+connections = 12
+hold_seconds = 4
+timeout_ms = 2000
+
+[web]
+image = "python:3.13-alpine"
+replicas = 2
+rolling = true
+restart = "always"
+ports = ["8097:8000"]
+env = { RELEASE = "blue" }
+command = ["python3", "-c", '''
+import http.server, os, socketserver, time
+
+slot = os.environ["LOCKER_REPLICA"]
+body = (" ".join((os.environ["RELEASE"], os.environ["LOCKER_NODE"], slot)) + "\n").encode()
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/ready":
+            # Give the balancer a reliably slower replica to detect.
+            time.sleep(0.12 if slot == "2" else 0.03)
+        elif self.path != "/health":
+            return self.send_error(404)
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+class Server(http.server.ThreadingHTTPServer):
+    request_queue_size = 128
+    # The example has no upstream DNS and needs no hostname lookup.
+    server_bind = socketserver.TCPServer.server_bind
+
+Server(("0.0.0.0", 8000), Handler).serve_forever()
+''']
+
+[web.healthcheck]
+test = ["CMD", "python3", "-c", "import http.client,os; c=http.client.HTTPConnection('127.0.0.1',8000,timeout=1); c.request('GET','/health'); r=c.getresponse(); assert r.status==200 and r.read().split()[0].decode()==os.environ['RELEASE']"]
+start_period = "4s"
+start_interval = "150ms"
+interval = "5s"
+timeout = "2s"
+retries = 3

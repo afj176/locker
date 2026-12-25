@@ -1,0 +1,106 @@
+# Install Locker Desktop · Phase 7.2
+
+Locker Desktop opens a local `locker.toml`, shows what would change and lets you manage the project. Each installer includes the app, the CLI and Locker’s own runtime. The window uses the system webview. You can close it while services continue to run.
+
+**[Download Desktop 0.2.5](https://locker.wiki/#downloads)**
+
+[Windows x64](https://github.com/afj176/locker/releases/download/v0.2.5/locker-desktop-windows-x86_64.exe) · [Mac Apple silicon](https://github.com/afj176/locker/releases/download/v0.2.5/locker-desktop-macos-aarch64.run) · [Mac Intel](https://github.com/afj176/locker/releases/download/v0.2.5/locker-desktop-macos-x86_64.run) · [Linux x64](https://github.com/afj176/locker/releases/download/v0.2.5/locker-desktop-linux-x86_64.run) · [Linux ARM64](https://github.com/afj176/locker/releases/download/v0.2.5/locker-desktop-linux-aarch64.run)
+
+## Install and open
+
+Use a trusted copy of the installer for your CPU. [Verify the signature](#verify-a-download) before running a standalone download. Run setup as your regular user. The default action opens the app. Add `--install-only` for unattended setup.
+
+| Platform | Run from the version directory | Open again |
+| --- | --- | --- |
+| Windows x64 | Double-click `locker-desktop-windows-x86_64.exe` | Start → Locker Desktop |
+| Linux x64 | `sh ./locker-desktop-linux-x86_64.run` | Applications → Locker Desktop |
+| Linux ARM64 | `sh ./locker-desktop-linux-aarch64.run` | Applications → Locker Desktop |
+| Mac with Apple silicon | `sh ./locker-desktop-macos-aarch64.run` | `~/Applications/Locker Desktop.app` |
+| Mac with Intel | `sh ./locker-desktop-macos-x86_64.run` | `~/Applications/Locker Desktop.app` |
+
+Choose **Open locker.toml**, then review the plan before starting the project. See [using Desktop](desktop.md) for service controls, logs, volumes and resources.
+
+- **Windows** uses WebView2 and a dedicated `Locker-Runtime` WSL2 distribution. Setup checks for WebView2 and can download the Microsoft bootstrapper, verifying the publisher before launch. Enabling WSL2 may require administrator approval and a restart. Repeat setup after a restart. Development builds use a separate distribution named `Locker`. A recent file can appear in both windows even though each distribution has its own projects and volumes.
+- **Linux** needs a glibc desktop, GTK 3, WebKitGTK 4.1, working graphics drivers and unprivileged user namespaces. Debian 12 is the build baseline. On Debian 12, install missing webview libraries with `sudo apt install libgtk-3-0 libwebkit2gtk-4.1-0`. Run the installer without sudo. The launcher is `~/.local/bin/locker-desktop`.
+- **macOS** uses WebKit and a private Lima guest with Apple virtualization. The app targets macOS 12 or later. The host also needs to support the [pinned Lima version and guest configuration](install.md#macos). Setup downloads Lima and a pinned Debian image on first use. Host bind mounts are unavailable in this guest. The Mac builds need testing on Apple hardware.
+
+## Tray and menu bar
+
+Close the window to keep Desktop in the notification area on Windows, the menu bar on macOS or the Linux system tray. Use **Open Locker** or the normal app launcher to restore it. A system without a tray host gets a minimized window. **Quit Locker** in the tray menu or Settings exits Desktop. Closing or quitting the app leaves running services alone.
+
+## Updates and removal
+
+**Settings → Daily updates** is enabled by default. Desktop checks whether an update is due on launch and hourly while idle. The CLI can also trigger a due check during `up`, `ps`, `images` or `inspect`. When due, a background process verifies the release and applies a newer bundle. Failed checks retry after an hour. There is no persistent update service. Closing the app and leaving the CLI unused pauses checks.
+
+**Update now** checks and installs immediately. Choose **Quit Locker** and start Desktop again to load a new version. Running projects keep their existing supervisors until you restart them. To check from a terminal, use the installed CLI at `%LOCALAPPDATA%\Locker\package\bin\locker.exe` or `~/.local/bin/locker`.
+
+```sh
+locker update --status
+locker update --check
+locker update
+locker update --auto off
+locker update --auto on
+```
+
+Fresh installs use [GitHub Releases](https://github.com/afj176/locker/releases). For a local preview installation, run `locker update --from https://github.com/afj176/locker/releases` to switch to GitHub. The standalone CLI and Desktop have separate signed manifests.
+
+Locker checks for unused versions after activation and on Desktop startup. A checked-out project, named volume or cache is never a cleanup target. Locked programs and active runtime dependencies can stay until a later check. Run `locker update --cleanup` to retry local program cleanup without contacting GitHub. Guest runtime cleanup runs during upgrades.
+
+Choose **Quit Locker** and run `locker uninstall` to remove the managed launchers, CLI and automatic updates. The [workloads, images, volumes and guest data](releases.md#uninstall-and-return) stay in place. Recent project paths are preserved. Stop projects explicitly before removal if you want to stop serving traffic.
+
+## Verify a download
+
+Locker signs each complete installer and the Desktop release manifest with its existing RSA-PSS/SHA-256 release key. The manifest binds each filename, byte length and digest to the product `locker-desktop-v1`, a stable version and an expiration. The CLI verifies the signed manifest, selects its own architecture and checks the downloaded bytes. It rejects a CLI-only manifest and downgrades. The detached `.sig` files are for independent verification of standalone installers.
+
+These preview builds have Locker signatures. Windows publisher signing and Apple Developer ID signing and notarization are pending. Your operating system may show an unknown-publisher warning or prevent launch. Follow your device’s security policy.
+
+From a trusted checkout, PowerShell 7.4 or later can check the entire version directory, including all five signatures, the manifest and the checksum file.
+
+```powershell
+.\scripts\verify-desktop.ps1 -Directory .\target\desktop-channel\download\v0.2.5
+```
+
+For a single installer on Unix, use OpenSSL with the [trusted public key and fingerprint](releases.md#verification-and-trust). Set `file` to the package for your machine, with its matching `.sig` beside it. Expect `Verified OK`. The standalone check authenticates the bytes. Use the CLI for freshness and downgrade checks.
+
+```sh
+file=target/desktop-channel/download/v0.2.5/locker-desktop-linux-x86_64.run
+openssl rsa -RSAPublicKey_in -inform DER -in packaging/release-public.der -pubout -out locker-public.pem
+openssl dgst -sha256 -verify locker-public.pem -signature "$file.sig" \
+  -sigopt rsa_padding_mode:pss -sigopt rsa_pss_saltlen:32 "$file"
+```
+
+## Build and sign
+
+On the [Windows packaging workstation](install.md#build-the-packages), install the Windows SDK resource compiler and add the two GNU Linux Rust targets to the runtime build prerequisites. Keep the root and Desktop versions and lockfiles in sync. Use a fresh three-part version for each signing run.
+
+```powershell
+rustup target add x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu
+.\scripts\package-desktop.ps1
+.\scripts\sign-desktop.ps1
+.\scripts\verify-desktop.ps1 -Directory .\target\desktop-channel\download\v0.2.5
+```
+
+The build cross-links against Debian 12 libraries and Apple framework declarations. It checks CPU types, webview imports, bundles and guest payloads. `-ReuseRuntime` skips an already completed matching CLI build. `-ReuseDesktop` also skips rebuilding the four Unix GUI binaries. Only use these flags with matching, reviewed outputs. The signing step checks the existing Windows CNG key against the repository key, verifies the staged set and advances the local feed. It never uploads artifacts.
+
+### Optional publisher steps before Locker signing
+
+- For Windows, pass `-WindowsCertificate <thumbprint>` to `package-desktop.ps1` with a code signing certificate available to [SignTool](https://learn.microsoft.com/en-us/dotnet/framework/tools/signtool-exe). This signs, timestamps and verifies the app and setup executable before producing the final Locker signatures.
+- For macOS, copy the two trusted, unsigned `.run` files to a Mac with Xcode, a Developer ID Application identity and a stored notarytool keychain profile. Set `DEVELOPER_ID_APPLICATION` and `NOTARY_PROFILE` to their names. Run `sh scripts/sign-desktop-macos.sh desktop-dist signed-apps` on that Mac. This signs the app bundles, submits them to [Apple’s notary service](https://developer.apple.com/macos/distribution), staples tickets and runs Gatekeeper assessment. Return the architecture directories to the builder and repackage with `-ReuseRuntime -ReuseDesktop -SignedMacApps <signed-apps>`. Include any Windows signing option again. This prepares the app for native trust. The outer shell installer uses Locker’s detached signature. A native signed Mac installer package would require its own Developer ID Installer workflow.
+
+Only after those optional steps, run `sign-desktop.ps1` once on the final files. For a Linux update regression test, use `sh scripts/test-desktop-update.sh /path/to/trusted/locker /old/channel /new/channel` as a regular user. The script works in a disposable home with two authentic signed releases and checks update failures, activation, rollback protection and removal.
+
+## Phase 7.1 validation
+
+All five 0.2.4 installers passed the package checks, manifest verification and an independent OpenSSL check of their detached signatures. The following tests used a local channel with real signed 0.2.3 and 0.2.4 builds.
+
+| Target | Checks performed |
+| --- | --- |
+| Windows x64 | Per-user setup, Start menu launch, WSL2 isolation, review and apply, service controls, resource readings and logs. Starting Desktop with a due update upgraded the installation while the original window remained responsive. A running worker retained its PID and log output. The window prompted for a reopen, and the new window confirmed 0.2.4. The updater rejected an altered signature, a CLI-only manifest and a downgrade. |
+| Linux x64 | A temporary Debian 12 filesystem under WSL2 with WSLg ran the GTK window and isolated containers. Tests covered opt-out, a forged signature, appended bytes, an equal-length edit, a failed background check, a retry after restoring the installer, automatic activation and rollback protection. Uninstall preserved a volume marker. Both apps passed **Update now** against the staged feed. |
+| Linux ARM64 and both Mac builds | Cross-built and inspected for CPU, libraries, version, bundled components and signatures. No native launch or update test on these targets yet. The Apple signing steps still need a credentialed Mac. |
+
+To repeat the Windows upgrade test, use a test account with an older Desktop release installed from this checkout’s staged feed and automatic updates enabled. Stage a newer version, then run `.\scripts\test-desktop-update.ps1 -Version 0.2.4` with the new version number. The test opens the app and starts and stops a unique Alpine worker without published ports.
+
+## Phase 7.2 validation
+
+Windows x64 and Debian 12 x64 under WSL2 both upgraded from 0.2.4 to 0.2.5. The previous Windows guest binaries were reclaimed after ownership and process checks. Linux removed the old app and retained a volume marker through uninstall. Windows kept the app running on close, restored the original window on relaunch and exited from Settings. Linux minimized to the taskbar without a tray host. Linux ARM64 and both Mac packages were cross-built and inspected. Their desktop behavior needs native hardware testing.

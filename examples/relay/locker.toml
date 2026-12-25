@@ -1,0 +1,68 @@
+# Three voting Linux machines. Change these addresses before enrollment.
+[cluster.nodes]
+atlas = 3
+birch = 3
+cedar = 3
+
+[cluster.peers]
+atlas = "192.0.2.11:7441"
+birch = "192.0.2.12:7442"
+cedar = "192.0.2.13:7443"
+
+[cluster.capacity.atlas]
+cpu_millis = 1000
+memory_mb = 256
+labels = ["backend"]
+
+[cluster.capacity.birch]
+cpu_millis = 1000
+memory_mb = 256
+labels = ["edge"]
+
+[cluster.capacity.cedar]
+cpu_millis = 1000
+memory_mb = 256
+labels = ["backend", "edge"]
+
+[cluster.requests.api]
+cpu_millis = 600
+memory_mb = 80
+labels = ["backend"]
+
+[cluster.requests.web]
+cpu_millis = 300
+memory_mb = 48
+labels = ["edge"]
+
+[api]
+image = "busybox:1.37"
+ports = ["8098:8000"]
+read_only = true
+restart = "always"
+env = { RELEASE = "blue" }
+command = ["sh", "-ec", 'echo "$RELEASE api@$LOCKER_NODE" >/tmp/index.html; exec httpd -f -p 8000 -h /tmp']
+
+[api.healthcheck]
+test = ["CMD", "wget", "-qO-", "http://127.0.0.1:8000/"]
+interval = "3s"
+timeout = "2s"
+retries = 2
+
+[web]
+image = "busybox:1.37"
+replicas = 2
+ports = ["8099:8080"]
+after = ["api"]
+read_only = false
+restart = "always"
+command = ["sh", "-ec", '''
+mkdir -p /www/cgi-bin
+cat >/www/cgi-bin/hello <<'SCRIPT'
+#!/bin/sh
+printf 'Content-Type: text/plain\r\n\r\n'
+printf 'web@%s -> ' "$LOCKER_NODE"
+wget -T 3 -qO- http://api:8000/ || echo unavailable
+SCRIPT
+chmod +x /www/cgi-bin/hello
+exec httpd -f -p 8080 -h /www
+''']

@@ -1,0 +1,223 @@
+{
+  "workload": "block-bench",
+  "host": "Windows, WSL2, three ARM64 QEMU guests with 2 vCPUs and 768 MiB each, RAM-backed state",
+  "fill_bytes": 1048576,
+  "overwrite_bytes": 4096,
+  "overwrite_offset": 20480,
+  "measurements": [
+    {
+      "build": "6.3",
+      "leader": "atlas",
+      "writer": "atlas",
+      "fill_ms": 1168.03,
+      "patch_ms": [
+        227.67,
+        202.19,
+        216.46,
+        223.17,
+        215.28,
+        246.79,
+        217,
+        188.78,
+        226.32,
+        219.01,
+        204.38,
+        234.84,
+        207.15,
+        211.22,
+        228.96,
+        228.68,
+        205.06,
+        244.27,
+        214.03,
+        214.6
+      ],
+      "median_ms": 216.73000000000002,
+      "p95_ms": 244.27,
+      "initial": [
+        "atlas 1048576",
+        "942f30fb762f8b82216166be859408283f843aa5da7bd231f0f62d5597e79ce4  /data/blob"
+      ],
+      "final": [
+        "atlas 1048576",
+        "832a426cf96bd1c22c198ce11a2e88581f261f5c152f22018ddcfa9c10a44a78  /data/blob"
+      ]
+    },
+    {
+      "build": "6.3",
+      "leader": "cedar",
+      "writer": "atlas",
+      "fill_ms": 1141.65,
+      "patch_ms": [
+        244.16,
+        220.24,
+        215.75,
+        212.52,
+        224.06,
+        247.52,
+        221.49,
+        193.3,
+        238.79,
+        209.37,
+        230.94,
+        224.29,
+        231,
+        226.57,
+        237.53,
+        237.94,
+        223.58,
+        237.62,
+        246.86,
+        220.77
+      ],
+      "median_ms": 225.43,
+      "p95_ms": 246.86,
+      "initial": [
+        "atlas 1048576",
+        "4c56e6efc14cd226c5cf7b8da71f78fa7f411361202dd2a2839485396a62b157  /data/blob"
+      ],
+      "final": [
+        "atlas 1048576",
+        "afa324e01c81ceeeada5d4cfdf94249996165573943c6384deb3c4a665fa65af  /data/blob"
+      ]
+    },
+    {
+      "build": "6.4 before cache",
+      "leader": "cedar",
+      "writer": "atlas",
+      "fill_ms": 1177.9,
+      "patch_ms": [
+        524.24,
+        508.07,
+        504.15,
+        487.98,
+        521.54,
+        493.18,
+        529.71,
+        516.32,
+        502.73,
+        515.71,
+        565.78,
+        503.24,
+        510.16,
+        519.53,
+        502.94,
+        514.34,
+        523.04,
+        518.29,
+        505.28,
+        534.04
+      ],
+      "median_ms": 515.0250000000001,
+      "p95_ms": 534.04,
+      "initial": [
+        "atlas 1048576",
+        "8954dfb18d98c2c35951310dc84884b931f2a36a97254098e07feafac0a928f8  /data/blob"
+      ],
+      "final": [
+        "atlas 1048576",
+        "dc062b933db3a4e1614b9784d676c93643ded13f0bee8c6b8a363dfd25a733a0  /data/blob"
+      ],
+      "local_block_bytes": 1130496,
+      "peer_payload_bytes": 2260992
+    },
+    {
+      "build": "6.4",
+      "leader": "atlas",
+      "writer": "atlas",
+      "fill_ms": 909.12,
+      "patch_ms": [
+        193.17,
+        201.88,
+        197.55,
+        196.21,
+        190.41,
+        217.23,
+        216.16,
+        225.12,
+        212.86,
+        177.52,
+        201.2,
+        207.86,
+        187.94,
+        202.75,
+        203.6,
+        198.41,
+        193.56,
+        201.15,
+        193.76,
+        208.38
+      ],
+      "median_ms": 201.175,
+      "p95_ms": 217.23,
+      "initial": [
+        "atlas 1048576",
+        "6f74973e3066c909a50306d9701b2633468f770e1df2156f1db8a7286301d77c  /data/blob"
+      ],
+      "final": [
+        "atlas 1048576",
+        "f65004dca66edcebc3f3e7f6d519ccbcf6a4d4098bbfe505d1aee4fc9f4eb741  /data/blob"
+      ],
+      "local_block_bytes": 1130496,
+      "peer_payload_bytes": 2260992
+    },
+    {
+      "build": "6.4",
+      "leader": "cedar",
+      "writer": "atlas",
+      "fill_ms": 861.62,
+      "patch_ms": [
+        191.19,
+        192.94,
+        250.81,
+        197.27,
+        205.47,
+        202.38,
+        171.28,
+        213.03,
+        207.16,
+        200.06,
+        210.7,
+        203,
+        201.08,
+        212.71,
+        214.99,
+        190.12,
+        215.86,
+        206.94,
+        188.35,
+        225.13
+      ],
+      "median_ms": 204.235,
+      "p95_ms": 225.13,
+      "initial": [
+        "atlas 1048576",
+        "55c8c4cc3248544f7ba480bc27df72216b7c4d6873ce8c9c2b8df0741febbfd1  /data/blob"
+      ],
+      "final": [
+        "atlas 1048576",
+        "c4d70647725b1db78dab9b4ea792ec29a1986020668527dab9865d1a8e213800  /data/blob"
+      ],
+      "local_block_bytes": 1130496,
+      "peer_payload_bytes": 2260992
+    }
+  ],
+  "large_file": {
+    "bytes": 6291456,
+    "sha256": "02ea6371a004ec7ae1cf24329e8ecf64066a3dbc52e2b20d677bdb939b42e806",
+    "fill_ms": 5003.4246,
+    "first_export_ms": 2095.1117,
+    "first_export_new_blocks": 1536,
+    "unchanged_export_ms": 185.0158,
+    "unchanged_export_new_blocks": 0,
+    "verified_after_remount": true
+  },
+  "recovery": {
+    "bytes": 6291456,
+    "sha256": "737cb6989de81f57d114ae699c9de155376d23b0ad0a3cf49a3b8cf0ed63667e",
+    "empty_fleet_restore_before_cache_ms": 7369.5788,
+    "final_build_leader_and_writer_failure_through_hash_ms": 13390.9076,
+    "new_leader": "cedar",
+    "new_writer": "birch"
+  }
+}

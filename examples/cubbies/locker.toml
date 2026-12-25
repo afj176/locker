@@ -1,0 +1,35 @@
+# Add or remove each machine in both tables. Leave room for failures.
+[cluster.nodes]
+atlas = 3
+birch = 3
+cedar = 3
+amber = 3
+dune = 3
+
+[cluster.peers]
+atlas = "192.0.2.11:7441"
+birch = "192.0.2.12:7442"
+cedar = "192.0.2.13:7443"
+amber = "192.0.2.14:7444"
+dune = "192.0.2.15:7445"
+
+[cluster.requests.web]
+cpu_millis = 150
+memory_mb = 32
+
+[web]
+image = "busybox:1.37"
+replicas = 5
+ports = ["8096:8000"]
+restart = "always"
+read_only = true
+env = { RELEASE = "blue" }
+command = ["sh", "-ec", 'echo "$RELEASE $LOCKER_NODE web-$LOCKER_REPLICA" > /tmp/index.html; exec httpd -f -p 8000 -h /tmp']
+
+[web.healthcheck]
+test = ["CMD", "sh", "-ec", 'wget -qO- http://127.0.0.1:8000/ | grep -q "^$RELEASE "']
+interval = "2s"
+start_period = "1s"
+start_interval = "250ms"
+timeout = "2s"
+retries = 2

@@ -57,7 +57,7 @@ pub fn sha256(data: &[u8]) -> String {
     )
 }
 
-fn verify(bytes: &[u8], now: u64) -> Result<Release> {
+fn verify(bytes: &[u8], now: u64, desktop: bool) -> Result<Release> {
     let envelope: Envelope = serde_json::from_slice(bytes).context("invalid release envelope")?;
     let payload = STANDARD.decode(envelope.payload)?;
     let sig = STANDARD.decode(envelope.signature)?;
@@ -66,7 +66,12 @@ fn verify(bytes: &[u8], now: u64) -> Result<Release> {
         .map_err(|_| anyhow::anyhow!("Locker release signature is invalid"))?;
     let release: Release = serde_json::from_slice(&payload)?;
     ensure!(
-        release.product == "locker-stable-v1",
+        release.product
+            == if desktop {
+                "locker-desktop-v1"
+            } else {
+                "locker-stable-v1"
+            },
         "wrong release channel"
     );
     version(&release.version)?;
@@ -133,23 +138,29 @@ fn get(source: &str, suffix: &str, limit: u64) -> Result<Vec<u8>> {
     Ok(data)
 }
 
-pub fn latest(source: &str) -> Result<Release> {
-    verify(
-        &get(source, "latest/download/locker-release.json", LIMIT)?,
-        super::now(),
-    )
+pub fn latest(source: &str, desktop: bool) -> Result<Release> {
+    let metadata = if desktop {
+        "latest/download/locker-desktop-release.json"
+    } else {
+        "latest/download/locker-release.json"
+    };
+    verify(&get(source, metadata, LIMIT)?, super::now(), desktop)
 }
 
-pub fn artifact() -> String {
+pub fn artifact(desktop: bool) -> String {
+    let name = if desktop { "locker-desktop" } else { "locker" };
     match std::env::consts::OS {
-        "windows" => "locker-windows-x86_64.exe".to_owned(),
-        os => format!("locker-{os}-{}.run", std::env::consts::ARCH),
+        "windows" => format!("{name}-windows-x86_64.exe"),
+        os => format!("{name}-{os}-{}.run", std::env::consts::ARCH),
     }
 }
 
 impl Release {
+    pub fn desktop(&self) -> bool {
+        self.product == "locker-desktop-v1"
+    }
     pub fn download(&self, source: &str) -> Result<Vec<u8>> {
-        let name = artifact();
+        let name = artifact(self.desktop());
         let file = self
             .files
             .get(&name)
@@ -183,7 +194,7 @@ mod tests {
     #[test]
     fn reject_unsigned_and_corrupt_artifacts() {
         assert!(
-            verify(br#"{"payload":"e30=","signature":"YQ=="}"#, 0)
+            verify(br#"{"payload":"e30=","signature":"YQ=="}"#, 0, false)
                 .err()
                 .unwrap()
                 .to_string()
@@ -192,13 +203,13 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().join("download/v1.0.0");
         fs::create_dir_all(&dir).unwrap();
-        fs::write(dir.join(artifact()), b"evil").unwrap();
+        fs::write(dir.join(artifact(false)), b"evil").unwrap();
         let release = Release {
             product: "locker-stable-v1".into(),
             version: "1.0.0".into(),
             expires: 1000,
             files: BTreeMap::from([(
-                artifact(),
+                artifact(false),
                 FileInfo {
                     size: 4,
                     sha256: sha256(b"good"),
@@ -206,5 +217,17 @@ mod tests {
             )]),
         };
         assert!(release.download(tmp.path().to_str().unwrap()).is_err());
+        let desktop = Release {
+            product: "locker-desktop-v1".into(),
+            ..release
+        };
+        assert!(
+            desktop
+                .download(tmp.path().to_str().unwrap())
+                .unwrap_err()
+                .to_string()
+                .contains("platform missing")
+        );
+        assert!(artifact(true).starts_with("locker-desktop-"));
     }
 }

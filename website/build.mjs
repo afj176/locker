@@ -38,7 +38,7 @@ function handbook(page, root) {
       <header class="intro">
         <div class="kicker">${quick ? 'Quickstart' : page.group}</div>
         <h1>${page.title}</h1>
-        <p>${page.intro}</p>${quick ? `<a class="first" href="./installation/">Install Locker first ${icon('arrow-up-right')}</a>` : ''}
+        <p>${page.intro}</p>${quick ? `<a class="first" href="./desktop/">Get Locker Desktop ${icon('arrow-up-right')}</a>` : ''}
         <img class="reading" src="${root}assets/reading.webp" width="432" height="402" alt="Pip reading the handbook">
       </header>
       <div class="body">${page.body}</div>
@@ -55,7 +55,7 @@ function render(page) {
   const path = page ? url(page) : ''
   const root = page ? page.slug ? '../../' : '../' : './'
   const title = page ? page.label + ' · Locker Handbook' : 'Locker · Tiny crew. Real containers.'
-  const description = page ? plain(page.intro) : 'A lightweight container runtime. Bring a Docker Compose file or start with locker.toml, preview changes and run your app with Locker.'
+  const description = page ? plain(page.intro) : 'Download Locker Desktop for Windows, macOS and Linux. Manage containers, preview changes and view live logs. Use locker.toml or bring a Docker Compose file to the CLI.'
   write(path+'index.html',`<!doctype html>
 <html lang="en">
 <head>
@@ -83,5 +83,5 @@ write('search.json', JSON.stringify(catalog))
 write('CNAME','locker.wiki')
 write('.nojekyll','')
 cpSync(join(base,'assets'),join(out,'assets'),{recursive:true})
-for (const file of ['site.js','style.css']) write(file,readFileSync(join(base,'src',file)))
+for (const file of ['site.js','style.css','install.ps1','install.sh']) write(file,readFileSync(join(base,'src',file)))
 console.log(`Built the homepage and ${pages.length} handbook pages.`)

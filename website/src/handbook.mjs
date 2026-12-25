@@ -1,28 +1,7 @@
-import { readFileSync } from 'node:fs'
-import { examples, icon, repo, sample, compose, snippet, tabs } from './ui.mjs'
+import { downloads, desktopVersion, examples, icon, repo, sample, compose, snippet } from './ui.mjs'
 
 const group = ['Getting started', 'Guides', 'Reference']
 const source = (path, label) => `<a href="${repo}/blob/main/${path}">${label}${icon('arrow-up-right')}</a>`
-const platforms = [
-  ['windows','Windows x64','Use PowerShell. Windows needs WSL2 and hardware virtualization. If setup asks for a reboot, restart and repeat this command. Open a new terminal after installation.'],
-  ['linux','Linux x64','Run as a regular user on x86-64 Linux. You need curl, tar, gzip, sha256sum, user namespaces and cgroup v2. Add ~/.local/bin to your PATH.'],
-  ['linux-arm','Linux ARM64','Run as a regular user on 64-bit ARM Linux. You need curl, tar, gzip, sha256sum, user namespaces and cgroup v2. Add ~/.local/bin to your PATH.'],
-  ['mac','Apple silicon','Use Terminal on an Apple silicon Mac. The first run downloads a private Lima guest. Add ~/.local/bin to your PATH. Mac hardware testing is still pending.'],
-  ['intel','Intel Mac','Use Terminal on an Intel Mac. The first run downloads a private Lima guest. Add ~/.local/bin to your PATH. Mac hardware testing is still pending.']
-]
-// Share the pinned URLs and checksums with the repository quickstart.
-function installers() {
-  const guide = readFileSync(new URL('../../docs/quickstart.md', import.meta.url), 'utf8')
-  const pinned = [...guide.matchAll(/```(?:powershell|sh)\r?\n([^\r\n]+install \.\/locker\.toml[^\r\n]*)/g)]
-  if (pinned.length !== platforms.length) throw new Error('Check the installation commands in docs/quickstart.md')
-  const binaries = ['windows-x86_64','linux-x86_64','linux-aarch64','macos-aarch64','macos-x86_64']
-  return tabs(platforms.map(([id, label, help], i) => {
-    const cmd = pinned[i][1].replace('install ./locker.toml','install --install-only')
-    if (!cmd.includes('locker-bootstrap-' + binaries[i]) || !/[0-9a-f]{64}/i.test(cmd)) throw new Error('Invalid installer for ' + label)
-    return [id, label, `<p>${help}</p>${snippet(cmd, 'plain')}`]
-  }), 'Operating system')
-}
-
 const pages = []
 function page(section, slug, label, title, intro, body, tags = '') {
   pages.push({ group: group[section], slug, label, title, intro, body, tags })
@@ -43,15 +22,33 @@ page(0, '', 'Quickstart', 'Your first container',
     <p>Locker stops the services and keeps named volumes. If you saved both examples in one directory, Locker prefers <code>locker.toml</code>. Choose a file explicitly with <code>locker up -f compose.yaml</code>.</p>
   </div></div>`, 'start nginx web hello world first run')
 
-page(0, 'installation','Installation','Install Locker',
-  'Choose your platform and run the command in a terminal. This installs the CLI and checks the runtime without starting a project.',
-  `${installers()}
-  <p>The command checks the downloaded bootstrap against a pinned SHA-256 digest. The bootstrap verifies the signed release before installation. You can also ${source('docs/releases.md','review the verification steps')} or <a href="${repo}/releases/latest">download a release</a>.</p>
+page(0, 'desktop','Locker Desktop','Get Locker Desktop',
+  'The desktop app includes the Locker CLI and runtime. Choose your operating system and processor.',
+  `${downloads()}
+  <p>Version ${desktopVersion} · <a href="${repo}/releases/download/v${desktopVersion}/SHA256SUMS-desktop">Checksums</a> · ${source('docs/desktop-install.md#verify-a-download','Verify a download')}</p>
+  <p>Locker signs these previews with its release key. Windows publisher signing and Apple notarization are pending, so your system may show a warning or block launch. The Mac builds and Linux ARM64 desktop still need hardware testing.</p>
+  <h2>Windows</h2><p>Open the downloaded .exe, then launch Locker Desktop from Start. Allow WSL2 setup if needed and repeat installation after any required restart.</p>
+  <h2>macOS and Linux</h2><p>In your downloads folder, run <code>sh</code> followed by the filename of the verified package. For example, on Linux x64 use the following command.</p>
+  ${snippet('sh ./locker-desktop-linux-x86_64.run')}
+  <p>On Linux, use a glibc desktop with GTK 3, WebKitGTK 4.1 and unprivileged user namespaces. On macOS, first launch needs Apple virtualization and a download for the private Linux guest. ${source('docs/desktop-install.md','Full setup guide')}</p>
+  <h2>Open a project</h2><p>Choose <strong>Open locker.toml</strong> and review the plan before starting services. The Services, Volumes and Resources tabs show what’s running. Use the log drawer to follow output or find a message.</p>
+  <h2>Close, reopen and quit</h2><p>Closing the window keeps Locker in the system tray or Mac menu bar. Select <strong>Open Locker</strong> to restore it. If no tray is available, look for the minimized window. Choose <strong>Quit Locker</strong> in Settings or the tray menu to leave the app. Your projects keep running.</p>
+  <h2>Updates</h2><p>Desktop checks GitHub daily for signed releases. Use <strong>Settings → Update now</strong> for an immediate check. Quit Locker and open it again after an upgrade. Locker removes unused application versions and keeps your workloads and volumes.</p>
+  <p>Only need the terminal? <a href="../installation/">Install the CLI</a>.</p>`,'downloads app macos windows linux tray updates installer system requirements')
+page(0, 'installation','Install the CLI','Install the CLI',
+  'Already using <a href="../desktop/">Locker Desktop</a>? The CLI is included. For a standalone installation, choose your terminal below.',
+  `<h2>Windows PowerShell</h2>
+  ${snippet('Invoke-RestMethod https://locker.wiki/install.ps1 | Invoke-Expression','plain')}
+  <p>Use Windows x64 with WSL2. Repeat the command if Windows requests a restart, then open a new terminal. <a href="../../install.ps1">View the PowerShell script</a>.</p>
+  <h2>Linux and macOS</h2>
+  ${snippet('curl -fsSL https://locker.wiki/install.sh | sh','plain')}
+  <p>The script chooses x64 or ARM64. Run it as a regular user. Add <code>~/.local/bin</code> to your PATH if needed. <a href="../../install.sh">View the shell script</a>.</p>
+  <p>These commands execute a hosted script. Review it first if you prefer. It checks the bootstrap against a pinned SHA-256 digest, then the bootstrap verifies the signed release. Setup leaves your projects stopped until you start them.</p>
   <h2>Check the installation</h2>${snippet('locker --version')}
-  <p>Open a fresh terminal if the command is missing. Next, <a href="../">start your first container</a>. Review any project before running it, especially its builds and writable mounts.</p>
+  <p>Next, <a href="../">start your first container</a> or ${source('docs/releases.md','review signature verification')}.</p>
   <h2>Update or uninstall</h2>${snippet('locker update --check\nlocker update')}
-  <p>To remove the CLI, run <code>locker uninstall</code>. Workloads and named volumes stay in place. If you want to stop a project first, run <code>locker down</code> in that project directory.</p>
-  <p>${source('docs/install.md','System requirements and offline setup')}</p>`,'download windows wsl linux macos unix apple setup update uninstall signed')
+  <p>Use <code>locker uninstall</code> to remove the installation. Running workloads and named volumes stay in place. To stop a project first, run <code>locker down</code> in its directory.</p>
+  <p>${source('docs/install.md','System requirements and offline setup')}</p>`,'download windows wsl linux macos unix apple setup update uninstall signed terminal command')
 page(0,'concepts','Core concepts','How Locker works',
   'A project is a directory of services that Locker manages together. Each service describes an image, a command and the resources it needs.',
   `<h2>One project, one file</h2><p>Use a <a href="../manifest/">locker.toml</a> table for each service or import a supported <a href="../compose/">Compose file</a>. Locker converts both into the same workload model. The directory name identifies the project unless you set a name explicitly.</p>

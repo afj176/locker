@@ -1,41 +1,34 @@
-# Install and run Locker
+# Install Locker
 
-Choose your machine and paste its line into a terminal in a directory with a trusted `locker.toml`. **No project yet?** Replace `./locker.toml` at the end with `--demo` to start [the welcome server](http://127.0.0.1:8090/). Use `--install-only` for just the tools.
+[Download Locker Desktop](https://locker.wiki/#downloads) to get the app, CLI and runtime together. See the [setup guide](desktop-install.md) for platform details.
 
-Each command downloads a versioned Locker bootstrap, checks its pinned SHA-256, and uses it to verify the signed release before executing the installer. The bootstrap fetches the latest stable release, so it can install a newer version than its own. Use a terminal with curl and a SHA-256 tool on Unix. Run as your regular user.
+## Install just the CLI
 
-## Windows x64 · PowerShell
+**Windows PowerShell**
 
 ```powershell
-$p=Join-Path $env:TEMP ("locker-"+[guid]::NewGuid()+".exe"); try { Invoke-WebRequest -UseBasicParsing 'https://github.com/afj176/locker/releases/download/v0.2.2/locker-bootstrap-windows-x86_64.exe' -OutFile $p -ErrorAction Stop; if ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([IO.File]::ReadAllBytes($p))).Replace('-','') -ne '515e3abe7ce1ebde8bff6f342e12d426e5478341e4ab98ba066f4e76f94f1c02') {throw 'Locker checksum mismatch'}; & $p install ./locker.toml } finally { Remove-Item -LiteralPath $p -ErrorAction SilentlyContinue }
+Invoke-RestMethod https://locker.wiki/install.ps1 | Invoke-Expression
 ```
 
-## Linux x64
+**Linux and macOS**
 
 ```sh
-(set -eu; p=$(mktemp); trap 'rm -f "$p"' EXIT; curl -fsSL --proto '=https' --proto-redir '=https' 'https://github.com/afj176/locker/releases/download/v0.2.2/locker-bootstrap-linux-x86_64' -o "$p"; echo "411650d62b9c3cc7357e1207c3f1a061677d5e20792d394ac7b1353bc11a7b74  $p" | sha256sum -c -; chmod 700 "$p"; "$p" install ./locker.toml)
+curl -fsSL https://locker.wiki/install.sh | sh
 ```
 
-## Linux ARM64
+These commands run a script from locker.wiki as your regular user. You can inspect the [PowerShell script](../website/src/install.ps1) or [shell script](../website/src/install.sh) first. Both pin the initial v0.2.2 bootstrap download by SHA-256 and use it to verify the signed standalone CLI release. They install the tools without starting a project. For an independent check, follow the [offline verification instructions](releases.md#verification-and-trust).
+
+Windows x64 needs WSL2. Restart and repeat if required, then open a fresh terminal. On Linux and macOS the script selects x64 or ARM64. Use curl, tar and a SHA-256 utility. Add `~/.local/bin` to your PATH if necessary. See [host requirements](install.md).
+
+## Run a project
+
+In a directory with a trusted `locker.toml` or `compose.yaml` file, run the following commands.
 
 ```sh
-(set -eu; p=$(mktemp); trap 'rm -f "$p"' EXIT; curl -fsSL --proto '=https' --proto-redir '=https' 'https://github.com/afj176/locker/releases/download/v0.2.2/locker-bootstrap-linux-aarch64' -o "$p"; echo "d0ed9a38fee032fcd2914a3e98f38014c570c93ed99128f7d8d70fa1125e61e6  $p" | sha256sum -c -; chmod 700 "$p"; "$p" install ./locker.toml)
+locker --version
+locker preview
+locker up
+locker ps
 ```
 
-## Mac with Apple silicon
-
-```sh
-(set -eu; p=$(mktemp); trap 'rm -f "$p"' EXIT; curl -fsSL --proto '=https' --proto-redir '=https' 'https://github.com/afj176/locker/releases/download/v0.2.2/locker-bootstrap-macos-aarch64' -o "$p"; echo "3dba8b02ba58499970290d6a660bb3919c946c8b04605a05f6f130d6cc06ee34  $p" | shasum -a 256 -c -; chmod 700 "$p"; "$p" install ./locker.toml)
-```
-
-## Intel Mac
-
-```sh
-(set -eu; p=$(mktemp); trap 'rm -f "$p"' EXIT; curl -fsSL --proto '=https' --proto-redir '=https' 'https://github.com/afj176/locker/releases/download/v0.2.2/locker-bootstrap-macos-x86_64' -o "$p"; echo "0bb555ef149a2c05618ce1add46f61c0130f1b7a9ab383a226010e3e730e4ccf  $p" | shasum -a 256 -c -; chmod 700 "$p"; "$p" install ./locker.toml)
-```
-
-## After installation
-
-Windows uses a dedicated WSL2 guest. Enabling WSL can require approval and a reboot. Repeat the command if prompted. Start a new terminal for PATH changes. Linux runs directly on a compatible kernel. Mac builds download a private Lima VM on the first run and await native Mac testing. On Unix the CLI is at `~/.local/bin/locker`.
-
-Use `locker ps` and `locker down` from the project directory. For the demo use `locker ps -p welcome` and `locker down -p welcome`. Run `locker update --status` to see your release channel. [Updates, uninstall and signature verification](releases.md) · [Requirements](install.md)
+Use `locker down` to stop the project. Named volumes persist. Use `locker update --status` to see which release channel you have. [Updates and removal](releases.md)

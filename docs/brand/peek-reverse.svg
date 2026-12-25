@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144" role="img" aria-label="Locker symbol">
+  <title>Locker symbol</title>
+  <g fill="#FFFCF3">
+    <path d="M23 12H112Q134 12 134 34V110Q134 132 112 132H23Q9 132 9 118V26Q9 12 23 12Z"/>
+    <path d="M23 13 68 4Q81 1.4 81 16V128Q81 142.6 68 140L23 131Q9 128 9 114V30Q9 16 23 13Z"/>
+  </g>
+  <path fill="#102F3A" d="M25 22 67 13.4Q71.5 12.5 71.5 17V127Q71.5 131.5 67 130.6L25 122Q18.5 120.5 18.5 114V30Q18.5 23.5 25 22Z"/>
+  <g fill="#FFFCF3" transform="rotate(-8 45 40)">
+    <rect x="30" y="31" width="30" height="6" rx="3"/>
+    <rect x="30" y="43" width="30" height="6" rx="3"/>
+  </g>
+  <rect fill="#FFFCF3" x="55" y="59" width="26" height="30" rx="9"/>
+  <rect fill="#102F3A" x="62" y="66" width="11.5" height="16" rx="3.7"/>
+  <g fill="#102F3A" transform="rotate(-10 103 71)">
+    <rect x="85" y="59" width="12.5" height="25" rx="6.25"/>
+    <rect x="108" y="59" width="12.5" height="25" rx="6.25"/>
+  </g>
+</svg>

@@ -3,6 +3,12 @@
 set -eu
 umask 077
 fail() { echo "locker: $*" >&2; exit 1; }
+desktop=0
+launch=0
+if [ "$desktop" = 1 ] && [ "$#" = 0 ]; then
+    launch=1
+    set -- --install-only
+fi
 [ "$#" -le 1 ] || fail "expected a locker.toml path, --demo or --install-only"
 case "${1-}" in
     --help|-h) echo "Usage: sh $0 [./locker.toml | --demo | --install-only]"; exit 0 ;;
@@ -18,7 +24,9 @@ case "$(uname -s):$(uname -m)" in
     Darwin:arm64) host=macos-aarch64 ;;
     *) fail "Unsupported operating system or CPU" ;;
 esac
-[ "$host" = '@OS@-@ARCH@' ] || fail "Use locker-$host.run on this machine."
+prefix=locker
+if [ "$desktop" = 1 ]; then prefix=locker-desktop; fi
+[ "$host" = '@OS@-@ARCH@' ] || fail "Use $prefix-$host.run on this machine."
 base="$HOME/.local/share/locker"
 version='@VERSION@'
 [ "${LOCKER_EXPECTED_VERSION-$version}" = "$version" ] || fail "Installer version mismatch"
@@ -27,6 +35,26 @@ if [ -f "$base/release-floor" ]; then
 fi
 bin="$HOME/.local/bin"
 cli="$bin/locker"
+if [ "$desktop" = 1 ]; then
+    case "$host" in
+        linux-*)
+            menu="$HOME/.local/share/applications/locker-desktop.desktop"
+            app="$bin/locker-desktop"
+            case "$HOME" in *'%'*|*'"'*|*'\'*|*'$'*|*'`'*) fail "Unsupported launcher path" ;; esac
+            ;;
+        macos-*) app="$HOME/Applications/Locker Desktop.app"; menu="$app" ;;
+    esac
+    for link in "$app" "$menu"; do
+        if [ -L "$link" ]; then
+            case "$(readlink "$link")" in
+                "$base"/releases/*/"$(basename "$link")") ;;
+                *) fail "Another application owns $link" ;;
+            esac
+        elif [ -e "$link" ]; then
+            fail "Refusing to overwrite $link"
+        fi
+    done
+fi
 if [ -L "$cli" ]; then
     case "$(readlink "$cli")" in
         "$base"/releases/*/locker) ;;
@@ -56,6 +84,22 @@ tail -n "+$line" "$0" > "$tmp/payload.tgz"
 if [ ! -x "$release/locker" ]; then
     mkdir "$tmp/release"
     tar -xzf "$tmp/payload.tgz" -C "$tmp/release"
+    if [ "$desktop" = 1 ] && [ '@OS@' = linux ]; then
+        missing=$(ldd "$tmp/release/locker-desktop" 2>&1) || fail "Locker Desktop requires a 64-bit glibc Linux desktop"
+        case "$missing" in *'not found'*)
+            fail "Install GTK 3 and WebKitGTK 4.1 first (Debian: sudo apt install libgtk-3-0 libwebkit2gtk-4.1-0). $missing" ;;
+        esac
+        cat > "$tmp/release/locker-desktop.desktop" <<ENTRY
+[Desktop Entry]
+Type=Application
+Name=Locker Desktop
+Comment=Manage local Locker projects
+Exec="$bin/locker-desktop"
+Icon=$release/peek.png
+Terminal=false
+Categories=Development;System;
+ENTRY
+    fi
     if [ '@OS@' = macos ]; then
         cpu=$(uname -m)
         url="https://github.com/lima-vm/lima/releases/download/v2.3.2/lima-2.3.2-Darwin-$cpu.tar.gz"
@@ -89,6 +133,7 @@ if [ '@OS@' = macos ]; then
         dir=$(mktemp -d "$base/releases/.install.XXXXXXXX")
         trap "rm -rf -- \"\$dir\"" EXIT
         tar -xzf - -C "$dir"
+        echo "$1" > "$dir/.locker-release"
         if [ ! -d "$base/releases/$1" ]; then mv "$dir" "$base/releases/$1"; fi
         ln -s "$base/releases/$1" "$base/.current-$$"
         mv -Tf "$base/.current-$$" "$base/current"
@@ -96,13 +141,56 @@ if [ '@OS@' = macos ]; then
 fi
 "$release/locker" run --builtin true ||
     fail "Isolation check failed. Check unprivileged user namespaces and the kernel mount policy."
+if [ "$desktop" = 1 ]; then
+    mkdir -p "$(dirname "$app")" "$(dirname "$menu")"
+    if [ '@OS@' = linux ]; then
+        [ -x "$release/locker-desktop" ] && [ -f "$release/locker-desktop.desktop" ] || fail "Incomplete desktop bundle"
+        ln -s "$release/locker-desktop" "$tmp/desktop"
+        ln -s "$release/locker-desktop.desktop" "$tmp/menu"
+        mv -Tf "$tmp/desktop" "$app"
+        mv -Tf "$tmp/menu" "$menu"
+    else
+        [ -x "$release/Locker Desktop.app/Contents/MacOS/locker-desktop" ] || fail "Incomplete app bundle"
+        ln -s "$release/Locker Desktop.app" "$tmp/desktop"
+        mv -fh "$tmp/desktop" "$app"
+    fi
+    export LOCKER_DESKTOP_INSTALL=1
+fi
 ln -s "$release/locker" "$tmp/locker"
 case "$host" in
     linux-*) mv -Tf "$tmp/locker" "$cli" ;;
     macos-*) mv -fh "$tmp/locker" "$cli" ;;
 esac
+if [ '@OS@' = macos ]; then
+    # Reclaim only explicitly marked guest payloads after successful activation.
+    # Existing projects keep all their runtime files until a later upgrade.
+    "$vm" shell --workdir / locker /bin/sh -ec '
+        base="$HOME/.local/share/locker"
+        cd "$base/releases"
+        [ "$(pwd -P)" = "$base/releases" ] || exit 0
+        [ "$(readlink "$base/current")" = "$base/releases/$1" ] || exit 0
+        for lock in "$base"/projects/*/lock; do
+            [ ! -f "$lock" ] || flock -n "$lock" true || exit 0
+        done
+        for d in *; do
+            [ "$d" != "$1" ] && [ -d "$d" ] && [ ! -L "$d" ] || continue
+            echo "$d" | grep -Eq "^[0-9a-f]{64}$" || continue
+            [ ! -L "$d/.locker-release" ] && [ "$(cat "$d/.locker-release" 2>/dev/null)" = "$d" ] || continue
+            for proc in /proc/[0-9]*/exe; do
+                case "$(readlink "$proc" || true)" in "$base/releases/$d"/*) continue 2 ;; esac
+            done
+            rm -rf -- "$base/releases/$d"
+        done
+    ' locker "$id" </dev/null || echo "Keeping old guest versions for a later update." >&2
+fi
 if [ "${LOCKER_VERIFIED_INSTALL-}" != 1 ]; then "$cli" __locker_register; fi
 echo "Installed $cli"
+if [ "$launch" = 1 ]; then
+    if [ '@OS@' = macos ]; then open "$app"
+    elif [ -n "${DISPLAY-}${WAYLAND_DISPLAY-}" ]; then "$app" </dev/null >/dev/null 2>&1 &
+    else echo "Start Locker Desktop from the application menu when you sign in."
+    fi
+fi
 case ":$PATH:" in *":$bin:"*) ;; *) echo 'For short commands, run export PATH="$HOME/.local/bin:$PATH"' ;; esac
 case "$mode" in
     --install-only) ;;

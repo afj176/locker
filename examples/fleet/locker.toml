@@ -1,0 +1,23 @@
+# The names match trusted Host aliases in your OpenSSH config.
+# Reserve room for one worker to disappear.
+[cluster.nodes]
+crew1 = 2
+crew2 = 2
+crew3 = 2
+
+[web]
+image = "busybox:1.37"
+replicas = 3
+ports = ["8096:8000"]
+restart = "always"
+read_only = true
+env = { RELEASE = "blue" }
+command = ["sh", "-ec", 'echo "$RELEASE $LOCKER_NODE web-$LOCKER_REPLICA" > /tmp/index.html; exec httpd -f -p 8000 -h /tmp']
+
+[web.healthcheck]
+test = ["CMD", "sh", "-ec", 'wget -qO- http://127.0.0.1:8000/ | grep -q "^$RELEASE "']
+interval = "2s"
+start_period = "1s"
+start_interval = "250ms"
+timeout = "2s"
+retries = 2

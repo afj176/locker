@@ -13,3 +13,10 @@ target/
 *.pk8
 .DS_Store
 **/__pycache__/
+*.locker-id
+*.ingress/
+*.locker-ticket
+.locker/
+*.locker-raft
+*.locker-peers
+.locker-backups/

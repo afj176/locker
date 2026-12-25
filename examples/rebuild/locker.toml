@@ -1,0 +1,108 @@
+# Replace the example addresses with native Linux peers.
+[cluster.nodes]
+atlas = 3
+birch = 3
+cedar = 3
+
+[cluster.peers]
+atlas = "192.0.2.11:7441"
+birch = "192.0.2.12:7442"
+cedar = "192.0.2.13:7443"
+
+[cluster.storage]
+scratch = 131072
+
+[cluster.storage_policy]
+replicas = 2
+batch_kib = 1024
+checkpoint_entries = 512
+prefer_local = true
+min_free_mib = 256
+resume_free_mib = 384
+pressure_gc_seconds = 10
+scrub_seconds = 30
+adaptive_scrub = true
+repair_mib_per_sec = 2
+write_hedge_ms = 12
+scrub_batch = 32
+gc_seconds = 300
+
+# Birch and Atlas share a rack. Give Birch the first copy and Cedar the second.
+[cluster.storage_nodes.atlas]
+domain = "east"
+priority = 50
+
+[cluster.storage_nodes.birch]
+domain = "east"
+priority = 100
+# Optional soft budget for packed data on this node.
+capacity_mib = 2048
+
+[cluster.storage_nodes.cedar]
+domain = "west"
+priority = 20
+
+[cluster.protection.scratch]
+keep = 2
+backup_dir = ".locker-backups"
+
+# Disposable demo. Each start issues 4 KiB writes for one minute.
+[writer]
+image = "python:3.13-alpine"
+volumes = ["scratch:/data"]
+isolated = true
+restart = "always"
+command = ["python3","-c",'''
+import hashlib, os, time
+
+seed = "/data/seed"
+marker = "/data/sha256"
+def checksum():
+    with open(seed, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+if not os.path.exists(marker):
+    with open(seed, "wb", buffering=0) as f:
+        for n in range(8):
+            if f.write(os.urandom(1048576)) != 1048576:
+                raise IOError("short seed write")
+        os.fsync(f.fileno())
+    with open(marker + ".tmp", "w") as out:
+        out.write(checksum())
+    os.replace(marker + ".tmp", marker)
+with open(marker) as f:
+    expected = f.read()
+if checksum() != expected:
+    raise IOError("seed mismatch")
+
+fd = os.open("/data/hot", os.O_CREAT | os.O_RDWR, 0o600)
+def read():
+    data = os.pread(fd, 4096, 0)
+    if not data:
+        return 0
+    if len(data) != 4096 or hashlib.sha256(data[:-32]).digest() != data[-32:]:
+        raise IOError("hot page mismatch")
+    return int.from_bytes(data[:8], "little")
+n = read()
+open("/tmp/ready", "w").close()
+end = time.monotonic() + 60
+while time.monotonic() < end:
+    n += 1
+    page = n.to_bytes(8, "little") + os.urandom(4056)
+    if os.pwrite(fd, page + hashlib.sha256(page).digest(), 0) != 4096:
+        raise IOError("short write")
+    if read() != n:
+        raise IOError("lost write")
+    time.sleep(0.005)
+os.fsync(fd)
+if checksum() != expected:
+    raise IOError("seed changed")
+os.close(fd)
+time.sleep(86400)
+''']
+
+[writer.healthcheck]
+test = ["CMD", "test", "-f", "/tmp/ready"]
+interval = "2s"
+timeout = "2s"
+retries = 10

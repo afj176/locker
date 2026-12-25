@@ -1,0 +1,35 @@
+# Replace the documentation addresses with three Linux peers.
+[cluster.nodes]
+atlas = 3
+birch = 3
+cedar = 3
+
+[cluster.peers]
+atlas = "192.0.2.11:7441"
+birch = "192.0.2.12:7442"
+cedar = "192.0.2.13:7443"
+
+# Small AOF example for a private lab. The volume quota includes metadata files.
+[cluster.storage]
+records = 4096
+
+[cluster.protection.records]
+keep = 3
+backup_dir = ".locker-backups"
+
+[redis]
+image = "redis:7-alpine"
+command = [
+  "redis-server", "--bind", "0.0.0.0", "--dir", "/data",
+  "--appendonly", "yes", "--appendfsync", "always", "--save", "",
+  "--maxmemory", "4mb", "--maxmemory-policy", "noeviction"
+]
+volumes = ["records:/data"]
+ports = ["16379:6379"]
+restart = "always"
+
+[redis.healthcheck]
+test = ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+interval = "3s"
+timeout = "2s"
+retries = 3

@@ -1,0 +1,644 @@
+{
+  "host": "One Windows x64 host, WD PC SN8000S NVMe, Atlas and Cedar on D drive (disk 1), Birch on C drive (disk 0)",
+  "scope": "Production TLS, block and Raft paths. Synthetic workload readiness. Windows files with file syncs. Encoded bytes exclude allocation units, journal and checkpoints. Input generation and verification outside timing.",
+  "text_input": "Synthetic 4 KiB repeated-letter pages with a unique little-endian sequence number",
+  "small": {
+    "config": "examples/block-bench/locker.toml",
+    "block_bytes": 4096,
+    "write_bytes": 131072,
+    "overwrite_bytes": 4096,
+    "overwrite_offset": 20480,
+    "trials": [
+      {
+        "round": 1,
+        "phase": "6.4",
+        "data": "random",
+        "result": {
+          "digest": "SHA256:767a8f72a83fb541b7cf4f55e6e0b5a96b001687649b36a5808ada737f03d9e4",
+          "fill_ms": 251.7025,
+          "leader": "cedar",
+          "median_ms": 5.15535,
+          "mib": 1,
+          "p95_ms": 5.868,
+          "patch_ms": [
+            5.8209,
+            5.1069,
+            5.404100000000001,
+            5.4298,
+            5.868,
+            4.9158,
+            4.8512,
+            5.343999999999999,
+            4.917000000000001,
+            4.9913,
+            5.1481,
+            5.7869,
+            5.2226,
+            5.155200000000001,
+            5.1547,
+            5.1291,
+            5.237,
+            5.1555,
+            4.7922,
+            8.3253
+          ],
+          "stored_bytes": {
+            "atlas": 1130496,
+            "birch": 1130496,
+            "cedar": 1130496
+          },
+          "verified": [
+            "atlas",
+            "birch",
+            "cedar"
+          ],
+          "writer": "atlas"
+        }
+      },
+      {
+        "round": 1,
+        "phase": "6.5",
+        "data": "random",
+        "result": {
+          "digest": "SHA256:b5fdb6021ff2aa480ec83f22689d2d78f85c9378e604ca0bf1a081e6a5d9ac7b",
+          "fill_ms": 254.4431,
+          "leader": "birch",
+          "median_ms": 6.31775,
+          "mib": 1,
+          "p95_ms": 6.8879,
+          "patch_ms": [
+            6.0211,
+            6.454599999999999,
+            5.8701,
+            6.2443,
+            6.765499999999999,
+            6.1811,
+            6.2963000000000005,
+            6.321000000000001,
+            6.4244,
+            6.1286,
+            6.4632,
+            6.0156,
+            6.5691999999999995,
+            6.0355,
+            6.2752,
+            6.555400000000001,
+            6.3145,
+            6.345899999999999,
+            6.8879,
+            8.906799999999999
+          ],
+          "stored_bytes": {
+            "atlas": 1130496,
+            "birch": 1130496,
+            "cedar": 1130496
+          },
+          "verified": [
+            "atlas",
+            "birch",
+            "cedar"
+          ],
+          "writer": "atlas"
+        }
+      },
+      {
+        "round": 1,
+        "phase": "6.4",
+        "data": "text",
+        "result": {
+          "digest": "SHA256:66d3a2ce221e7a1e2d8a925fb7405395c30097fa0f74a5541cb301794533e0c4",
+          "fill_ms": 242.6495,
+          "leader": "atlas",
+          "median_ms": 5.3228,
+          "mib": 1,
+          "p95_ms": 5.5979,
+          "patch_ms": [
+            5.472,
+            4.6579999999999995,
+            5.0032000000000005,
+            5.1744,
+            5.0821,
+            5.2731,
+            5.3877,
+            5.328399999999999,
+            5.5544,
+            4.9721,
+            5.547899999999999,
+            4.8242,
+            5.4195,
+            5.317200000000001,
+            5.0327,
+            5.5979,
+            5.2578,
+            5.3401000000000005,
+            5.494599999999999,
+            8.3484
+          ],
+          "stored_bytes": {
+            "atlas": 1130496,
+            "birch": 1130496,
+            "cedar": 1130496
+          },
+          "verified": [
+            "atlas",
+            "birch",
+            "cedar"
+          ],
+          "writer": "atlas"
+        }
+      },
+      {
+        "round": 1,
+        "phase": "6.5",
+        "data": "text",
+        "result": {
+          "digest": "SHA256:bc6638ae96065f66e46716015ca20d17d9ea2cc4cd0734ab4657cc743471b98e",
+          "fill_ms": 403.7008,
+          "leader": "atlas",
+          "median_ms": 5.06955,
+          "mib": 1,
+          "p95_ms": 5.5557,
+          "patch_ms": [
+            4.8914,
+            5.2637,
+            4.528,
+            4.9825,
+            5.1412,
+            5.0121,
+            4.9435,
+            5.1025,
+            5.1653,
+            4.6314,
+            5.2372,
+            5.4452,
+            5.024,
+            4.9302,
+            5.2088,
+            5.0366,
+            4.8935,
+            5.5557,
+            5.4202,
+            7.881600000000001
+          ],
+          "stored_bytes": {
+            "atlas": 93345,
+            "birch": 93345,
+            "cedar": 93345
+          },
+          "verified": [
+            "atlas",
+            "birch",
+            "cedar"
+          ],
+          "writer": "atlas"
+        }
+      },
+      {
+        "round": 2,
+        "phase": "6.5",
+        "data": "random",
+        "result": {
+          "digest": "SHA256:ba9ab631ed808c1340ae0e28ba2ce5d378294f9b9c7e23dba3d2f2e712a83ae6",
+          "fill_ms": 250.61919999999998,
+          "leader": "atlas",
+          "median_ms": 5.4597999999999995,
+          "mib": 1,
+          "p95_ms": 5.7993999999999994,
+          "patch_ms": [
+            5.5356,
+            5.5485,
+            5.5499,
+            5.5814,
+            5.7993999999999994,
+            5.3873999999999995,
+            5.4649,
+            5.4791,
+            5.5446,
+            5.4547,
+            4.9931,
+            4.9929,
+            5.1861,
+            5.6048,
+            5.2274,
+            5.4438,
+            5.3077000000000005,
+            4.8662,
+            5.2248,
+            8.381
+          ],
+          "stored_bytes": {
+            "atlas": 1130496,
+            "birch": 1130496,
+            "cedar": 1130496
+          },
+          "verified": [
+            "atlas",
+            "birch",
+            "cedar"
+          ],
+          "writer": "atlas"
+        }
+      },
+      {
+        "round": 2,
+        "phase": "6.4",
+        "data": "random",
+        "result": {
+          "digest": "SHA256:8cfb68eb2c47896202e58912417b2bd44fb2a09da73a580209604440c7538195",
+          "fill_ms": 259.3829,
+          "leader": "cedar",
+          "median_ms": 5.5666,
+          "mib": 1,
+          "p95_ms": 6.2538,
+          "patch_ms": [
+            6.0514,
+            6.2538,
+            5.8321,
+            4.9763,
+            5.5109,
+            5.5949,
+            5.5383000000000004,
+            5.7023,
+            5.417199999999999,
+            5.4073,
+            5.2089,
+            5.804799999999999,
+            5.3641000000000005,
+            5.2002999999999995,
+            5.6799,
+            5.600199999999999,
+            5.6823999999999995,
+            5.422599999999999,
+            5.3024,
+            8.7248
+          ],
+          "stored_bytes": {
+            "atlas": 1130496,
+            "birch": 1130496,
+            "cedar": 1130496
+          },
+          "verified": [
+            "atlas",
+            "birch",
+            "cedar"
+          ],
+          "writer": "atlas"
+        }
+      },
+      {
+        "round": 2,
+        "phase": "6.5",
+        "data": "text",
+        "result": {
+          "digest": "SHA256:9eb7e7240737b2582ba6f8a2e323840296dbd999e1f3d3597096339d91561f78",
+          "fill_ms": 360.4854,
+          "leader": "cedar",
+          "median_ms": 5.712899999999999,
+          "mib": 1,
+          "p95_ms": 8.0071,
+          "patch_ms": [
+            5.5759,
+            5.3069,
+            5.0099,
+            5.4818999999999996,
+            5.7185,
+            5.6319,
+            5.509,
+            5.4848,
+            5.9233,
+            6.223,
+            7.678100000000001,
+            5.8028,
+            5.7073,
+            5.8776,
+            8.0071,
+            5.5336,
+            6.3832,
+            8.6299,
+            5.1914,
+            7.2569
+          ],
+          "stored_bytes": {
+            "atlas": 93345,
+            "birch": 93345,
+            "cedar": 93345
+          },
+          "verified": [
+            "atlas",
+            "birch",
+            "cedar"
+          ],
+          "writer": "atlas"
+        }
+      },
+      {
+        "round": 2,
+        "phase": "6.4",
+        "data": "text",
+        "result": {
+          "digest": "SHA256:aca5eeda957b5604bde8618d93b7f79fb3c360139ba793b8e23f76c594d20eee",
+          "fill_ms": 219.9013,
+          "leader": "cedar",
+          "median_ms": 5.7666,
+          "mib": 1,
+          "p95_ms": 6.5989,
+          "patch_ms": [
+            5.6314,
+            5.7381,
+            5.6454,
+            5.7869,
+            5.5018,
+            5.3566,
+            5.662999999999999,
+            6,
+            5.7542,
+            6.0588999999999995,
+            6.0972,
+            5.6155,
+            6.5989,
+            5.9039,
+            6.3769,
+            5.3857,
+            5.2661,
+            5.779,
+            6.4628000000000005,
+            7.1879
+          ],
+          "stored_bytes": {
+            "atlas": 1130496,
+            "birch": 1130496,
+            "cedar": 1130496
+          },
+          "verified": [
+            "atlas",
+            "birch",
+            "cedar"
+          ],
+          "writer": "atlas"
+        }
+      },
+      {
+        "round": 3,
+        "phase": "6.4",
+        "data": "random",
+        "result": {
+          "digest": "SHA256:ede542808be5df836ce7cb057ce675237fdbd705fc20f3aeb7dcc64570160c27",
+          "fill_ms": 331.19530000000003,
+          "leader": "birch",
+          "median_ms": 6.248049999999999,
+          "mib": 1,
+          "p95_ms": 7.7681000000000004,
+          "patch_ms": [
+            5.6978,
+            16.0258,
+            6.4116,
+            6.6858,
+            6.3532,
+            6.7129,
+            6.2378,
+            6.0771999999999995,
+            5.9608,
+            6.182799999999999,
+            5.9775,
+            6.258299999999999,
+            6.5983,
+            6.1549,
+            6.122599999999999,
+            6.228,
+            6.5289,
+            6.1259,
+            6.3853,
+            7.7681000000000004
+          ],
+          "stored_bytes": {
+            "atlas": 1130496,
+            "birch": 1130496,
+            "cedar": 1130496
+          },
+          "verified": [
+            "atlas",
+            "birch",
+            "cedar"
+          ],
+          "writer": "atlas"
+        }
+      },
+      {
+        "round": 3,
+        "phase": "6.5",
+        "data": "random",
+        "result": {
+          "digest": "SHA256:f45d044fddb12daf57559d8927e03438581bc0084cc132c22bb000b5f00c7732",
+          "fill_ms": 272.7983,
+          "leader": "birch",
+          "median_ms": 6.9169,
+          "mib": 1,
+          "p95_ms": 8.9262,
+          "patch_ms": [
+            7.995699999999999,
+            7.0475,
+            6.9047,
+            6.6939,
+            7.1842,
+            7.1623,
+            6.7746,
+            7.5201,
+            6.6562,
+            6.7596,
+            6.840599999999999,
+            6.868,
+            6.7723,
+            6.9291,
+            6.84,
+            7.3751,
+            7.7424,
+            17.1515,
+            6.4202,
+            8.9262
+          ],
+          "stored_bytes": {
+            "atlas": 1130496,
+            "birch": 1130496,
+            "cedar": 1130496
+          },
+          "verified": [
+            "atlas",
+            "birch",
+            "cedar"
+          ],
+          "writer": "atlas"
+        }
+      },
+      {
+        "round": 3,
+        "phase": "6.4",
+        "data": "text",
+        "result": {
+          "digest": "SHA256:2370d611cb7bc5f9eaa8614b24adb624a15a8dd94aa11ba655a2407cd0c2b617",
+          "fill_ms": 230.3929,
+          "leader": "atlas",
+          "median_ms": 5.44735,
+          "mib": 1,
+          "p95_ms": 5.7804,
+          "patch_ms": [
+            5.6338,
+            5.3366999999999996,
+            5.37,
+            4.8414,
+            5.425400000000001,
+            5.3174,
+            5.0356000000000005,
+            5.7804,
+            5.316000000000001,
+            5.7612000000000005,
+            5.3335,
+            5.6211,
+            5.2519,
+            5.4877,
+            5.4713,
+            5.5645,
+            5.4693,
+            5.6101,
+            5.3351,
+            8.1686
+          ],
+          "stored_bytes": {
+            "atlas": 1130496,
+            "birch": 1130496,
+            "cedar": 1130496
+          },
+          "verified": [
+            "atlas",
+            "birch",
+            "cedar"
+          ],
+          "writer": "atlas"
+        }
+      },
+      {
+        "round": 3,
+        "phase": "6.5",
+        "data": "text",
+        "result": {
+          "digest": "SHA256:83592ddb873ce57889eb216f94894a8107f83a005b0c195a84aefda44fc5ec54",
+          "fill_ms": 378.22610000000003,
+          "leader": "atlas",
+          "median_ms": 5.5163,
+          "mib": 1,
+          "p95_ms": 5.765000000000001,
+          "patch_ms": [
+            5.1133999999999995,
+            5.5681,
+            5.4094,
+            5.073799999999999,
+            4.901199999999999,
+            5.664,
+            5.765000000000001,
+            5.593800000000001,
+            5.6238,
+            5.2667,
+            5.2335,
+            5.5802,
+            5.5314,
+            5.7635000000000005,
+            5.5715,
+            5.2876,
+            5.2172,
+            5.501200000000001,
+            4.871099999999999,
+            7.6885
+          ],
+          "stored_bytes": {
+            "atlas": 93345,
+            "birch": 93345,
+            "cedar": 93345
+          },
+          "verified": [
+            "atlas",
+            "birch",
+            "cedar"
+          ],
+          "writer": "atlas"
+        }
+      }
+    ]
+  },
+  "large": {
+    "config": "examples/storage-lab/locker.toml",
+    "phase": "6.5",
+    "block_bytes": 65536,
+    "write_bytes": 131072,
+    "trials": [
+      {
+        "data": "random",
+        "result": {
+          "digest": "SHA256:ed64d1472d7b18bf99a700ebf7d86abff778915fe3aaf31eb6996e3be4fd34b3",
+          "fill_ms": 62250.68629999998,
+          "leader": "birch",
+          "median_ms": null,
+          "mib": 1024,
+          "p95_ms": null,
+          "patch_ms": [],
+          "stored_bytes": {
+            "atlas": 1073741824,
+            "birch": 1073741824,
+            "cedar": 0
+          },
+          "verified": [
+            "atlas",
+            "birch"
+          ],
+          "writer": "atlas"
+        },
+        "mib_per_s": 16.45
+      },
+      {
+        "data": "text",
+        "result": {
+          "digest": "SHA256:f26bc6e9bda351f7a40a3566e99c4fd69d2057081a3897c73028460174bd1f63",
+          "fill_ms": 65920.99629999994,
+          "leader": "birch",
+          "median_ms": null,
+          "mib": 1024,
+          "p95_ms": null,
+          "patch_ms": [],
+          "stored_bytes": {
+            "atlas": 6278182,
+            "birch": 6278182,
+            "cedar": 0
+          },
+          "verified": [
+            "atlas",
+            "birch"
+          ],
+          "writer": "atlas"
+        },
+        "mib_per_s": 15.53
+      }
+    ]
+  },
+  "linux_checks": {
+    "environment": "One Alpine WSL2 distribution, three native Linux workers and a real BusyBox FUSE workload",
+    "snapshot_version": 13,
+    "scheduled_versions": 3,
+    "replication_counts": [
+      [
+        5,
+        5,
+        0
+      ],
+      [
+        5,
+        5,
+        5
+      ],
+      [
+        5,
+        5,
+        0
+      ]
+    ],
+    "restored_collected_intermediate_write": true,
+    "spare_caught_up": true
+  }
+}

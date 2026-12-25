@@ -1,0 +1,1538 @@
+{
+  "phase": "6.13",
+  "environment": "Single Windows host, WSL2 Linux x86-64, isolated loopback network namespace, one unprivileged account, five voter processes, real FUSE mount. Docker was not used.",
+  "runs": [
+    {
+      "key": "standard",
+      "stage": "before disk forecast precision update",
+      "load_seconds": 5,
+      "exit_code": 0,
+      "report": {
+        "max_failover_ms": 1000,
+        "measurement": "first_pwrite_ack",
+        "passed": true,
+        "policy": {
+          "adaptive_failover": true,
+          "adaptive_recovery": true,
+          "adaptive_scrub": true,
+          "batch_kib": 1024,
+          "checkpoint_entries": 512,
+          "compression": true,
+          "failover_ms": 600,
+          "gc_seconds": 300,
+          "min_free_mib": 256,
+          "predictive_standbys": true,
+          "prefer_local": true,
+          "pressure_gc_seconds": 10,
+          "recovery_min_mib_per_sec": 1,
+          "repair_mib_per_sec": 2,
+          "replicas": 3,
+          "resume_free_mib": 384,
+          "scrub_batch": 32,
+          "scrub_seconds": 30,
+          "warm_standbys": 2,
+          "write_hedge_ms": 12,
+          "write_retry_ms": 9000,
+          "write_target_us": 2000
+        },
+        "scope": "local-loopback",
+        "trials": [
+          {
+            "final": {
+              "promoted_from_standby": false,
+              "version": 2363,
+              "warm_standbys": [
+                "cedar",
+                "dune"
+              ],
+              "writer": "birch",
+              "writer_epoch": 2,
+              "writer_ready": true
+            },
+            "handoffs": [],
+            "health": "healthy",
+            "jitter": {
+              "after": [
+                "atlas",
+                "cedar"
+              ],
+              "before": [
+                "cedar",
+                "dune"
+              ],
+              "expiry_after_ms": 300,
+              "expiry_before_ms": 301,
+              "held_reads": 6,
+              "pause_ms": 200,
+              "peak_expiry_ms": 548,
+              "peer": "dune",
+              "version_delta": 58,
+              "writer_epoch": 2
+            },
+            "load": {
+              "duration_ms": 5027,
+              "version_deltas": [
+                219,
+                196,
+                220,
+                234,
+                150
+              ],
+              "writes": 1020,
+              "writes_per_second": 203
+            },
+            "partition_held_reads": null,
+            "passed": true,
+            "pulse": {
+              "first_ns": 109119424419644,
+              "first_sequence": 1,
+              "last_ns": 109131028593915,
+              "prior_ns": 0,
+              "sequence": 2362
+            },
+            "scenario": "jitter",
+            "verified_owners": 3
+          },
+          {
+            "final": {
+              "promoted_from_standby": true,
+              "version": 3702,
+              "warm_standbys": [
+                "dune",
+                "elm"
+              ],
+              "writer": "atlas",
+              "writer_epoch": 3453,
+              "writer_ready": true
+            },
+            "handoffs": [
+              {
+                "ack_gap_ms": 623.869895,
+                "failover_ms": 618.666712,
+                "fault_ns": 109136073510535,
+                "from": "birch",
+                "leader_after": "atlas",
+                "leader_before": "cedar",
+                "new_epoch": 3453,
+                "observed_ready_ms": 672.265048,
+                "old_epoch": 2,
+                "passed": true,
+                "pulse_after": {
+                  "first_ns": 109136692177247,
+                  "first_sequence": 3447,
+                  "last_ns": 109136739067544,
+                  "prior_ns": 109136068307352,
+                  "sequence": 3457
+                },
+                "pulse_before": {
+                  "first_ns": 109119424419644,
+                  "first_sequence": 1,
+                  "last_ns": 109136068307352,
+                  "prior_ns": 0,
+                  "sequence": 3446
+                },
+                "to": "atlas",
+                "warm": true
+              }
+            ],
+            "health": "healthy",
+            "jitter": null,
+            "load": {
+              "duration_ms": 5024,
+              "version_deltas": [
+                212,
+                221,
+                220,
+                216,
+                211
+              ],
+              "writes": 1081,
+              "writes_per_second": 215
+            },
+            "partition_held_reads": null,
+            "passed": true,
+            "pulse": {
+              "first_ns": 109136692177247,
+              "first_sequence": 3447,
+              "last_ns": 109137895271018,
+              "prior_ns": 109136068307352,
+              "sequence": 3700
+            },
+            "scenario": "leader_writer",
+            "verified_owners": 3
+          },
+          {
+            "final": {
+              "promoted_from_standby": true,
+              "version": 4891,
+              "warm_standbys": [
+                "cedar",
+                "dune"
+              ],
+              "writer": "birch",
+              "writer_epoch": 4863,
+              "writer_ready": true
+            },
+            "handoffs": [
+              {
+                "ack_gap_ms": 956.220534,
+                "failover_ms": 954.45182,
+                "fault_ns": 109142945540762,
+                "from": "atlas",
+                "leader_after": "birch",
+                "leader_before": "atlas",
+                "new_epoch": 4863,
+                "observed_ready_ms": 1005.291081,
+                "old_epoch": 3453,
+                "passed": true,
+                "pulse_after": {
+                  "first_ns": 109143899992582,
+                  "first_sequence": 4854,
+                  "last_ns": 109143948885793,
+                  "prior_ns": 109142943772048,
+                  "sequence": 4865
+                },
+                "pulse_before": {
+                  "first_ns": 109136692177247,
+                  "first_sequence": 3447,
+                  "last_ns": 109142939145644,
+                  "prior_ns": 109136068307352,
+                  "sequence": 4852
+                },
+                "to": "birch",
+                "warm": true
+              }
+            ],
+            "health": "healthy",
+            "jitter": null,
+            "load": {
+              "duration_ms": 5024,
+              "version_deltas": [
+                225,
+                234,
+                234,
+                229,
+                227
+              ],
+              "writes": 1148,
+              "writes_per_second": 229
+            },
+            "partition_held_reads": 4,
+            "passed": true,
+            "pulse": {
+              "first_ns": 109143899992582,
+              "first_sequence": 4854,
+              "last_ns": 109144058067201,
+              "prior_ns": 109142943772048,
+              "sequence": 4888
+            },
+            "scenario": "partition",
+            "verified_owners": 3
+          },
+          {
+            "final": {
+              "promoted_from_standby": true,
+              "version": 6303,
+              "warm_standbys": [
+                "dune",
+                "elm"
+              ],
+              "writer": "atlas",
+              "writer_epoch": 6041,
+              "writer_ready": true
+            },
+            "handoffs": [
+              {
+                "ack_gap_ms": 597.21281,
+                "failover_ms": 593.638257,
+                "fault_ns": 109149096695879,
+                "from": "birch",
+                "leader_after": "cedar",
+                "leader_before": "birch",
+                "new_epoch": 6023,
+                "observed_ready_ms": 653.255699,
+                "old_epoch": 4863,
+                "passed": true,
+                "pulse_after": {
+                  "first_ns": 109149690334136,
+                  "first_sequence": 6011,
+                  "last_ns": 109149745477581,
+                  "prior_ns": 109149093121326,
+                  "sequence": 6024
+                },
+                "pulse_before": {
+                  "first_ns": 109143899992582,
+                  "first_sequence": 4854,
+                  "last_ns": 109149093121326,
+                  "prior_ns": 109142943772048,
+                  "sequence": 6010
+                },
+                "to": "cedar",
+                "warm": true
+              },
+              {
+                "ack_gap_ms": 638.982112,
+                "failover_ms": 635.294652,
+                "fault_ns": 109149753025905,
+                "from": "cedar",
+                "leader_after": "elm",
+                "leader_before": "cedar",
+                "new_epoch": 6041,
+                "observed_ready_ms": 730.673203,
+                "old_epoch": 6023,
+                "passed": true,
+                "pulse_after": {
+                  "first_ns": 109150388320557,
+                  "first_sequence": 6026,
+                  "last_ns": 109150478874868,
+                  "prior_ns": 109149749338445,
+                  "sequence": 6048
+                },
+                "pulse_before": {
+                  "first_ns": 109149690334136,
+                  "first_sequence": 6011,
+                  "last_ns": 109149745477581,
+                  "prior_ns": 109149093121326,
+                  "sequence": 6024
+                },
+                "to": "atlas",
+                "warm": true
+              }
+            ],
+            "health": "healthy",
+            "jitter": null,
+            "load": {
+              "duration_ms": 5025,
+              "version_deltas": [
+                222,
+                228,
+                215,
+                222,
+                232
+              ],
+              "writes": 1119,
+              "writes_per_second": 223
+            },
+            "partition_held_reads": null,
+            "passed": true,
+            "pulse": {
+              "first_ns": 109150388320557,
+              "first_sequence": 6026,
+              "last_ns": 109151631960163,
+              "prior_ns": 109149749338445,
+              "sequence": 6298
+            },
+            "scenario": "cascade",
+            "verified_owners": 3
+          }
+        ],
+        "voters": 5
+      }
+    },
+    {
+      "key": "soak",
+      "stage": "before disk forecast precision update",
+      "load_seconds": 20,
+      "exit_code": 0,
+      "report": {
+        "max_failover_ms": 1000,
+        "measurement": "first_pwrite_ack",
+        "passed": true,
+        "policy": {
+          "adaptive_failover": true,
+          "adaptive_recovery": true,
+          "adaptive_scrub": true,
+          "batch_kib": 1024,
+          "checkpoint_entries": 512,
+          "compression": true,
+          "failover_ms": 600,
+          "gc_seconds": 300,
+          "min_free_mib": 256,
+          "predictive_standbys": true,
+          "prefer_local": true,
+          "pressure_gc_seconds": 10,
+          "recovery_min_mib_per_sec": 1,
+          "repair_mib_per_sec": 2,
+          "replicas": 3,
+          "resume_free_mib": 384,
+          "scrub_batch": 32,
+          "scrub_seconds": 30,
+          "warm_standbys": 2,
+          "write_hedge_ms": 12,
+          "write_retry_ms": 9000,
+          "write_target_us": 2000
+        },
+        "scope": "local-loopback",
+        "trials": [
+          {
+            "final": {
+              "promoted_from_standby": false,
+              "version": 5858,
+              "warm_standbys": [
+                "cedar",
+                "dune"
+              ],
+              "writer": "birch",
+              "writer_epoch": 2,
+              "writer_ready": true
+            },
+            "handoffs": [],
+            "health": "healthy",
+            "jitter": {
+              "after": [
+                "atlas",
+                "cedar"
+              ],
+              "before": [
+                "cedar",
+                "dune"
+              ],
+              "expiry_after_ms": 300,
+              "expiry_before_ms": 300,
+              "held_reads": 5,
+              "pause_ms": 200,
+              "peak_expiry_ms": 526,
+              "peer": "dune",
+              "version_delta": 79,
+              "writer_epoch": 2
+            },
+            "load": {
+              "duration_ms": 20093,
+              "version_deltas": [
+                219,
+                224,
+                209,
+                225,
+                215,
+                227,
+                220,
+                219,
+                224,
+                222,
+                225,
+                223,
+                221,
+                218,
+                221,
+                221,
+                223,
+                216,
+                210,
+                229
+              ],
+              "writes": 4411,
+              "writes_per_second": 220
+            },
+            "partition_held_reads": null,
+            "passed": true,
+            "pulse": {
+              "first_ns": 109166394449580,
+              "first_sequence": 1,
+              "last_ns": 109193107417387,
+              "prior_ns": 0,
+              "sequence": 5857
+            },
+            "scenario": "jitter",
+            "verified_owners": 3
+          },
+          {
+            "final": {
+              "promoted_from_standby": true,
+              "version": 10801,
+              "warm_standbys": [
+                "dune",
+                "elm"
+              ],
+              "writer": "atlas",
+              "writer_epoch": 10539,
+              "writer_ready": true
+            },
+            "handoffs": [
+              {
+                "ack_gap_ms": 620.626468,
+                "failover_ms": 617.55039,
+                "fault_ns": 109213202791199,
+                "from": "birch",
+                "leader_after": "elm",
+                "leader_before": "cedar",
+                "new_epoch": 10539,
+                "observed_ready_ms": 680.18322,
+                "old_epoch": 2,
+                "passed": true,
+                "pulse_after": {
+                  "first_ns": 109213820341589,
+                  "first_sequence": 10533,
+                  "last_ns": 109213877081787,
+                  "prior_ns": 109213199715121,
+                  "sequence": 10544
+                },
+                "pulse_before": {
+                  "first_ns": 109166394449580,
+                  "first_sequence": 1,
+                  "last_ns": 109213195842095,
+                  "prior_ns": 0,
+                  "sequence": 10531
+                },
+                "to": "atlas",
+                "warm": true
+              }
+            ],
+            "health": "healthy",
+            "jitter": null,
+            "load": {
+              "duration_ms": 20080,
+              "version_deltas": [
+                235,
+                238,
+                228,
+                230,
+                236,
+                230,
+                243,
+                235,
+                229,
+                224,
+                236,
+                228,
+                238,
+                236,
+                235,
+                236,
+                233,
+                241,
+                237,
+                223
+              ],
+              "writes": 4672,
+              "writes_per_second": 233
+            },
+            "partition_held_reads": null,
+            "passed": true,
+            "pulse": {
+              "first_ns": 109213820341589,
+              "first_sequence": 10533,
+              "last_ns": 109215031329688,
+              "prior_ns": 109213199715121,
+              "sequence": 10799
+            },
+            "scenario": "leader_writer",
+            "verified_owners": 3
+          },
+          {
+            "final": {
+              "promoted_from_standby": true,
+              "version": 15445,
+              "warm_standbys": [
+                "cedar",
+                "dune"
+              ],
+              "writer": "birch",
+              "writer_epoch": 15384,
+              "writer_ready": true
+            },
+            "handoffs": [
+              {
+                "ack_gap_ms": 91.474818,
+                "failover_ms": 353.314155,
+                "fault_ns": 109235139315402,
+                "from": "atlas",
+                "leader_after": "elm",
+                "leader_before": "elm",
+                "new_epoch": 15384,
+                "observed_ready_ms": 530.512335,
+                "old_epoch": 10539,
+                "passed": true,
+                "pulse_after": {
+                  "first_ns": 109235492629557,
+                  "first_sequence": 15376,
+                  "last_ns": 109235666568828,
+                  "prior_ns": 109235401154739,
+                  "sequence": 15419
+                },
+                "pulse_before": {
+                  "first_ns": 109213820341589,
+                  "first_sequence": 10533,
+                  "last_ns": 109235131844910,
+                  "prior_ns": 109213199715121,
+                  "sequence": 15310
+                },
+                "to": "birch",
+                "warm": true
+              }
+            ],
+            "health": "healthy",
+            "jitter": null,
+            "load": {
+              "duration_ms": 20089,
+              "version_deltas": [
+                228,
+                239,
+                240,
+                246,
+                243,
+                246,
+                249,
+                244,
+                230,
+                247,
+                251,
+                245,
+                242,
+                89,
+                174,
+                193,
+                218,
+                222,
+                223,
+                240
+              ],
+              "writes": 4509,
+              "writes_per_second": 224
+            },
+            "partition_held_reads": 5,
+            "passed": true,
+            "pulse": {
+              "first_ns": 109235492629557,
+              "first_sequence": 15376,
+              "last_ns": 109235772934970,
+              "prior_ns": 109235401154739,
+              "sequence": 15442
+            },
+            "scenario": "partition",
+            "verified_owners": 3
+          },
+          {
+            "final": {
+              "promoted_from_standby": true,
+              "version": 20297,
+              "warm_standbys": [
+                "dune",
+                "elm"
+              ],
+              "writer": "atlas",
+              "writer_epoch": 20042,
+              "writer_ready": true
+            },
+            "handoffs": [
+              {
+                "ack_gap_ms": 314.755168,
+                "failover_ms": 312.407486,
+                "fault_ns": 109255879128271,
+                "from": "birch",
+                "leader_after": "elm",
+                "leader_before": "elm",
+                "new_epoch": 20019,
+                "observed_ready_ms": 399.544074,
+                "old_epoch": 15384,
+                "passed": true,
+                "pulse_after": {
+                  "first_ns": 109256191535757,
+                  "first_sequence": 20009,
+                  "last_ns": 109256272380748,
+                  "prior_ns": 109255876780589,
+                  "sequence": 20028
+                },
+                "pulse_before": {
+                  "first_ns": 109235492629557,
+                  "first_sequence": 15376,
+                  "last_ns": 109255872761741,
+                  "prior_ns": 109235401154739,
+                  "sequence": 20007
+                },
+                "to": "cedar",
+                "warm": true
+              },
+              {
+                "ack_gap_ms": 318.483831,
+                "failover_ms": 313.184348,
+                "fault_ns": 109256282230713,
+                "from": "cedar",
+                "leader_after": "elm",
+                "leader_before": "elm",
+                "new_epoch": 20042,
+                "observed_ready_ms": 381.510087,
+                "old_epoch": 20019,
+                "passed": true,
+                "pulse_after": {
+                  "first_ns": 109256595415061,
+                  "first_sequence": 20030,
+                  "last_ns": 109256658049572,
+                  "prior_ns": 109256276931230,
+                  "sequence": 20043
+                },
+                "pulse_before": {
+                  "first_ns": 109256191535757,
+                  "first_sequence": 20009,
+                  "last_ns": 109256276931230,
+                  "prior_ns": 109255876780589,
+                  "sequence": 20029
+                },
+                "to": "atlas",
+                "warm": true
+              }
+            ],
+            "health": "healthy",
+            "jitter": null,
+            "load": {
+              "duration_ms": 20084,
+              "version_deltas": [
+                225,
+                243,
+                233,
+                233,
+                236,
+                237,
+                236,
+                245,
+                238,
+                224,
+                236,
+                221,
+                219,
+                205,
+                197,
+                199,
+                230,
+                233,
+                236,
+                235
+              ],
+              "writes": 4561,
+              "writes_per_second": 227
+            },
+            "partition_held_reads": null,
+            "passed": true,
+            "pulse": {
+              "first_ns": 109256595415061,
+              "first_sequence": 20030,
+              "last_ns": 109257819601339,
+              "prior_ns": 109256276931230,
+              "sequence": 20292
+            },
+            "scenario": "cascade",
+            "verified_owners": 3
+          }
+        ],
+        "voters": 5
+      }
+    },
+    {
+      "key": "preview",
+      "stage": "preview",
+      "load_seconds": 5,
+      "exit_code": 0,
+      "report": {
+        "max_failover_ms": 1000,
+        "measurement": "first_pwrite_ack",
+        "passed": true,
+        "policy": {
+          "adaptive_failover": true,
+          "adaptive_recovery": true,
+          "adaptive_scrub": true,
+          "batch_kib": 1024,
+          "checkpoint_entries": 512,
+          "compression": true,
+          "failover_ms": 600,
+          "gc_seconds": 300,
+          "min_free_mib": 256,
+          "predictive_standbys": true,
+          "prefer_local": true,
+          "pressure_gc_seconds": 10,
+          "recovery_min_mib_per_sec": 1,
+          "repair_mib_per_sec": 2,
+          "replicas": 3,
+          "resume_free_mib": 384,
+          "scrub_batch": 32,
+          "scrub_seconds": 30,
+          "warm_standbys": 2,
+          "write_hedge_ms": 12,
+          "write_retry_ms": 9000,
+          "write_target_us": 2000
+        },
+        "scope": "local-loopback",
+        "trials": [
+          {
+            "final": {
+              "promoted_from_standby": false,
+              "version": 2855,
+              "warm_standbys": [
+                "cedar",
+                "dune"
+              ],
+              "writer": "birch",
+              "writer_epoch": 2,
+              "writer_ready": true
+            },
+            "handoffs": [],
+            "health": "healthy",
+            "jitter": {
+              "after": [
+                "atlas",
+                "dune"
+              ],
+              "before": [
+                "cedar",
+                "dune"
+              ],
+              "expiry_after_ms": 349,
+              "expiry_before_ms": 306,
+              "held_reads": 6,
+              "pause_ms": 204,
+              "peak_expiry_ms": 548,
+              "peer": "cedar",
+              "version_delta": 87,
+              "writer_epoch": 2
+            },
+            "load": {
+              "duration_ms": 5027,
+              "version_deltas": [
+                240,
+                248,
+                233,
+                253,
+                241
+              ],
+              "writes": 1215,
+              "writes_per_second": 242
+            },
+            "partition_held_reads": null,
+            "passed": true,
+            "pulse": {
+              "first_ns": 109348417525465,
+              "first_sequence": 1,
+              "last_ns": 109360202081329,
+              "prior_ns": 0,
+              "sequence": 2854
+            },
+            "scenario": "jitter",
+            "verified_owners": 3
+          },
+          {
+            "final": {
+              "promoted_from_standby": true,
+              "version": 3991,
+              "warm_standbys": [
+                "cedar",
+                "elm"
+              ],
+              "writer": "atlas",
+              "writer_epoch": 3859,
+              "writer_ready": true
+            },
+            "handoffs": [
+              {
+                "ack_gap_ms": 596.025844,
+                "failover_ms": 587.895666,
+                "fault_ns": 109365294135878,
+                "from": "birch",
+                "leader_after": "elm",
+                "leader_before": "dune",
+                "new_epoch": 3859,
+                "observed_ready_ms": 690.401673,
+                "old_epoch": 2,
+                "passed": true,
+                "pulse_after": {
+                  "first_ns": 109365882031544,
+                  "first_sequence": 3853,
+                  "last_ns": 109365975012502,
+                  "prior_ns": 109365286005700,
+                  "sequence": 3864
+                },
+                "pulse_before": {
+                  "first_ns": 109348417525465,
+                  "first_sequence": 1,
+                  "last_ns": 109365286005700,
+                  "prior_ns": 0,
+                  "sequence": 3852
+                },
+                "to": "atlas",
+                "warm": true
+              }
+            ],
+            "health": "healthy",
+            "jitter": null,
+            "load": {
+              "duration_ms": 5075,
+              "version_deltas": [
+                256,
+                242,
+                250,
+                186,
+                61
+              ],
+              "writes": 995,
+              "writes_per_second": 196
+            },
+            "partition_held_reads": null,
+            "passed": true,
+            "pulse": {
+              "first_ns": 109365882031544,
+              "first_sequence": 3853,
+              "last_ns": 109367141767845,
+              "prior_ns": 109365286005700,
+              "sequence": 3989
+            },
+            "scenario": "leader_writer",
+            "verified_owners": 3
+          },
+          {
+            "final": {
+              "promoted_from_standby": true,
+              "version": 5165,
+              "warm_standbys": [
+                "cedar",
+                "dune"
+              ],
+              "writer": "birch",
+              "writer_epoch": 5101,
+              "writer_ready": true
+            },
+            "handoffs": [
+              {
+                "ack_gap_ms": 70.771539,
+                "failover_ms": 345.48441,
+                "fault_ns": 109372186323722,
+                "from": "atlas",
+                "leader_after": "elm",
+                "leader_before": "elm",
+                "new_epoch": 5101,
+                "observed_ready_ms": 529.826446,
+                "old_epoch": 3859,
+                "passed": true,
+                "pulse_after": {
+                  "first_ns": 109372531808132,
+                  "first_sequence": 5093,
+                  "last_ns": 109372712781933,
+                  "prior_ns": 109372461036593,
+                  "sequence": 5139
+                },
+                "pulse_before": {
+                  "first_ns": 109365882031544,
+                  "first_sequence": 3853,
+                  "last_ns": 109372178023142,
+                  "prior_ns": 109365286005700,
+                  "sequence": 5019
+                },
+                "to": "birch",
+                "warm": true
+              }
+            ],
+            "health": "healthy",
+            "jitter": null,
+            "load": {
+              "duration_ms": 5022,
+              "version_deltas": [
+                180,
+                184,
+                199,
+                230,
+                235
+              ],
+              "writes": 1028,
+              "writes_per_second": 205
+            },
+            "partition_held_reads": 5,
+            "passed": true,
+            "pulse": {
+              "first_ns": 109372531808132,
+              "first_sequence": 5093,
+              "last_ns": 109372824766176,
+              "prior_ns": 109372461036593,
+              "sequence": 5162
+            },
+            "scenario": "partition",
+            "verified_owners": 3
+          },
+          {
+            "final": {
+              "promoted_from_standby": true,
+              "version": 6587,
+              "warm_standbys": [
+                "dune",
+                "elm"
+              ],
+              "writer": "atlas",
+              "writer_epoch": 6310,
+              "writer_ready": true
+            },
+            "handoffs": [
+              {
+                "ack_gap_ms": 274.532369,
+                "failover_ms": 269.497466,
+                "fault_ns": 109377859346975,
+                "from": "birch",
+                "leader_after": "elm",
+                "leader_before": "elm",
+                "new_epoch": 6292,
+                "observed_ready_ms": 359.338494,
+                "old_epoch": 5101,
+                "passed": true,
+                "pulse_after": {
+                  "first_ns": 109378128844441,
+                  "first_sequence": 6282,
+                  "last_ns": 109378213413304,
+                  "prior_ns": 109377854312072,
+                  "sequence": 6296
+                },
+                "pulse_before": {
+                  "first_ns": 109372531808132,
+                  "first_sequence": 5093,
+                  "last_ns": 109377848745996,
+                  "prior_ns": 109372461036593,
+                  "sequence": 6280
+                },
+                "to": "cedar",
+                "warm": true
+              },
+              {
+                "ack_gap_ms": 327.308663,
+                "failover_ms": 325.39309,
+                "fault_ns": 109378222058816,
+                "from": "cedar",
+                "leader_after": "elm",
+                "leader_before": "elm",
+                "new_epoch": 6310,
+                "observed_ready_ms": 427.336753,
+                "old_epoch": 6292,
+                "passed": true,
+                "pulse_after": {
+                  "first_ns": 109378547451906,
+                  "first_sequence": 6298,
+                  "last_ns": 109378644358889,
+                  "prior_ns": 109378220143243,
+                  "sequence": 6317
+                },
+                "pulse_before": {
+                  "first_ns": 109378128844441,
+                  "first_sequence": 6282,
+                  "last_ns": 109378213413304,
+                  "prior_ns": 109377854312072,
+                  "sequence": 6296
+                },
+                "to": "atlas",
+                "warm": true
+              }
+            ],
+            "health": "healthy",
+            "jitter": null,
+            "load": {
+              "duration_ms": 5022,
+              "version_deltas": [
+                220,
+                224,
+                225,
+                224,
+                224
+              ],
+              "writes": 1117,
+              "writes_per_second": 222
+            },
+            "partition_held_reads": null,
+            "passed": true,
+            "pulse": {
+              "first_ns": 109378547451906,
+              "first_sequence": 6298,
+              "last_ns": 109379800631295,
+              "prior_ns": 109378220143243,
+              "sequence": 6582
+            },
+            "scenario": "cascade",
+            "verified_owners": 3
+          }
+        ],
+        "voters": 5
+      }
+    },
+    {
+      "key": "longer",
+      "stage": "preview",
+      "load_seconds": 20,
+      "exit_code": 0,
+      "report": {
+        "max_failover_ms": 1000,
+        "measurement": "first_pwrite_ack",
+        "passed": true,
+        "policy": {
+          "adaptive_failover": true,
+          "adaptive_recovery": true,
+          "adaptive_scrub": true,
+          "batch_kib": 1024,
+          "checkpoint_entries": 512,
+          "compression": true,
+          "failover_ms": 600,
+          "gc_seconds": 300,
+          "min_free_mib": 256,
+          "predictive_standbys": true,
+          "prefer_local": true,
+          "pressure_gc_seconds": 10,
+          "recovery_min_mib_per_sec": 1,
+          "repair_mib_per_sec": 2,
+          "replicas": 3,
+          "resume_free_mib": 384,
+          "scrub_batch": 32,
+          "scrub_seconds": 30,
+          "warm_standbys": 2,
+          "write_hedge_ms": 12,
+          "write_retry_ms": 9000,
+          "write_target_us": 2000
+        },
+        "scope": "local-loopback",
+        "trials": [
+          {
+            "final": {
+              "promoted_from_standby": false,
+              "version": 6187,
+              "warm_standbys": [
+                "cedar",
+                "dune"
+              ],
+              "writer": "birch",
+              "writer_epoch": 2,
+              "writer_ready": true
+            },
+            "handoffs": [],
+            "health": "healthy",
+            "jitter": {
+              "after": [
+                "atlas",
+                "dune"
+              ],
+              "before": [
+                "cedar",
+                "dune"
+              ],
+              "expiry_after_ms": 300,
+              "expiry_before_ms": 300,
+              "held_reads": 5,
+              "pause_ms": 200,
+              "peak_expiry_ms": 468,
+              "peer": "cedar",
+              "version_delta": 79,
+              "writer_epoch": 2
+            },
+            "load": {
+              "duration_ms": 20085,
+              "version_deltas": [
+                221,
+                205,
+                244,
+                240,
+                235,
+                222,
+                241,
+                246,
+                227,
+                254,
+                227,
+                254,
+                237,
+                253,
+                239,
+                246,
+                209,
+                219,
+                236,
+                208
+              ],
+              "writes": 4663,
+              "writes_per_second": 232
+            },
+            "partition_held_reads": null,
+            "passed": true,
+            "pulse": {
+              "first_ns": 109387092022689,
+              "first_sequence": 1,
+              "last_ns": 109413797236833,
+              "prior_ns": 0,
+              "sequence": 6185
+            },
+            "scenario": "jitter",
+            "verified_owners": 3
+          },
+          {
+            "final": {
+              "promoted_from_standby": true,
+              "version": 10891,
+              "warm_standbys": [
+                "dune",
+                "elm"
+              ],
+              "writer": "cedar",
+              "writer_epoch": 10621,
+              "writer_ready": true
+            },
+            "handoffs": [
+              {
+                "ack_gap_ms": 608.813023,
+                "failover_ms": 604.561141,
+                "fault_ns": 109433911774221,
+                "from": "birch",
+                "leader_after": "elm",
+                "leader_before": "atlas",
+                "new_epoch": 10621,
+                "observed_ready_ms": 693.75149,
+                "old_epoch": 2,
+                "passed": true,
+                "pulse_after": {
+                  "first_ns": 109434516335362,
+                  "first_sequence": 10615,
+                  "last_ns": 109434601998119,
+                  "prior_ns": 109433907522339,
+                  "sequence": 10635
+                },
+                "pulse_before": {
+                  "first_ns": 109387092022689,
+                  "first_sequence": 1,
+                  "last_ns": 109433907522339,
+                  "prior_ns": 0,
+                  "sequence": 10614
+                },
+                "to": "cedar",
+                "warm": true
+              }
+            ],
+            "health": "healthy",
+            "jitter": null,
+            "load": {
+              "duration_ms": 20090,
+              "version_deltas": [
+                251,
+                240,
+                221,
+                224,
+                246,
+                250,
+                245,
+                248,
+                61,
+                158,
+                148,
+                217,
+                226,
+                226,
+                246,
+                226,
+                252,
+                246,
+                252,
+                241
+              ],
+              "writes": 4424,
+              "writes_per_second": 220
+            },
+            "partition_held_reads": null,
+            "passed": true,
+            "pulse": {
+              "first_ns": 109434516335362,
+              "first_sequence": 10615,
+              "last_ns": 109435754099602,
+              "prior_ns": 109433907522339,
+              "sequence": 10889
+            },
+            "scenario": "leader_writer",
+            "verified_owners": 3
+          },
+          {
+            "final": {
+              "promoted_from_standby": true,
+              "version": 15757,
+              "warm_standbys": [
+                "atlas",
+                "dune"
+              ],
+              "writer": "birch",
+              "writer_epoch": 15659,
+              "writer_ready": true
+            },
+            "handoffs": [
+              {
+                "ack_gap_ms": 78.63624,
+                "failover_ms": 334.299825,
+                "fault_ns": 109455858907622,
+                "from": "cedar",
+                "leader_after": "elm",
+                "leader_before": "elm",
+                "new_epoch": 15659,
+                "observed_ready_ms": 526.898632,
+                "old_epoch": 10621,
+                "passed": true,
+                "pulse_after": {
+                  "first_ns": 109456193207447,
+                  "first_sequence": 15651,
+                  "last_ns": 109456381696180,
+                  "prior_ns": 109456114571207,
+                  "sequence": 15703
+                },
+                "pulse_before": {
+                  "first_ns": 109434516335362,
+                  "first_sequence": 10615,
+                  "last_ns": 109455854509246,
+                  "prior_ns": 109433907522339,
+                  "sequence": 15589
+                },
+                "to": "birch",
+                "warm": true
+              }
+            ],
+            "health": "healthy",
+            "jitter": null,
+            "load": {
+              "duration_ms": 20084,
+              "version_deltas": [
+                211,
+                234,
+                218,
+                223,
+                207,
+                254,
+                239,
+                240,
+                253,
+                249,
+                243,
+                245,
+                212,
+                208,
+                239,
+                243,
+                240,
+                239,
+                254,
+                245
+              ],
+              "writes": 4697,
+              "writes_per_second": 234
+            },
+            "partition_held_reads": 6,
+            "passed": true,
+            "pulse": {
+              "first_ns": 109456193207447,
+              "first_sequence": 15651,
+              "last_ns": 109456593279044,
+              "prior_ns": 109456114571207,
+              "sequence": 15754
+            },
+            "scenario": "partition",
+            "verified_owners": 3
+          },
+          {
+            "final": {
+              "promoted_from_standby": true,
+              "version": 21244,
+              "warm_standbys": [
+                "dune",
+                "elm"
+              ],
+              "writer": "atlas",
+              "writer_epoch": 20962,
+              "writer_ready": true
+            },
+            "handoffs": [
+              {
+                "ack_gap_ms": 331.634366,
+                "failover_ms": 329.988261,
+                "fault_ns": 109476696201257,
+                "from": "birch",
+                "leader_after": "elm",
+                "leader_before": "elm",
+                "new_epoch": 20928,
+                "observed_ready_ms": 444.319468,
+                "old_epoch": 15659,
+                "passed": true,
+                "pulse_after": {
+                  "first_ns": 109477026189518,
+                  "first_sequence": 20918,
+                  "last_ns": 109477136745834,
+                  "prior_ns": 109476694555152,
+                  "sequence": 20948
+                },
+                "pulse_before": {
+                  "first_ns": 109456193207447,
+                  "first_sequence": 15651,
+                  "last_ns": 109476690704780,
+                  "prior_ns": 109456114571207,
+                  "sequence": 20916
+                },
+                "to": "cedar",
+                "warm": true
+              },
+              {
+                "ack_gap_ms": 347.84227,
+                "failover_ms": 344.765101,
+                "fault_ns": 109477143172043,
+                "from": "cedar",
+                "leader_after": "elm",
+                "leader_before": "elm",
+                "new_epoch": 20962,
+                "observed_ready_ms": 398.166021,
+                "old_epoch": 20928,
+                "passed": true,
+                "pulse_after": {
+                  "first_ns": 109477487937144,
+                  "first_sequence": 20950,
+                  "last_ns": 109477537337416,
+                  "prior_ns": 109477140094874,
+                  "sequence": 20963
+                },
+                "pulse_before": {
+                  "first_ns": 109477026189518,
+                  "first_sequence": 20918,
+                  "last_ns": 109477136745834,
+                  "prior_ns": 109476694555152,
+                  "sequence": 20948
+                },
+                "to": "atlas",
+                "warm": true
+              }
+            ],
+            "health": "healthy",
+            "jitter": null,
+            "load": {
+              "duration_ms": 20085,
+              "version_deltas": [
+                251,
+                253,
+                243,
+                259,
+                257,
+                258,
+                245,
+                258,
+                259,
+                263,
+                262,
+                263,
+                260,
+                266,
+                255,
+                265,
+                253,
+                268,
+                254,
+                266
+              ],
+              "writes": 5159,
+              "writes_per_second": 257
+            },
+            "partition_held_reads": null,
+            "passed": true,
+            "pulse": {
+              "first_ns": 109477487937144,
+              "first_sequence": 20950,
+              "last_ns": 109478688547912,
+              "prior_ns": 109477140094874,
+              "sequence": 21239
+            },
+            "scenario": "cascade",
+            "verified_owners": 3
+          }
+        ],
+        "voters": 5
+      }
+    },
+    {
+      "key": "negative",
+      "stage": "negative control",
+      "load_seconds": 2,
+      "exit_code": 1,
+      "report": {
+        "max_failover_ms": 100,
+        "measurement": "first_pwrite_ack",
+        "passed": false,
+        "policy": {
+          "adaptive_failover": true,
+          "adaptive_recovery": true,
+          "adaptive_scrub": true,
+          "batch_kib": 1024,
+          "checkpoint_entries": 512,
+          "compression": true,
+          "failover_ms": 600,
+          "gc_seconds": 300,
+          "min_free_mib": 256,
+          "predictive_standbys": true,
+          "prefer_local": true,
+          "pressure_gc_seconds": 10,
+          "recovery_min_mib_per_sec": 1,
+          "repair_mib_per_sec": 2,
+          "replicas": 3,
+          "resume_free_mib": 384,
+          "scrub_batch": 32,
+          "scrub_seconds": 30,
+          "warm_standbys": 2,
+          "write_hedge_ms": 12,
+          "write_retry_ms": 9000,
+          "write_target_us": 2000
+        },
+        "scope": "local-loopback",
+        "trials": [
+          {
+            "final": {
+              "promoted_from_standby": true,
+              "version": 925,
+              "warm_standbys": [
+                "atlas",
+                "dune"
+              ],
+              "writer": "cedar",
+              "writer_epoch": 566,
+              "writer_ready": true
+            },
+            "handoffs": [
+              {
+                "ack_gap_ms": 380.858366,
+                "failover_ms": 377.683208,
+                "fault_ns": 109339361211022,
+                "from": "birch",
+                "leader_after": "cedar",
+                "leader_before": "cedar",
+                "new_epoch": 566,
+                "observed_ready_ms": 426.588599,
+                "old_epoch": 2,
+                "passed": false,
+                "pulse_after": {
+                  "first_ns": 109339738894230,
+                  "first_sequence": 561,
+                  "last_ns": 109339784747119,
+                  "prior_ns": 109339358035864,
+                  "sequence": 573
+                },
+                "pulse_before": {
+                  "first_ns": 109337051392124,
+                  "first_sequence": 1,
+                  "last_ns": 109339354059961,
+                  "prior_ns": 0,
+                  "sequence": 559
+                },
+                "to": "cedar",
+                "warm": true
+              }
+            ],
+            "health": "healthy",
+            "jitter": null,
+            "load": {
+              "duration_ms": 2007,
+              "version_deltas": [
+                239,
+                246
+              ],
+              "writes": 485,
+              "writes_per_second": 242
+            },
+            "partition_held_reads": null,
+            "passed": false,
+            "pulse": {
+              "first_ns": 109339738894230,
+              "first_sequence": 561,
+              "last_ns": 109341245543555,
+              "prior_ns": 109339358035864,
+              "sequence": 923
+            },
+            "scenario": "writer",
+            "verified_owners": 3
+          }
+        ],
+        "voters": 5
+      }
+    }
+  ]
+}

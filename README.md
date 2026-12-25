@@ -1,35 +1,42 @@
-<img align="right" src="docs/latch.svg" width="122" alt="Latch, Locker’s tiny foreman">
+<img align="right" src="docs/brand/pip.png" width="122" alt="Pip, Locker’s shaggy blue mascot">
 
 # Locker
 
 **Tiny crew. Real containers.**
 
-Locker is a lightweight container platform with its own Rust CLI, Linux runtime, image store, builder and project supervisor. Define an application in `locker.toml`, preview changes against the running project and apply them selectively. Locker aims to make that same application easy to update and eventually scale across machines. [Product direction and performance goals](docs/direction.md)
+[Locker Desktop](https://locker.wiki/) puts your containers in one lightweight window. Open a `locker.toml`, preview changes, manage services and follow live logs. Locker includes a Rust CLI and its own container runtime. Bring an existing Docker Compose file to the CLI or start with Locker’s native format.
 
-Locker runs Linux workloads directly on Linux, in a dedicated WSL2 distribution on Windows and in a private Lima guest on macOS. One Linux supervisor runs per active project. On supported hosts Locker also starts a small Windows helper for newly published ports. It exits when its last route closes. Locker can import supported Compose files and Dockerfiles, pull from Docker Hub and run supported stack services locally. It runs independently of Docker Engine, Docker CLI, Podman, containerd and runc.
+## Download Locker Desktop
 
-## Install and run
+[Windows x64](https://github.com/afj176/locker/releases/download/v0.2.5/locker-desktop-windows-x86_64.exe) · [Mac Apple silicon](https://github.com/afj176/locker/releases/download/v0.2.5/locker-desktop-macos-aarch64.run) · [Mac Intel](https://github.com/afj176/locker/releases/download/v0.2.5/locker-desktop-macos-x86_64.run) · [Linux x64](https://github.com/afj176/locker/releases/download/v0.2.5/locker-desktop-linux-x86_64.run) · [Linux ARM64](https://github.com/afj176/locker/releases/download/v0.2.5/locker-desktop-linux-aarch64.run)
 
-**[One-command installation for Windows, Linux and macOS](docs/quickstart.md)** · [Signed releases](https://github.com/afj176/locker/releases/latest) · [Update and uninstall](docs/releases.md)
+[Setup and signatures](docs/desktop-install.md) · [Using Desktop](docs/desktop.md) · [GitHub releases](https://github.com/afj176/locker/releases)
 
-Choose a command for your platform. It verifies the signed release, installs Locker and starts the project in your current directory. Use `--demo` to try the included [welcome server](examples/welcome/locker.toml) at [localhost port 8090](http://127.0.0.1:8090/).
+Each download includes the app, CLI and runtime. Windows uses WSL2, Linux runs directly on the host and macOS uses a private Lima guest. These preview builds are signed with Locker’s release key. Windows publisher signing, Apple notarization and native testing on Macs and Linux ARM64 desktops remain open.
 
-```sh
-locker ps
-locker update --check
-locker update
-locker uninstall
-```
+![Locker Desktop showing local services, resources and logs](website/assets/desktop.webp)
 
-Automatic checks run in the background at most once a day during normal use. Uninstalling preserves running workloads and named volumes. Reinstall to manage them again. Use `locker down` before uninstalling if you want to stop the project.
+Desktop checks GitHub for signed updates daily. Closing the window sends it to the tray or menu bar. Choose **Quit Locker** to exit. Projects keep running.
 
-Windows uses WSL2, which can require a restart on first setup. Linux runs directly on a compatible kernel. Mac builds use a private Lima guest and still need testing on Mac hardware. See [requirements and verification](docs/install.md).
+## Prefer the CLI?
 
-For a signed installation from a downloaded [Windows bootstrap](https://github.com/afj176/locker/releases/download/v0.2.2/locker-bootstrap-windows-x86_64.exe), run the following from your project directory. The [quickstart](docs/quickstart.md) includes SHA-256 verification of the initial download.
+Desktop already includes it. For just the standalone CLI and runtime, use the command for your shell.
+
+**Windows PowerShell**
 
 ```powershell
-.\locker-bootstrap-windows-x86_64.exe install .\locker.toml
+Invoke-RestMethod https://locker.wiki/install.ps1 | Invoke-Expression
 ```
+
+**Linux and macOS**
+
+```sh
+curl -fsSL https://locker.wiki/install.sh | sh
+```
+
+[Review the scripts and requirements](docs/quickstart.md) · [Update or uninstall](docs/releases.md)
+
+From a trusted project directory, run `locker preview` to inspect changes, `locker up` to start services and `locker ps` to see their status. Use `locker down` to stop the project. Named volumes survive.
 
 ## Start with locker.toml
 
@@ -67,6 +74,56 @@ $file = 'examples/crew/locker.toml'
 ```
 
 Change `RELEASE` from `blue` to `green`, then run `locker preview -f examples/crew/locker.toml` and `locker up -f examples/crew/locker.toml`. Locker starts and checks one new replica at a time. [Scaling, recovery, rollback and test results](docs/replicas.md)
+
+## Spread a fleet across machines
+
+The [native fleet](docs/native-fleet.md) supports 3–32 enrolled Linux nodes. They elect a manager, reserve CPU and memory, discover services by name and carry traffic over mutual TLS. [Relay](examples/relay/locker.toml) has two web replicas calling an API by its private service name. Use matching preview builds for this workflow.
+
+Try [Keepsake](examples/keepsake/locker.toml) for a counter that writes to `/data` and recovers on another machine. Declare capacity in `[cluster.storage]` and use a standard named mount on one service. Each write waits for the required data copies and a Raft majority. [Storage and backups](docs/storage-engine.md) covers FUSE, replica counts, scheduled exports, recovery and measurements on two NVMe SSDs.
+
+With Keepsake running and the operator identity set, save a point in time and export it from the project directory.
+
+```sh
+locker volume status
+locker volume status --json
+locker volume scrub
+locker volume snapshot ledger
+locker volume list ledger
+locker volume backup ledger
+```
+
+The backup command exports the current version. Add `--snapshot VERSION` to export a particular saved version. Keep the complete backup directory off the fleet.
+
+[Five](examples/five/locker.toml) places three copies on five voters. See how Locker [verifies active writes](docs/storage-resilience.md) and [recovers when the leader and writer disappear together](docs/storage-failover.md). The example uses a short peer timeout for low-latency links.
+
+[Tag Team](examples/tag-team/locker.toml) prepares two standby writers. On one WSL2 host, each of six promotions completed a new write within half a second of the fault. The [trial report](docs/storage-standby.md) separates write progress from health checks and replica repair.
+
+[Fire Drill](examples/fire-drill/locker.toml) exercises five disposable Linux voters under continuous writes. On Linux with Locker, user namespaces and FUSE, run `locker fleet chaos -f examples/fire-drill/locker.toml --json`. The [test guide](docs/storage-chaos.md) explains the local traffic controls, application probe and timing budget.
+
+[Rush Hour](examples/rush-hour/locker.toml) puts a small HTTP service under load, rolls out a new release and checks every response as the fleet grows and shrinks. Run `locker fleet availability -f examples/rush-hour/locker.toml --json` on Linux with the preview build. See [traffic and availability](docs/traffic.md) for balancing policies, scaling settings and measured results.
+
+[Night Shift](examples/night-shift/locker.toml) runs two gateways on the same public ports in Linux. Start `locker fleet ingress --gateway north` and `locker fleet ingress --gateway south` after deploying the example. The [gateway guide](docs/gateways.md) includes a reproducible failover drill.
+
+[Front Desk](examples/front-desk/locker.toml) serves two domains, gives a canary 20% of requests and rate-limits a ticket endpoint. Run `locker fleet ingress` on the gateway after deploying the example. The [ingress guide](docs/ingress.md) covers local trust, opt-in ACME and live traffic shifts.
+
+[Rebuild](examples/rebuild/locker.toml) runs a minute of checksummed writes on a disposable volume. [Configure recovery and compare write latency](docs/storage-recovery.md) during a replica rebuild.
+
+[Infirmary](examples/infirmary/locker.toml) runs a writer that checks its 4 MiB ledger on startup. Enable [storage health and repair](docs/storage-health.md) to inspect each replica, move data off a low-space voter and catch damaged blocks even when the app is idle. Background checks run by default.
+
+[Locality](examples/locality/locker.toml) shows how to prioritize storage nodes, set disk headroom and spread two copies across separate domains. [Compare checkpoint latency](docs/storage-locality.md) with Phase 6.6.
+
+[Storage Lab](examples/storage-lab/locker.toml) requests two copies, 1 MiB batches, compression, collection every five minutes and backups every thirty minutes. Run `locker volume watch` on the backup operator, or keep `locker fleet forward` running. [Reproduce the NVMe measurements](docs/storage-performance.md) from a source checkout.
+
+Use [Cubbies](examples/cubbies/locker.toml) to try [dynamic membership](docs/membership.md). Edit the same names in `[cluster.nodes]` and `[cluster.peers]`, then run `locker preview` and `locker up`. New machines receive individual tickets. Healthy replacements take traffic before retiring machines leave the fleet.
+
+The [Phase 6 SSH mode](docs/cluster.md) remains available. Configure three trusted worker aliases and their slot limits in [the fleet example](examples/fleet/locker.toml). The manager balances TCP connections on port 8096, reschedules lost replicas and rolls back unhealthy updates. This preview requires the source build on the manager and workers. The signed v0.2.2 downloads cover the Phase 5 milestones.
+
+```sh
+locker plan -f examples/fleet/locker.toml
+locker up -f examples/fleet/locker.toml
+locker ps -p fleet
+locker down -p fleet
+```
 
 ## Build from locker.toml
 
@@ -241,11 +298,11 @@ after = ["cache"]
 .\target\release\locker.exe plan -f examples/swarm/stack.yml --json
 ```
 
-Use `up` to execute native Locker TOML and supported Compose files. Supported stack replica counts run on the same local host. There is no cluster scheduler. The previous Docker experiment lives in the separate [research workspace](research/docker). It is excluded from the main build.
+Use `up` to execute native Locker TOML and supported Compose files. Supported stack replica counts run on the same local host. Use the native `[cluster.nodes]` table for multi-host placement. The previous Docker experiment lives in the separate [research workspace](research/docker). It is excluded from the main build.
 
 ## Roadmap
 
-Platform-native code signing, Mac hardware testing and scheduling across hosts remain open. [See the design, capability priorities and measurement plan](docs/direction.md). Distributed execution and desktop support are future work.
+Platform-native code signing, Mac hardware testing and independent-host storage benchmarking remain open. [See the design, capability priorities and measurement plan](docs/direction.md).
 
 | Phase | Deliverable | Acceptance check |
 |---|---|---|
@@ -260,7 +317,25 @@ Platform-native code signing, Mac hardware testing and scheduling across hosts r
 | 4.9 · Complete | [Native builds and performance](docs/native-builds.md) | Build and run Tag Press from TOML. Measure fresh installs, cached starts, unchanged updates and source edits through HTTP readiness. Sample service memory and shared storage |
 | 4.10 · Complete | [Launch and update performance](docs/performance.md) | Benchmark cached starts and unchanged updates through Windows HTTP readiness. Track file sharing across build checkpoints and published images |
 | 5 · Complete | [Local replicas and rolling updates](docs/replicas.md) | Share one endpoint, recover individual workers, scale without replacing survivors and verify updates and rollback under traffic |
-| 5.1 · Preview | [One-command packages](docs/install.md) | Install the CLI and start a TOML project on Windows, Linux or macOS. Native Mac verification remains open |
-| 5.2 · Preview | [Signed distribution](docs/releases.md) | Verify updates and remove the CLI while preserving workloads and volume data |
-| 6 · Proposed | Locker cluster scheduling | Place services across nodes, recover from node loss and roll back an unhealthy update while respecting storage locality |
-| 7 · Proposed | Desktop | Preview and apply changes, inspect resource use and diagnose failures through the same project model as the CLI |
+| 5.1 · Implemented | [One-command packages](docs/install.md) | Install the CLI and start a TOML project on Windows, Linux or macOS. Native Mac verification remains open |
+| 5.2 · Complete | [Signed distribution](docs/releases.md) | Verify updates and remove the CLI while preserving workloads and volume data |
+| 6 · Working POC | [Cluster scheduling](docs/cluster.md) | Spread stateless replicas across Linux machines, balance TCP, replace a lost node’s replicas and roll back a failed update |
+| 6.1 · Working POC | [Native three-node fleet](docs/native-fleet.md) | Enroll peers, elect a replacement manager, route private service names and schedule against live capacity and labels |
+| 6.2 · Working POC | [Dynamic membership](docs/membership.md) | Grow and shrink through TOML, catch up new voters, drain machines and rebalance replicas |
+| 6.3 · Working POC | [Replicated storage](docs/storage.md) | Mount a bounded single-writer volume, recover committed data on another node and compact Raft journals into transferable checkpoints |
+| 6.4 · Working POC | [Block storage and backups](docs/block-storage.md) | Replicate 4 KiB blocks outside Raft, reserve up to 128 MiB and restore snapshots or independent backups |
+| 6.5 · Working POC | [Storage maintenance](docs/storage-engine.md) | Reserve up to 2 GiB, choose the number of copies, reclaim unused blocks, compress data and schedule operator backups |
+| 6.6 · Working POC | [Replicated write performance](docs/storage-performance.md) | Batch up to 1 MiB, pack immutable blocks into 16 MiB segments and append Raft journal changes |
+| 6.7 · Working POC | [Checkpoint latency and placement](docs/storage-locality.md) | Prepare checkpoints asynchronously, prefer local volume copies and spread storage across failure domains |
+| 6.8 · Working POC | [Storage health and repair](docs/storage-health.md) | Inspect per-voter storage, evacuate low-space nodes, verify live and snapshot data and repair damaged copies |
+| 6.9 · Working POC | [Writes during recovery](docs/storage-recovery.md) | Pace repairs, adjust integrity scans under write load and let a spare help with a slow write |
+| 6.10 · Working POC | [Storage under load](docs/storage-resilience.md) | Track verification at a committed version, adjust repair speed and test simultaneous node failures |
+| 6.11 · Working POC | [Writer failover](docs/storage-failover.md) | Recover a writer during a rebuild, retry lost replies and reconcile a network partition |
+| 6.12 · Working POC | [Warm standby writers](docs/storage-standby.md) | Prepare replacements, detect asymmetric partitions and recover from successive writer failures |
+| 6.13 · Working POC | [Adaptive failover](docs/storage-chaos.md) | Forecast standby risk, tune timeouts and run automated failure drills during sustained writes |
+| 6.14 · Working POC | [Traffic and availability](docs/traffic.md) | Balance connections, scale replicas and verify HTTP responses through a rolling release |
+| 6.15 · Working POC | [HTTP ingress](docs/ingress.md) | Route by hostname and path, issue certificates, balance and limit requests, and deploy canaries |
+| 6.16 · Working POC | [Highly available ingress](docs/gateways.md) | Share certificates and request limits, multiplex HTTP/2, tunnel WebSockets, stream responses and recover new connections after gateway loss |
+| 7 · Windows preview | [Locker Desktop](docs/desktop.md) | Open local projects, review and apply changes, control services, inspect volumes and resources, and search live logs |
+| 7.1 · Packaged | [Desktop distribution](docs/desktop-install.md) | Five Locker-signed installers, application launchers and automatic updates for the app, CLI and runtime |
+| 7.2 · Public preview | [Download Desktop](https://locker.wiki/#downloads) | GitHub updates, old-version cleanup, tray and menu bar controls, short CLI installation commands |

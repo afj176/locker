@@ -10,6 +10,7 @@ inputs = ["dep:serde_yaml_ng", "dep:shlex", "dep:toml"]
 
 [dependencies]
 anyhow.workspace = true
+base64 = "0.22"
 serde.workspace = true
 serde_yaml_ng = { version = "0.10", optional = true }
 shlex = { version = "2", optional = true }

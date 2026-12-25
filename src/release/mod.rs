@@ -1,4 +1,5 @@
 //! Per-user package lifecycle. No project data is owned by the updater.
+mod cleanup;
 mod feed;
 mod remove;
 
@@ -19,6 +20,9 @@ const DAY: u64 = 86400;
 
 #[derive(Args)]
 pub struct Install {
+    /// Install the signed Desktop bundle including the matching CLI and runtime
+    #[arg(long, conflicts_with_all=["file","demo"])]
+    desktop: bool,
     /// HTTPS release root or a local signed channel
     #[arg(long,default_value=feed::STABLE)]
     from: String,
@@ -46,6 +50,12 @@ enum Mode {
 
 #[derive(Args)]
 pub struct Update {
+    /// Reclaim old application versions that are no longer in use
+    #[arg(long, conflicts_with_all=["auto","check","from","status"])]
+    cleanup: bool,
+    /// Print a machine-readable installation receipt
+    #[arg(long, requires = "status")]
+    json: bool,
     /// Verify release metadata without installing it
     #[arg(long,conflicts_with_all=["auto","status"])]
     check: bool,
@@ -62,6 +72,8 @@ pub struct Update {
 
 #[derive(Serialize, Deserialize)]
 struct Receipt {
+    #[serde(default)]
+    desktop: bool,
     version: String,
     source: String,
     automatic: bool,
@@ -82,6 +94,15 @@ struct Layout {
 }
 
 impl Layout {
+    fn desktop(&self) -> PathBuf {
+        #[cfg(windows)]
+        return self.base.join("bin/locker-desktop.exe");
+        #[cfg(target_os = "linux")]
+        return self.cli.with_file_name("locker-desktop");
+        #[cfg(target_os = "macos")]
+        return PathBuf::from(env::var_os("HOME").unwrap())
+            .join("Applications/Locker Desktop.app/Contents/MacOS/locker-desktop");
+    }
     fn load() -> Result<Self> {
         #[cfg(windows)]
         let layout = {
@@ -183,7 +204,7 @@ impl Layout {
         let temp = tempfile::Builder::new()
             .prefix(".locker-update-")
             .tempdir_in(&self.base)?;
-        let file = temp.path().join(feed::artifact());
+        let file = temp.path().join(feed::artifact(release.desktop()));
         File::create_new(&file)?.write_all(&data)?;
         #[cfg(windows)]
         let mut cmd = Command::new(&file);
@@ -214,13 +235,19 @@ impl Layout {
                     == format!("locker {}", release.version),
             "unexpected installed CLI version"
         );
+        if release.desktop() {
+            ensure!(
+                self.desktop().is_file(),
+                "Desktop installation is incomplete"
+            );
+        }
         self.save("release-floor", release.version.as_bytes())?;
         Ok(())
     }
 }
 
-fn current(source: &str, floor: [u32; 3]) -> Result<feed::Release> {
-    let release = feed::latest(source)?;
+fn current(source: &str, floor: [u32; 3], desktop: bool) -> Result<feed::Release> {
+    let release = feed::latest(source, desktop)?;
     ensure!(
         feed::version(&release.version)? >= floor,
         "refusing rollback to Locker {}",
@@ -234,11 +261,12 @@ pub fn install(args: Install) -> Result<u8> {
     let source = feed::normalize(&args.from)?;
     let project = args.file.unwrap_or_else(|| PathBuf::from("locker.toml"));
     ensure!(
-        args.install_only || args.demo || project.is_file(),
+        args.install_only || args.desktop || args.demo || project.is_file(),
         "no project file. Use --demo or --install-only"
     );
     let lock = paths.lock()?;
-    let release = current(&source, paths.floor()?)?;
+    let desktop = args.desktop || paths.read()?.is_some_and(|r| r.desktop);
+    let release = current(&source, paths.floor()?, desktop)?;
     println!(
         "Verified Locker {} for {}",
         release.version,
@@ -246,14 +274,20 @@ pub fn install(args: Install) -> Result<u8> {
     );
     paths.apply(&source, &release, args.no_path)?;
     paths.record(&Receipt {
+        desktop,
         version: release.version,
         source,
         automatic: !args.manual,
         next: now() + DAY,
         result: "installed".into(),
     })?;
+    let _ = cleanup::collect(&paths);
     drop(lock);
     if args.install_only {
+        return Ok(0);
+    }
+    if args.desktop {
+        Command::new(paths.desktop()).spawn()?;
         return Ok(0);
     }
     let file = if args.demo {
@@ -292,19 +326,27 @@ pub fn register() -> Result<u8> {
         "older release than this installation"
     );
     let old = paths.read()?;
+    let desktop =
+        env::var_os("LOCKER_DESKTOP_INSTALL").is_some() || old.as_ref().is_some_and(|r| r.desktop);
+    ensure!(
+        !desktop || paths.desktop().is_file(),
+        "Desktop installation is incomplete"
+    );
     paths.save("release-floor", VERSION.as_bytes())?;
     paths.record(&Receipt {
+        desktop,
         version: VERSION.into(),
         automatic: old.as_ref().is_none_or(|v| v.automatic),
         source: old.map_or_else(|| feed::STABLE.into(), |v| v.source),
         next: now() + DAY,
         result: "direct installation".into(),
     })?;
+    let _ = cleanup::collect(&paths);
     Ok(0)
 }
 
 fn refresh(paths: &Layout, receipt: &mut Receipt, source: &str, check: bool) -> Result<()> {
-    let release = current(source, paths.floor()?)?;
+    let release = current(source, paths.floor()?, receipt.desktop)?;
     let newer = feed::version(&release.version)? > feed::version(&receipt.version)?;
     if check {
         if newer {
@@ -327,6 +369,7 @@ fn refresh(paths: &Layout, receipt: &mut Receipt, source: &str, check: bool) -> 
     receipt.source = source.into();
     receipt.next = now() + DAY;
     paths.record(receipt)?;
+    let _ = cleanup::collect(paths);
     println!("{}", receipt.result);
     Ok(())
 }
@@ -335,6 +378,13 @@ pub fn update(args: Update) -> Result<u8> {
     let paths = Layout::load()?;
     let _lock = paths.lock()?;
     paths.managed()?;
+    if args.cleanup {
+        println!(
+            "Removed {} unused program versions",
+            cleanup::collect(&paths)?
+        );
+        return Ok(0);
+    }
     let mut receipt = paths
         .read()?
         .context("missing installation receipt. Run locker install again")?;
@@ -344,6 +394,14 @@ pub fn update(args: Update) -> Result<u8> {
         paths.record(&receipt)?;
     }
     if args.status || args.auto.is_some() {
+        // Desktop requests JSON on startup, after the previous window closed.
+        if args.json && receipt.desktop {
+            let _ = cleanup::collect(&paths);
+        }
+        if args.json {
+            println!("{}", serde_json::to_string(&receipt)?);
+            return Ok(0);
+        }
         println!(
             "Locker {}\n  source    {}\n  automatic {}\n  last      {}",
             receipt.version,
@@ -415,6 +473,9 @@ pub fn uninstall() -> Result<u8> {
     let paths = Layout::load()?;
     let _lock = paths.lock()?;
     paths.managed()?;
+    if paths.read()?.is_some_and(|r| r.desktop) {
+        remove::desktop(&paths)?;
+    }
     remove::installed(&paths)?;
     let receipt = paths.base.join("distribution.json");
     if receipt.try_exists()? {

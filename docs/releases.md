@@ -4,6 +4,8 @@ Locker ships the Rust CLI and its own Linux runtime for [Windows, Linux and macO
 
 ## Updates
 
+For the [Desktop preview](desktop-install.md), `locker install --desktop` selects a separate signed manifest. Subsequent updates keep the GUI, CLI and runtime together. The public Desktop feed is [locker-desktop-release.json](https://github.com/afj176/locker/releases/latest/download/locker-desktop-release.json). The v0.2.5 Desktop release carries the unchanged signed v0.2.2 standalone CLI manifest so existing CLI users stay on their own release.
+
 ```sh
 locker update --status
 locker update --check
@@ -14,7 +16,7 @@ locker update --auto on
 
 The first command reports the version, channel, automatic setting and last result. A check verifies metadata without applying changes. A manual update verifies the release and installs it immediately. Disabling automatic updates leaves manual updates available. To skip background checks for a single invocation, set `LOCKER_NO_UPDATE=1`.
 
-Automatic checks default to once per day, triggered by `up`, `ps` or `images`. Enabling them schedules a check on the next eligible invocation. A detached child runs the check, backs off for an hour on failure and exits. There is no daemon or scheduled task. A failed background update is visible in `locker update --status`. Machines that never run the CLI will not update themselves.
+Automatic checks default to once per day, triggered by `up`, `ps`, `inspect` or `images`. Desktop also checks when opened and periodically while running. Enabling automatic updates schedules a check on the next eligible invocation. A detached child runs the check, backs off for an hour on failure and exits. There is no daemon or scheduled task. A failed background update is visible in `locker update --status`. An idle machine with no Locker processes performs no checks.
 
 The new CLI takes effect on the next invocation. Active supervisors keep their own runtime binaries. Existing services keep their current PIDs and data. To move a running project to new runtime code, use `locker down` followed by `locker up` when you are ready for that project to restart. Plan downtime for this step. Locker does not silently restart applications to apply CLI upgrades.
 
@@ -38,7 +40,7 @@ There is no destructive purge option. Avoid deleting a WSL distribution or VM wi
 
 ## Verification and trust
 
-The [quickstart](quickstart.md) pins a specific bootstrap executable for each OS and CPU. The bootstrap and updater use [ring’s RSA-PSS verifier](https://docs.rs/ring/latest/ring/signature/static.RSA_PSS_2048_8192_SHA256.html) and an embedded 3072-bit public key. Verify the [public DER key](../packaging/release-public.der) independently against its SHA-256 fingerprint.
+The [quickstart scripts](quickstart.md) pin a specific bootstrap executable for each OS and CPU. The bootstrap and updater use [ring’s RSA-PSS verifier](https://docs.rs/ring/latest/ring/signature/static.RSA_PSS_2048_8192_SHA256.html) and an embedded 3072-bit public key. Verify the [public DER key](../packaging/release-public.der) independently against its SHA-256 fingerprint.
 
 ```text
 e7674201694e6922b4c10b2e3fedf5d479ce97aeaa79b5ad3f2912b8e69240d8

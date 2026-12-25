@@ -44,21 +44,45 @@ export function examples(compact = false) {
       `<div class="step"><span>01</span><div><h2>Create a <code>${file}</code> file</h2>${snippet(text, id)}</div></div>`]
   ), 'Project format', compact)
 }
+export const desktopVersion = '0.2.5'
+const platforms = [
+  ['windows', 'Windows', [['x86_64','x64']]],
+  ['macos', 'macOS', [['aarch64','Apple silicon'],['x86_64','Intel']]],
+  ['linux', 'Linux', [['x86_64','x64'],['aarch64','ARM64']]],
+]
+export function downloads() {
+  return `<div class="systems">${platforms.map(([os,name,cpus])=>
+    `<div id="${os}"><b>${name}</b>${cpus.map(([cpu,label])=>{
+      const file=`locker-desktop-${os}-${cpu}.${os==='windows'?'exe':'run'}`
+      return `<a href="${repo}/releases/download/v${desktopVersion}/${file}" data-cpu="${cpu}" aria-label="Download Locker Desktop for ${name} ${label}">${label} ${icon('download-simple')}</a>`
+    }).join('')}</div>`).join('')}</div>`
+}
 export function home() {
   return `<header class="site-head">
       ${logo('./')}
       <button class="menu" aria-controls="nav" aria-expanded="false" aria-label="Menu">${icon('list')}</button>
-      <nav id="nav" aria-label="Main"><a href="./docs/">Docs</a><a href="./docs/examples/">Examples</a><a href="${repo}/releases">Releases</a>${gitLink}</nav>
+      <nav id="nav" aria-label="Main"><a href="./docs/">Docs</a><a href="#downloads">Downloads</a><a href="./docs/installation/">CLI</a>${gitLink}</nav>
     </header>
     <main id="main">
       <section class="hero">
         <div class="pitch">
           <h1>Tiny crew.<br>Real <span>containers.<img alt="" width="468" height="38" src="./assets/stroke.webp"></span></h1>
-          <p>Locker is a lightweight container runtime. Preview changes and update only the services that need it.</p>
-          <div class="actions"><a class="install" href="./docs/installation/">${icon('download-simple')}Install Locker</a>
-          <a href="./docs/">Read the docs ${icon('arrow-right')}</a></div>
+          <p>Locker Desktop puts your containers in one lightweight window. Preview changes, manage services and follow logs as they happen.</p>
+          <div class="actions"><a class="install" href="#downloads">${icon('download-simple')}<span>Get Locker Desktop</span></a>
+          <a href="#downloads">All platforms ${icon('arrow-right')}</a></div>
         </div>
         <img class="conveyor" src="./assets/conveyor.webp" alt="Pip riding a mint shipping container on a yellow conveyor." width="1458" height="960" fetchpriority="high">
+      </section>
+      <section class="get" id="downloads">
+        <div class="get-copy">
+          <h2>Get Locker Desktop</h2>
+          <p>The app, CLI and Locker runtime in one download, with automatic updates.</p>
+          ${downloads()}
+          <div class="links"><a href="./docs/desktop/">Setup guide ${icon('arrow-right')}</a><a href="./docs/installation/">Prefer the CLI?</a></div>
+        </div>
+        <div class="frame"><div aria-hidden="true"><i></i><i></i><i></i></div>
+          <img src="./assets/desktop.webp" width="2120" height="1272" alt="Locker Desktop showing four running services, memory use and logs in a sample project.">
+        </div>
       </section>
       <section class="formats">
         <div><h2>One command. Either file.</h2>

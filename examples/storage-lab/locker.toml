@@ -1,0 +1,64 @@
+# Replace the documentation addresses with three Linux peers.
+[cluster.nodes]
+atlas = 3
+birch = 3
+cedar = 3
+
+[cluster.peers]
+atlas = "192.0.2.11:7441"
+birch = "192.0.2.12:7442"
+cedar = "192.0.2.13:7443"
+
+# Only use this writable benchmark on a disposable private fleet.
+[cluster.storage]
+scratch = 2097152
+
+[cluster.storage_policy]
+replicas = 2
+compression = true
+batch_kib = 1024
+gc_seconds = 300
+
+[cluster.protection.scratch]
+keep = 3
+every_seconds = 1800
+backup_dir = ".locker-backups"
+
+[bench]
+image = "busybox:1.37"
+volumes = ["scratch:/data"]
+ports = ["8097:8000"]
+restart = "always"
+command = ["sh", "-ec", '''
+mkdir -p /www/cgi-bin
+echo ok >/www/index.html
+cat >/www/cgi-bin/io <<'SCRIPT'
+#!/bin/sh
+set -eu
+if test "$REQUEST_METHOD" = POST; then
+  case "$QUERY_STRING" in
+    fill) dd if=/dev/urandom of=/data/blob bs=65536 count=16 2>/dev/null ;;
+    patch) dd if=/dev/urandom of=/data/blob bs=4096 seek=5 count=1 conv=notrunc 2>/dev/null ;;
+    gib) dd if=/dev/zero of=/data/blob bs=1048576 count=1024 2>/dev/null ;;
+    large) dd if=/dev/urandom of=/data/blob bs=65536 count=96 2>/dev/null ;;
+    *) exit 1 ;;
+  esac
+fi
+printf 'Content-Type: text/plain\r\nCache-Control: no-store\r\n\r\n'
+if test -f /data/blob; then
+  printf '%s ' "$LOCKER_NODE"
+  wc -c </data/blob
+  if test "$REQUEST_METHOD" = GET; then sha256sum /data/blob; fi
+else
+  echo empty
+fi
+SCRIPT
+chmod +x /www/cgi-bin/io
+exec httpd -f -p 8000 -h /www
+''']
+
+[bench.healthcheck]
+test = ["CMD", "wget", "-qO-", "http://127.0.0.1:8000/"]
+interval = "3s"
+timeout = "2s"
+retries = 2

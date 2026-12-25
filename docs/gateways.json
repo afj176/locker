@@ -1,0 +1,206 @@
+{
+  "phase": "6.16",
+  "environment": "One isolated x86-64 WSL2 guest, loopback only, three native voters, two gateway processes, two web replicas, cached python:3.13-alpine, no Docker daemon",
+  "tests": {
+    "nightshift": "Release binaries, fresh temporary fleet",
+    "packaged": "Unpacked Linux x64 archive, packaged example and client, fresh temporary fleet",
+    "frontdesk": "Phase 6.15 single-gateway regression on the 6.16 Linux x64 release"
+  },
+  "runs": [
+    {
+      "key": "nightshift",
+      "report": {
+        "scope": "three local Linux voters, native runtime",
+        "passed": true,
+        "initial_shared_leaf": true,
+        "http2": {
+          "alpn": "h2",
+          "concurrent_streams": 3,
+          "completion_order": [
+            3,
+            5,
+            1
+          ],
+          "large_bytes": 9437184
+        },
+        "wss": [
+          "text",
+          "binary",
+          "ping",
+          "close"
+        ],
+        "events_ms": [
+          8.3,
+          1008.9
+        ],
+        "limited_200s_during_rotation": [
+          87,
+          88
+        ],
+        "hot_rotation_same_trust": true,
+        "north_south_pairs": [
+          [
+            200,
+            200
+          ],
+          [
+            200,
+            200
+          ],
+          [
+            200,
+            200
+          ],
+          [
+            429,
+            429
+          ]
+        ],
+        "post_kill_limited_status": 429,
+        "first_success_after_exit_ms": 11.2,
+        "survivor_new_connections": 32,
+        "second_peer_distinct_budget": true,
+        "survivor_wss": [
+          "text",
+          "binary",
+          "ping",
+          "close"
+        ],
+        "refill": true,
+        "rejoined_same_leaf": true,
+        "reverse_failover_connections": 16,
+        "without_quorum": 503,
+        "quorum_restored": 200,
+        "cold_pair_restored_same_leaf": true
+      }
+    },
+    {
+      "key": "packaged",
+      "report": {
+        "scope": "three local Linux voters, native runtime",
+        "passed": true,
+        "initial_shared_leaf": true,
+        "http2": {
+          "alpn": "h2",
+          "concurrent_streams": 3,
+          "completion_order": [
+            3,
+            5,
+            1
+          ],
+          "large_bytes": 9437184
+        },
+        "wss": [
+          "text",
+          "binary",
+          "ping",
+          "close"
+        ],
+        "events_ms": [
+          7.8,
+          1008.3
+        ],
+        "limited_200s_during_rotation": [
+          95,
+          95
+        ],
+        "hot_rotation_same_trust": true,
+        "north_south_pairs": [
+          [
+            200,
+            200
+          ],
+          [
+            200,
+            200
+          ],
+          [
+            200,
+            200
+          ],
+          [
+            429,
+            429
+          ]
+        ],
+        "post_kill_limited_status": 429,
+        "first_success_after_exit_ms": 12.0,
+        "survivor_new_connections": 32,
+        "second_peer_distinct_budget": true,
+        "survivor_wss": [
+          "text",
+          "binary",
+          "ping",
+          "close"
+        ],
+        "refill": true,
+        "rejoined_same_leaf": true,
+        "reverse_failover_connections": 16,
+        "without_quorum": 503,
+        "quorum_restored": 200,
+        "cold_pair_restored_same_leaf": true
+      }
+    },
+    {
+      "key": "frontdesk",
+      "report": {
+        "scope": "three local Linux voters, native runtime",
+        "passed": true,
+        "tls": "TLSv1.3",
+        "one_tls_connection": {
+          "releases": {
+            "blue": 80,
+            "green": 20
+          },
+          "stable_replicas": {
+            "1": 41,
+            "2": 39
+          }
+        },
+        "tickets": [
+          200,
+          200,
+          200,
+          429,
+          200
+        ],
+        "other_host": "tickets",
+        "oversize": 413,
+        "misdirected": 421,
+        "unknown_sni_rejected": true,
+        "redirect": "https://desk.localhost:8443/hello?ticket=42",
+        "live_50": {
+          "blue": 10,
+          "green": 10
+        },
+        "live_100": {
+          "green": 20
+        },
+        "during_rollback": {
+          "ok": {
+            "green": 154,
+            "blue": 89
+          },
+          "errors": 0
+        },
+        "live_0": {
+          "blue": 20
+        },
+        "unhealthy_canary": [
+          503,
+          503,
+          503,
+          200,
+          200,
+          200,
+          200,
+          200,
+          200,
+          200
+        ],
+        "fresh_leaf_same_trust": true,
+        "plain_http": 200
+      }
+    }
+  ]
+}

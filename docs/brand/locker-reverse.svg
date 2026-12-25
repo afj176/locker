@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="637" height="144" viewBox="0 0 637 144" role="img" aria-label="Locker">
+  <title>Locker</title>
+  <g>
+    <g fill="#FFFCF3">
+      <path d="M23 12H112Q134 12 134 34V110Q134 132 112 132H23Q9 132 9 118V26Q9 12 23 12Z"/>
+      <path d="M23 13 68 4Q81 1.4 81 16V128Q81 142.6 68 140L23 131Q9 128 9 114V30Q9 16 23 13Z"/>
+    </g>
+    <path fill="#102F3A" d="M25 22 67 13.4Q71.5 12.5 71.5 17V127Q71.5 131.5 67 130.6L25 122Q18.5 120.5 18.5 114V30Q18.5 23.5 25 22Z"/>
+    <g fill="#FFFCF3" transform="rotate(-8 45 40)">
+      <rect x="30" y="31" width="30" height="6" rx="3"/>
+      <rect x="30" y="43" width="30" height="6" rx="3"/>
+    </g>
+    <rect fill="#FFFCF3" x="55" y="59" width="26" height="30" rx="9"/>
+    <rect fill="#102F3A" x="62" y="66" width="11.5" height="16" rx="3.7"/>
+    <g fill="#102F3A" transform="rotate(-10 103 71)">
+      <rect x="85" y="59" width="12.5" height="25" rx="6.25"/>
+      <rect x="108" y="59" width="12.5" height="25" rx="6.25"/>
+    </g>
+    <g transform="translate(158 10)">
+      <g fill="#FFFCF3" fill-rule="evenodd">
+        <path d="M0 14Q0 1 13.4 1Q27 1 27 14V79Q27 91 36.5 91Q47 91 47 103.8Q47 116 32.6 116Q0 116 0 81Z"/>
+        <path transform="translate(48 0)" d="M46 26C72 26 92 44 92 71S72 117 46 117 0 98 0 71 20 26 46 26ZM46 49C34 49 27 58.5 27 71S34 94 46 94 65 84 65 71 58 49 46 49Z"/>
+        <path transform="translate(146 0)" d="M46 26C59 26 72 31 78 39Q86 49 77 57Q69 64 60 57Q53 50 46 50C35 50 27 58 27 71S35 93 46 93Q55 93 61 86Q70 79 78 86Q86 94 79 103C72 112 60 117 45 117C19 117 0 98 0 71S19 26 46 26Z"/>
+        <path transform="translate(236 0)" d="M0 14Q0 1 13.4 1T27 14V60L57 31Q66 22.5 75 31.5Q84 40 74 50L54 68 78 95Q86 105 76 113Q66.5 121 57 111L35.5 85 27 93V103Q27 116 13.5 116T0 103Z"/>
+        <path transform="translate(320 0)" d="M46 26C74 26 88 46 88 68Q88 79 77 79H26Q29 96 48 96Q58 96 66 91Q76 85 81 94Q87 104 76 110Q64 117 46 117C18 117 0 98 0 71S19 26 46 26ZM26 62H63Q61 46 45 46Q30 46 26 62Z"/>
+        <path transform="translate(417 0)" d="M0 41Q0 28 13 28T26 40V45Q34 27 50 27Q62 27 62 40C62 49 57 53 48 54Q27 56 27 81V103Q27 116 13.5 116T0 103Z"/>
+      </g>
+    </g>
+  </g>
+</svg>

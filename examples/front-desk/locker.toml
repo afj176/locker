@@ -1,0 +1,87 @@
+# Front Desk. Use real peer addresses when deploying to separate hosts.
+[cluster]
+balance = "round_robin"
+
+[cluster.nodes]
+atlas = 4
+birch = 4
+cedar = 4
+
+[cluster.peers]
+atlas = "192.0.2.11:7441"
+birch = "192.0.2.12:7442"
+cedar = "192.0.2.13:7443"
+
+[cluster.ingress]
+http = "127.0.0.1:8080"
+https = "127.0.0.1:8443"
+tls = "local"
+redirect_https = true
+
+[[cluster.ingress.routes]]
+host = "desk.localhost"
+service = "web"
+canary = "preview"
+canary_percent = 20
+
+[[cluster.ingress.routes]]
+host = "desk.localhost"
+path = "/tickets"
+service = "api"
+rate_per_second = 1
+burst = 3
+
+[[cluster.ingress.routes]]
+host = "crew.localhost"
+service = "api"
+
+[web]
+image = "python:3.13-alpine"
+replicas = 2
+ports = ["8110:8000"]
+files = ["desk.py"]
+command = ["python3", "/app/desk.py"]
+restart = "always"
+env = { RELEASE = "blue" }
+
+[web.healthcheck]
+test = ["CMD", "python3", "-c", "import http.client; c=http.client.HTTPConnection('127.0.0.1',8000,timeout=1); c.request('GET','/health'); assert c.getresponse().status==200"]
+start_period = "4s"
+start_interval = "150ms"
+interval = "5s"
+timeout = "2s"
+retries = 3
+
+[preview]
+image = "python:3.13-alpine"
+replicas = 1
+ports = ["8111:8000"]
+files = ["desk.py"]
+command = ["python3", "/app/desk.py"]
+restart = "always"
+env = { RELEASE = "green" }
+
+[preview.healthcheck]
+test = ["CMD", "python3", "-c", "import http.client; c=http.client.HTTPConnection('127.0.0.1',8000,timeout=1); c.request('GET','/health'); assert c.getresponse().status==200"]
+start_period = "4s"
+start_interval = "150ms"
+interval = "5s"
+timeout = "2s"
+retries = 3
+
+[api]
+image = "python:3.13-alpine"
+replicas = 1
+ports = ["8112:8000"]
+files = ["desk.py"]
+command = ["python3", "/app/desk.py"]
+restart = "always"
+env = { RELEASE = "tickets" }
+
+[api.healthcheck]
+test = ["CMD", "python3", "-c", "import http.client; c=http.client.HTTPConnection('127.0.0.1',8000,timeout=1); c.request('GET','/health'); assert c.getresponse().status==200"]
+start_period = "4s"
+start_interval = "150ms"
+interval = "5s"
+timeout = "2s"
+retries = 3

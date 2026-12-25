@@ -1,3 +1,4 @@
+mod cluster;
 mod compose_env;
 mod context;
 #[cfg(windows)]
@@ -52,6 +53,13 @@ enum Pull {
     Never,
 }
 
+#[derive(Clone, Copy, ValueEnum)]
+enum ServiceAction {
+    Start,
+    Stop,
+    Restart,
+}
+
 #[derive(clap::Args)]
 struct Target {
     /// Project name (defaults to the directory name)
@@ -90,6 +98,20 @@ enum CacheCommand {
 
 #[derive(Subcommand)]
 enum Operation {
+    /// Snapshot, back up and restore native fleet volumes
+    Volume(cluster::fleet::archive::Volume),
+    /// Create enrollment credentials or forward a native cluster's services
+    Fleet {
+        #[command(subcommand)]
+        action: cluster::fleet::Fleet,
+    },
+    /// Enroll or run a native Linux worker and manager
+    Node {
+        #[command(subcommand)]
+        action: cluster::fleet::Node,
+    },
+    #[command(hide = true, name = "__locker_cluster")]
+    ClusterManager { project: String },
     /// Verify the signed release, install Locker and optionally start a project
     Install(release::Install),
     /// Check or install a signed release, or control automatic updates
@@ -162,6 +184,20 @@ enum Operation {
     },
     /// Show a running project's services, usage and limits
     Ps {
+        #[command(flatten)]
+        target: Target,
+    },
+    /// Snapshot local instances and cgroup counters as JSON, optionally with log tails
+    Inspect {
+        #[command(flatten)]
+        target: Target,
+        #[arg(long)]
+        logs: bool,
+    },
+    /// Control a local service instance without changing the project file
+    Service {
+        action: ServiceAction,
+        instance: String,
         #[command(flatten)]
         target: Target,
     },
@@ -238,11 +274,18 @@ fn run(cli: Cli) -> Result<u8> {
     let env_file = cli.env_file.as_deref();
     if matches!(
         cli.command,
-        Operation::Up { dry_run: false, .. } | Operation::Ps { .. } | Operation::Images
+        Operation::Up { dry_run: false, .. }
+            | Operation::Ps { .. }
+            | Operation::Images
+            | Operation::Inspect { .. }
     ) {
         release::schedule();
     }
     match cli.command {
+        Operation::Volume(action) => cluster::fleet::archive::run(action),
+        Operation::Fleet { action } => cluster::fleet::fleet(action),
+        Operation::Node { action } => cluster::fleet::node(action),
+        Operation::ClusterManager { project } => cluster::serve(&project),
         Operation::Install(args) => release::install(args),
         Operation::Update(args) => release::update(args),
         Operation::Uninstall => release::uninstall(),
@@ -300,7 +343,8 @@ fn run(cli: Cli) -> Result<u8> {
                 let path = file
                     .or_else(|| discover(&context))
                     .context("no project found. Use -t TAG for a standalone Dockerfile")?;
-                let plan = load_project(&path, project.project.as_deref(), env_file)?;
+                let (plan, cluster) = load_project(&path, project.project.as_deref(), env_file)?;
+                ensure!(cluster.is_none(), "cluster deployments use prebuilt images");
                 let full = path.canonicalize()?;
                 let dir = full.parent().context("missing project directory")?;
                 let builds: Vec<_> = plan
@@ -389,6 +433,26 @@ fn run(cli: Cli) -> Result<u8> {
         } => update(&project_file(file)?, target, pull, env_file, None, no_cache),
         Operation::Down { target } => manage("down", target, None, env_file),
         Operation::Ps { target } => manage("ps", target, None, env_file),
+        Operation::Inspect { target, logs } => manage(
+            if logs { "inspect-logs" } else { "inspect" },
+            target,
+            None,
+            env_file,
+        ),
+        Operation::Service {
+            action,
+            instance,
+            target,
+        } => manage(
+            match action {
+                ServiceAction::Start => "start",
+                ServiceAction::Stop => "stop",
+                ServiceAction::Restart => "restart",
+            },
+            target,
+            Some(instance),
+            env_file,
+        ),
         Operation::Logs { target, service } => manage("logs", target, Some(service), env_file),
         Operation::Pull { image } => launch(IMAGES, &["pull".into(), image.into()]),
         Operation::Verify { image } => launch(IMAGES, &["verify".into(), image.into()]),
@@ -442,7 +506,10 @@ fn run(cli: Cli) -> Result<u8> {
             json,
         } => {
             let file = project_file(file)?;
-            let plan = load_project(&file, project.as_deref(), env_file)?;
+            let (plan, cluster) = load_project(&file, project.as_deref(), env_file)?;
+            if let Some(spec) = cluster {
+                return cluster::plan(&plan, &spec, json);
+            }
             if json {
                 println!("{}", serde_json::to_string_pretty(&plan.plan())?);
             } else {
@@ -487,7 +554,7 @@ fn update(
         .canonicalize()
         .with_context(|| format!("opening {}", file.display()))?;
     let dir = full.parent().context("missing project directory")?;
-    let project = load_project(file, target.project.as_deref(), env_file)?;
+    let (project, cluster) = load_project(file, target.project.as_deref(), env_file)?;
     if preview.is_none() {
         project.validate_execution()?;
     }
@@ -536,6 +603,22 @@ fn update(
         files,
     };
     bundle.validate()?;
+    if let Some(spec) = cluster {
+        ensure!(
+            !no_cache && matches!(pull, Pull::Missing),
+            "cluster replicas support --pull missing only"
+        );
+        if !spec.peers.is_empty() {
+            return cluster::fleet::deploy(bundle, spec, preview);
+        }
+        return cluster::deploy(bundle, spec, preview);
+    }
+    if preview.is_none() {
+        ensure!(
+            !cluster::active(bundle.project.name())?,
+            "a cluster already owns this project name. Use -p or run locker down"
+        );
+    }
     let request = serde_json::to_vec(&bundle)?;
     ensure!(
         request.len() <= BUNDLE_LIMIT as usize,
@@ -714,13 +797,35 @@ fn manage(
     service: Option<String>,
     env_file: Option<&Path>,
 ) -> Result<u8> {
+    let mut cluster_file = false;
+    let local_only = matches!(
+        op,
+        "inspect" | "inspect-logs" | "start" | "stop" | "restart"
+    );
     let name = if target.project.is_none()
         && let Ok(file) = project_file(None)
     {
-        load_project(&file, None, env_file)?.name().to_owned()
+        let (project, cluster) = load_project(&file, None, env_file)?;
+        ensure!(
+            !local_only || cluster.is_none(),
+            "this command is for local projects"
+        );
+        if cluster.as_ref().is_some_and(|c| !c.peers.is_empty()) {
+            return cluster::fleet::manage(project.name(), op);
+        }
+        cluster_file = cluster.is_some();
+        project.name().to_owned()
     } else {
         target.name(&std::env::current_dir()?)?
     };
+    if !cluster_file && cluster::fleet::selected(&name)? {
+        ensure!(!local_only, "this command is for local projects");
+        return cluster::fleet::manage(&name, op);
+    }
+    if cluster_file || cluster::active(&name)? {
+        ensure!(!local_only, "this command is for local projects");
+        return cluster::manage(&name, op);
+    }
     let mut args = vec![op.into(), name.into()];
     if let Some(service) = service {
         ensure!(valid_name(&service), "invalid service name");
@@ -830,7 +935,11 @@ fn launch(program: &str, command: &[OsString]) -> Result<u8> {
     }
 }
 
-fn load_project(file: &Path, name: Option<&str>, env_file: Option<&Path>) -> Result<Project> {
+fn load_project(
+    file: &Path,
+    name: Option<&str>,
+    env_file: Option<&Path>,
+) -> Result<(Project, Option<locker_core::Cluster>)> {
     let full = file
         .canonicalize()
         .with_context(|| format!("opening {}", file.display()))?;
@@ -850,7 +959,7 @@ fn load_project(file: &Path, name: Option<&str>, env_file: Option<&Path>) -> Res
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("toml"))
     {
-        Project::parse(name.unwrap_or(&inferred), source)
+        Project::parse_document(name.unwrap_or(&inferred), source)
     } else {
         Project::from_compose_value(
             compose_env::prepare(
@@ -861,6 +970,7 @@ fn load_project(file: &Path, name: Option<&str>, env_file: Option<&Path>) -> Res
             name,
             &inferred,
         )
+        .map(|p| (p, None))
     }
     .with_context(|| format!("loading {}", file.display()))
 }

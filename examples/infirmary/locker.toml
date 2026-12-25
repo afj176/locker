@@ -1,0 +1,83 @@
+# Replace the example addresses with native Linux peers.
+[cluster.nodes]
+atlas = 3
+birch = 3
+cedar = 3
+
+[cluster.peers]
+atlas = "192.0.2.11:7441"
+birch = "192.0.2.12:7442"
+cedar = "192.0.2.13:7443"
+
+[cluster.storage]
+ledger = 131072
+
+[cluster.storage_policy]
+replicas = 2
+batch_kib = 1024
+checkpoint_entries = 512
+prefer_local = true
+min_free_mib = 256
+resume_free_mib = 384
+pressure_gc_seconds = 10
+scrub_seconds = 60
+scrub_batch = 32
+gc_seconds = 300
+
+# Birch and Atlas share a rack. Give Birch the first copy and Cedar the second.
+[cluster.storage_nodes.atlas]
+domain = "east"
+priority = 50
+
+[cluster.storage_nodes.birch]
+domain = "east"
+priority = 100
+# Optional soft budget for packed data on this node.
+capacity_mib = 1024
+
+[cluster.storage_nodes.cedar]
+domain = "west"
+priority = 20
+
+[cluster.protection.ledger]
+keep = 2
+backup_dir = ".locker-backups"
+
+[writer]
+image = "python:3.13-alpine"
+volumes = ["ledger:/data"]
+isolated = true
+restart = "always"
+command = ["python3","-c",'''
+import hashlib, os, time
+
+root = "/data"
+record = root + "/record"
+marker = root + "/sha256"
+def digest():
+    with open(record, "rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+if not os.path.exists(marker):
+    with open(record, "wb", buffering=0) as out:
+        for n in range(1024):
+            payload = n.to_bytes(8, "little") + os.urandom(4088)
+            if os.pwrite(out.fileno(), payload, n * 4096) != 4096:
+                raise IOError("short write")
+        os.fsync(out.fileno())
+    with open(marker + ".tmp", "w") as ready:
+        ready.write(digest())
+    os.replace(marker + ".tmp", marker)
+
+with open(marker) as expected:
+    if digest() != expected.read():
+        raise IOError("ledger mismatch")
+open("/tmp/verified", "w").close()
+time.sleep(86400)
+''']
+
+[writer.healthcheck]
+test = ["CMD", "test", "-f", "/tmp/verified"]
+interval = "2s"
+timeout = "2s"
+retries = 10

@@ -226,6 +226,26 @@ pub fn worker() -> Result<()> {
     Ok(())
 }
 
+pub(crate) fn detach_pipes() {
+    // The shell may hold inheritable pipeline handles open in the CLI.
+    // Never keep those pipes alive after this invocation returns.
+    use std::os::windows::io::AsRawHandle;
+    for fd in [
+        io::stdin().as_raw_handle(),
+        io::stdout().as_raw_handle(),
+        io::stderr().as_raw_handle(),
+    ] {
+        // SAFETY: these are borrowed standard handles. Only inheritance changes.
+        unsafe {
+            windows_sys::Win32::Foundation::SetHandleInformation(
+                fd,
+                windows_sys::Win32::Foundation::HANDLE_FLAG_INHERIT,
+                0,
+            );
+        }
+    }
+}
+
 pub struct Pending(Child);
 impl Pending {
     pub fn prepare(project: &locker_core::Project, busy: &[u16]) -> Option<Self> {
@@ -241,23 +261,7 @@ impl Pending {
         if ports.is_empty() {
             return None;
         }
-        // The shell may hold inheritable pipeline handles open in the CLI.
-        // Never keep those pipes alive after this invocation returns.
-        use std::os::windows::io::AsRawHandle;
-        for fd in [
-            io::stdin().as_raw_handle(),
-            io::stdout().as_raw_handle(),
-            io::stderr().as_raw_handle(),
-        ] {
-            // SAFETY: these are borrowed standard handles. Only inheritance changes.
-            unsafe {
-                windows_sys::Win32::Foundation::SetHandleInformation(
-                    fd,
-                    windows_sys::Win32::Foundation::HANDLE_FLAG_INHERIT,
-                    0,
-                );
-            }
-        }
+        detach_pipes();
         let mut child = Command::new(std::env::current_exe().ok()?)
             .arg(HELPER)
             .creation_flags(0x08000000)

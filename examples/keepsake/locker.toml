@@ -1,0 +1,53 @@
+# Replace the documentation addresses with three Linux peers.
+[cluster.nodes]
+atlas = 3
+birch = 3
+cedar = 3
+
+[cluster.peers]
+atlas = "192.0.2.11:7441"
+birch = "192.0.2.12:7442"
+cedar = "192.0.2.13:7443"
+
+# Replicated capacity in KiB. A single writer can move between nodes.
+[cluster.storage]
+ledger = 1024
+
+[cluster.protection.ledger]
+keep = 3
+backup_dir = ".locker-backups"
+
+[counter]
+image = "busybox:1.37"
+volumes = ["ledger:/data"]
+ports = ["8097:8000"]
+restart = "always"
+command = ["sh", "-ec", '''
+mkdir -p /www/cgi-bin
+echo ok >/www/index.html
+cat >/www/cgi-bin/count <<'SCRIPT'
+#!/bin/sh
+set -e
+if ! mkdir /tmp/count.lock 2>/dev/null; then
+  printf 'Status: 503 Busy\r\nContent-Type: text/plain\r\n\r\nbusy\n'
+  exit 0
+fi
+trap 'rmdir /tmp/count.lock' EXIT
+count=0
+if test -f /data/count; then count=$(cat /data/count); fi
+if test "$REQUEST_METHOD" = POST; then
+  count=$((count + 1))
+  echo "$count" >/data/next
+  mv -f /data/next /data/count
+fi
+printf 'Content-Type: text/plain\r\nCache-Control: no-store\r\n\r\n%s %s\n' "$LOCKER_NODE" "$count"
+SCRIPT
+chmod +x /www/cgi-bin/count
+exec httpd -f -p 8000 -h /www
+''']
+
+[counter.healthcheck]
+test = ["CMD", "wget", "-qO-", "http://127.0.0.1:8000/"]
+interval = "2s"
+timeout = "2s"
+retries = 3

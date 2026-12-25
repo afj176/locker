@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 144 144" role="img" aria-label="Locker symbol">
+  <title>Locker symbol</title>
+  <style>
+    .reverse { display: none }
+    @media (prefers-color-scheme: dark) {
+      .primary { display: none }
+      .reverse { display: inline }
+    }
+  </style>
+  <g class="primary">
+    <g fill="#102F3A">
+      <path d="M23 12H112Q134 12 134 34V110Q134 132 112 132H23Q9 132 9 118V26Q9 12 23 12Z"/>
+      <path d="M23 13 68 4Q81 1.4 81 16V128Q81 142.6 68 140L23 131Q9 128 9 114V30Q9 16 23 13Z"/>
+    </g>
+    <path fill="#62E4B2" d="M25 22 67 13.4Q71.5 12.5 71.5 17V127Q71.5 131.5 67 130.6L25 122Q18.5 120.5 18.5 114V30Q18.5 23.5 25 22Z"/>
+    <g fill="#102F3A" transform="rotate(-8 45 40)">
+      <rect x="30" y="31" width="30" height="10" rx="3"/>
+    </g>
+    <g fill="#FFFEF5" transform="rotate(-10 103 71)">
+      <rect x="84" y="59" width="15" height="25" rx="6.25"/>
+      <rect x="108" y="59" width="15" height="25" rx="6.25"/>
+    </g>
+  </g>
+  <g class="reverse">
+    <g fill="#FFFCF3">
+      <path d="M23 12H112Q134 12 134 34V110Q134 132 112 132H23Q9 132 9 118V26Q9 12 23 12Z"/>
+      <path d="M23 13 68 4Q81 1.4 81 16V128Q81 142.6 68 140L23 131Q9 128 9 114V30Q9 16 23 13Z"/>
+    </g>
+    <path fill="#102F3A" d="M25 22 67 13.4Q71.5 12.5 71.5 17V127Q71.5 131.5 67 130.6L25 122Q18.5 120.5 18.5 114V30Q18.5 23.5 25 22Z"/>
+    <g fill="#FFFCF3" transform="rotate(-8 45 40)">
+      <rect x="30" y="31" width="30" height="10" rx="3"/>
+    </g>
+    <g fill="#102F3A" transform="rotate(-10 103 71)">
+      <rect x="84" y="59" width="15" height="25" rx="6.25"/>
+      <rect x="108" y="59" width="15" height="25" rx="6.25"/>
+    </g>
+  </g>
+</svg>

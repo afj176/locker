@@ -10,7 +10,7 @@ node --test website/test.mjs
 python -m http.server 4173 --bind 127.0.0.1 --directory website/dist
 ```
 
-Open [the local homepage](http://127.0.0.1:4173/). Rebuild after editing. The launcher commands in `docs/quickstart.md` supply the pinned installer URLs and SHA-256 checksums. Check those against GitHub release metadata when refreshing versions.
+Open [the local homepage](http://127.0.0.1:4173/). Rebuild after editing. The hosted `src/install.sh` and `src/install.ps1` scripts pin the CLI bootstrap URLs and SHA-256 checksums. Set `desktopVersion` in `src/ui.mjs` to the signed Desktop tag before rebuilding. Check those against GitHub release metadata when refreshing versions.
 
 ## Publishing
 

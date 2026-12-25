@@ -2,11 +2,16 @@
 //! No filesystem, engine, async runtime or terminal dependencies.
 pub mod build;
 pub mod changes;
+pub mod storage;
 pub use build::BuildSource;
 #[cfg(feature = "inputs")]
 mod compose;
 #[cfg(feature = "inputs")]
+pub mod ingress;
+#[cfg(feature = "inputs")]
 mod native;
+#[cfg(feature = "inputs")]
+pub use native::{Autoscale, Availability, Balance, Cluster, Resources, StoragePolicy};
 #[cfg(all(test, feature = "inputs"))]
 mod tests_workload;
 mod workload;

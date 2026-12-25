@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, statSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
+import { runInNewContext } from 'node:vm'
 import { sample, compose } from './src/ui.mjs'
 
 const base = new URL('https://afj176.github.io/locker/')
@@ -14,7 +15,7 @@ test('the Pages build preserves the custom domain', () => {
   assert.ok(statSync(new URL('.nojekyll',dist)).isFile())
 })
 test('all local links, snippets, search results and assets work on a project subpath', () => {
-  assert.equal(new Set(pages).size,12)
+  assert.equal(new Set(pages).size,13)
   for (const page of pages) {
     const html = load(page+'index.html')
     const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(([,id])=>id)
@@ -32,7 +33,7 @@ test('all local links, snippets, search results and assets work on a project sub
   }
   for (const [,path] of load('style.css').matchAll(/url\(([^)]+)\)/g)) assert.ok(statSync(new URL(path,dist)).isFile())
   for (const file of readdirSync(fileURLToPath(dist),{recursive:true})) {
-    assert.match(file, /^(assets[\\/]|docs[\\/]|style\.css$|site\.js$|search\.json$|index\.html$|\.nojekyll$|CNAME$|assets$|docs$)/)
+    assert.match(file, /^(assets[\\/]|docs[\\/]|install\.(ps1|sh)$|style\.css$|site\.js$|search\.json$|index\.html$|\.nojekyll$|CNAME$|assets$|docs$)/)
   }
 })
 test('both formats have identical copy text on the homepage and quickstart', () => {
@@ -43,9 +44,33 @@ test('both formats have identical copy text on the homepage and quickstart', () 
     assert.deepEqual(texts.slice(0,2),[sample,compose])
   }
 })
-test('each platform uses a verified download and only installs the tools', () => {
+test('the two CLI commands point to scripts with pinned bootstraps', () => {
   const html = load('docs/installation/index.html')
-  assert.equal(html.match(/install --install-only/g)?.length,5)
-  assert.equal(html.match(/[0-9a-f]{64}/ig)?.length,5)
-  assert.equal(html.match(/https:\/\/github.com\/afj176\/locker\/releases\/download\/v[\d.]+\/locker-bootstrap-/g)?.length,5)
+  for (const [file,count] of [['install.ps1',1],['install.sh',4]]) {
+    assert.ok(html.includes('https://locker.wiki/'+file))
+    assert.equal(load(file).match(/[0-9a-f]{64}/ig)?.length,count)
+    assert.ok(load(file).includes('install --install-only'))
+  }
+})
+test('one link per signed desktop package on the homepage and setup page', () => {
+  for (const page of ['index.html','docs/desktop/index.html']) {
+    const files = [...load(page).matchAll(/href="https:\/\/github.com\/afj176\/locker\/releases\/download\/v[\d.]+\/locker-desktop-([^"]+)"/g)].map(m=>m[1])
+    assert.deepEqual(files.sort(),['linux-aarch64.run','linux-x86_64.run','macos-aarch64.run','macos-x86_64.run','windows-x86_64.exe'])
+  }
+})
+test('suggest a matching download and handle masked CPUs and mobile browsers',()=>{
+  const source=load('site.js')
+  const detect=runInNewContext('('+source.slice(source.indexOf('function desktopTarget'),source.indexOf('const primary ='))+')')
+  for (const [platform,ua,arch,os,cpu] of [
+    ['Win32','Windows NT 10.0; Win64; x64','','windows','x86_64'],
+    ['Linux x86_64','Linux','','linux','x86_64'],['Linux aarch64','Linux','','linux','aarch64'],
+    ['MacIntel','Intel Mac OS X','arm','macos','aarch64'],['MacIntel','Intel Mac OS X','x86','macos','x86_64'],
+    ['MacIntel','Intel Mac OS X','','macos',''], ['Linux','Linux','','linux','']
+  ]) {
+    const result=detect({platform,userAgent:ua},{architecture:arch,bitness:'64'})
+    assert.equal(result.os,os)
+    assert.equal(result.cpu,cpu)
+  }
+  assert.equal(detect({platform:'MacIntel',maxTouchPoints:5}),null)
+  assert.equal(detect({platform:'Linux armv8',userAgent:'Android'}),null)
 })

@@ -10,7 +10,10 @@ mod preview;
 mod services;
 use services::Supervisor;
 mod direct;
+mod inspect;
+mod lease;
 mod network;
+mod volume;
 
 use anyhow::{Context, Result, bail, ensure};
 
@@ -27,7 +30,7 @@ use std::{
     io::{self, Read, Seek, SeekFrom, Write},
     net::Shutdown,
     os::{
-        fd::AsRawFd,
+        fd::{AsFd, AsRawFd},
         unix::{
             fs::DirBuilderExt,
             net::{UnixListener, UnixStream},
@@ -233,6 +236,9 @@ fn up(policy: &str, batched: bool) -> Result<()> {
 pub fn run() -> Result<()> {
     let mut args = env::args().skip(1);
     let op = args.next().context("missing operation")?;
+    if op == "lease-v1" || op == "native-v1" {
+        return lease::run(op == "native-v1");
+    }
     if op == "preview" {
         return preview::run();
     }
@@ -316,6 +322,12 @@ pub fn run() -> Result<()> {
     }
     let name = args.next().context("missing project name")?;
     let dir = state(&name)?;
+    if matches!(
+        op.as_str(),
+        "inspect" | "inspect-logs" | "start" | "stop" | "restart"
+    ) {
+        return inspect::run(&dir, &name, &op, args.next());
+    }
     if op == "logs" {
         let service = args.next().context("missing service")?;
         ensure!(valid_name(&service), "invalid service name");
@@ -403,6 +415,17 @@ fn resolve(project: &Project, policy: &str) -> Result<BTreeMap<String, Digest>> 
                 ensure!(
                     Command::new(locker_images::sibling("locker-images")?)
                         .args(["pull", &canonical])
+                        .stdout(
+                            if matches!(
+                                env::args().nth(1).as_deref(),
+                                Some("lease-v1" | "native-v1")
+                            ) {
+                                // Stdout is the binary worker channel for a cluster lease.
+                                Stdio::from(io::stderr().as_fd().try_clone_to_owned()?)
+                            } else {
+                                Stdio::inherit()
+                            }
+                        )
                         .stdin(Stdio::null())
                         .status()?
                         .success(),

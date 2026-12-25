@@ -265,11 +265,16 @@ impl Slot {
             self.state, self.restarts
         )
     }
-}
-impl Drop for Slot {
-    fn drop(&mut self) {
+    // An explicit stop parks the slot, retaining its namespace, layer and port.
+    // No exit is fed to the automatic restart policy.
+    fn halt(&mut self) {
         self.backend.admit(false);
-        let Some(child) = &mut self.child else { return };
+        self.next = None;
+        self.state = "stopped";
+        self.consecutive = 0;
+        let Some(mut child) = self.child.take() else {
+            return;
+        };
         if matches!(child.try_wait(), Ok(Some(_))) {
             return;
         }
@@ -290,9 +295,15 @@ impl Drop for Slot {
         let _ = child.wait();
     }
 }
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.halt();
+    }
+}
 
 pub(super) struct Supervisor {
     net: network::Network,
+    discovery: network::Links,
     check: super::live::Check,
     bridges: bridge::Bridges,
     live: BTreeMap<String, Slot>,
@@ -303,6 +314,7 @@ impl Supervisor {
     pub fn new() -> Result<Self> {
         Ok(Self {
             check: super::live::Check::new()?,
+            discovery: network::Links::new(),
             net: network::isolate().context("creating private project network")?,
             bridges: bridge::Bridges::default(),
             live: BTreeMap::new(),
@@ -316,7 +328,7 @@ impl Supervisor {
             for name in old.project.services().keys() {
                 let issue = match self.live.get_mut(name) {
                     None => Fault::Missing,
-                    Some(slot) if slot.state == "exited" => Fault::Exited,
+                    Some(slot) if matches!(slot.state, "exited" | "stopped") => Fault::Exited,
                     Some(slot) => {
                         if let Some(link) = &mut slot.uplink
                             && !link.alive()?
@@ -331,6 +343,10 @@ impl Supervisor {
             }
         }
         changes::plan(self.current.as_ref().map(Desired::snapshot), next, &faults)
+    }
+
+    pub(super) fn discovery(&mut self, links: network::Links) {
+        self.discovery = links;
     }
 
     pub fn apply(&mut self, mut next: Desired) -> Result<String> {
@@ -401,6 +417,7 @@ impl Supervisor {
         for service in next.project.services().keys() {
             next.topology.hosts(&next.project, service)?;
         }
+        self.net.discover(&self.discovery)?;
         let pending = self.net.prepare(&next)?;
         for (name, service) in next.project.services() {
             if service.read_only {
@@ -513,7 +530,11 @@ impl Supervisor {
         // A bind mount tracks this inode. Refresh service discovery without
         // restarting the other members when services are added or removed.
         for service in d.project.services().keys() {
-            let hosts = d.topology.hosts(&d.project, service)?;
+            let hosts = if self.discovery.is_empty() {
+                d.topology.hosts(&d.project, service)?
+            } else {
+                network::records(&self.discovery)
+            };
             let path = format!("hosts-{service}");
             if fs::read_to_string(&path).ok().as_deref() != Some(&hosts) {
                 use std::os::unix::fs::OpenOptionsExt;
@@ -636,6 +657,35 @@ impl Supervisor {
         }
     }
 
+    fn inspect(&self, d: &Desired) -> Result<String> {
+        let rows = self
+            .live
+            .iter()
+            .map(|(name, slot)| {
+                let spec = &d.project.services()[name];
+                let cpu_us = slot
+                    .group
+                    .read("cpu.stat")
+                    .lines()
+                    .find_map(|line| line.strip_prefix("usage_usec ")?.parse::<u64>().ok());
+                serde_json::json!({
+                    "name": name, "service": d.project.logical(name), "image": spec.image,
+                    "ports": spec.ports, "volumes": spec.volumes, "memory_mb": spec.memory_mb,
+                    "cpus": spec.cpus, "pids": spec.pids, "state": slot.state,
+                    "pid": slot.child.as_ref().map(Child::id), "restarts": slot.restarts,
+                    "cpu_us": cpu_us,
+                    "memory_bytes": slot.group.read("memory.current").parse::<u64>().ok(),
+                    "tasks": slot.group.read("pids.current").parse::<u32>().ok()
+                })
+            })
+            .collect::<Vec<_>>();
+        Ok(serde_json::json!({
+            "version": 1, "project": d.project.name(), "active": true,
+            "sample_ms": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_millis(),
+            "instances": rows
+        }).to_string())
+    }
+
     fn command(&mut self, stream: &UnixStream) -> Result<String> {
         let mut bytes = Vec::new();
         stream.set_read_timeout(Some(Duration::from_secs(5)))?;
@@ -651,6 +701,41 @@ impl Supervisor {
             return self.apply(Desired::load(wire.to_vec(), "never")?);
         }
         let d = self.current.as_ref().context("no active configuration")?;
+        if bytes == b"inspect7" {
+            return self.inspect(d);
+        }
+        if let Some(raw) = bytes.strip_prefix(b"service7\n") {
+            let (action, name) = std::str::from_utf8(raw)?
+                .split_once('\n')
+                .context("missing instance")?;
+            ensure!(
+                matches!(action, "start" | "stop" | "restart"),
+                "invalid service action"
+            );
+            let lock = File::open("apply.lock")?;
+            lock.try_lock().context("another update is in progress")?;
+            let slot = self.live.get_mut(name).context("unknown local instance")?;
+            if action == "start" {
+                ensure!(slot.child.is_none(), "instance is already running");
+            }
+            if action != "stop" && d.project.services()[name].egress {
+                ensure!(
+                    slot.uplink
+                        .as_mut()
+                        .is_some_and(|u| u.alive().unwrap_or(false)),
+                    "uplink unavailable, run locker up to recreate the service"
+                );
+            }
+            self.check.remember(&[]);
+            slot.halt();
+            if action != "stop" {
+                if let Err(err) = slot.launch(d, name, true) {
+                    slot.halt();
+                    return Err(err);
+                }
+            }
+            return Ok(format!("{name}: {}\n", slot.state));
+        }
         if let Some(raw) = bytes.strip_prefix(b"members5\n") {
             let name = std::str::from_utf8(raw)?;
             ensure!(
@@ -711,18 +796,26 @@ impl Supervisor {
         }
     }
 
-    pub fn monitor(&mut self, listener: UnixListener) -> Result<()> {
-        while !STOP.load(Ordering::Relaxed) {
-            if let Some(d) = &self.current {
-                for (name, s) in &mut self.live {
-                    if let Err(e) = s.maintain(d, name) {
-                        s.backend.admit(false);
-                        eprintln!("{name}: {e:#}");
-                        s.next = None;
-                        s.state = "exited";
-                    }
+    pub(super) fn maintain(&mut self) {
+        if let Some(d) = &self.current {
+            for (name, s) in &mut self.live {
+                if let Err(e) = s.maintain(d, name) {
+                    s.backend.admit(false);
+                    eprintln!("{name}: {e:#}");
+                    s.next = None;
+                    s.state = "exited";
                 }
             }
+        }
+    }
+
+    pub(super) fn ready(&mut self) -> bool {
+        !self.live.is_empty() && self.live.values_mut().all(Slot::ready)
+    }
+
+    pub fn monitor(&mut self, listener: UnixListener) -> Result<()> {
+        while !STOP.load(Ordering::Relaxed) {
+            self.maintain();
             match listener.accept() {
                 Ok((mut stream, _)) => {
                     let response = self
