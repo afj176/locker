@@ -32,7 +32,8 @@
         <p>Locker reads supported Docker Compose files directly. Start by checking the plan for an existing project.</p>
         <img class="reading" src="../../assets/reading.webp" width="432" height="402" alt="Pip reading the handbook">
       </header>
-      <div class="body"><div class="snippet sh"><button type="button" class="copy" aria-label="Copy code" title="Copy code"><i aria-hidden="true" class="icon i-copy-simple"></i></button><pre tabindex="0"><code><span class="prompt" aria-hidden="true">$ </span>locker plan -f compose.yaml
+      <div class="body"><p>In <a href="../desktop/">Locker Desktop</a>, choose <strong>Open project</strong> and select the <code>.yaml</code> or <code>.yml</code> file. Review the changes before applying them. From the terminal, use these commands.</p>
+  <div class="snippet sh"><button type="button" class="copy" aria-label="Copy code" title="Copy code"><i aria-hidden="true" class="icon i-copy-simple"></i></button><pre tabindex="0"><code><span class="prompt" aria-hidden="true">$ </span>locker plan -f compose.yaml
 <span class="prompt" aria-hidden="true">$ </span>locker preview -f compose.yaml
 <span class="prompt" aria-hidden="true">$ </span>locker up -f compose.yaml</code></pre></div>
   <p>In a directory with only a Compose file, <code>locker up</code> finds it automatically. Locker looks for <code>locker.toml</code> first, then <code>compose.yaml</code>, <code>compose.yml</code> and their <code>docker-compose</code> equivalents.</p>
