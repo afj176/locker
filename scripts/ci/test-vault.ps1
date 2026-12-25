@@ -29,7 +29,7 @@ function Invoke-RestMethod {
     @{kid=$fixtureId;value=[Convert]::ToBase64String($sig).TrimEnd('=').Replace('+','-').Replace('/','_')}
 }
 try {
-    foreach ($s in 'ci/trust.ps1','ci/vault.ps1','sign-desktop.ps1','verify-desktop.ps1','check-desktop.py','check-packages.py') {
+    foreach ($s in 'ci/trust.ps1','ci/vault.ps1','ci/test-cloud-migration.ps1','sign-desktop.ps1','verify-desktop.ps1','check-desktop.py','check-packages.py') {
         Copy-Item -LiteralPath "$source/scripts/$s" -Destination "$work/scripts/$s"
     }
     Copy-Item "$source/packaging/release-public.der" "$work/packaging/"
@@ -46,6 +46,9 @@ try {
     $activeKey=$testKey
     Test-LockerVaultConnection $fixtureId
     if ($ledger.count -ne 2) {throw 'Expected one signature per challenge'}
+    $ledger.count=0
+    & "$work/scripts/ci/test-cloud-migration.ps1" -KeyId $fixtureId
+    if ($ledger.count -ne 8) {throw 'Expected seven inert file proofs and one expired envelope'}
     $ledger.count=0
     # Mirror only the release inputs expected by the privileged signer.
     foreach ($name in 'desktop-dist/*.exe','desktop-dist/*.run','desktop-stage/locker-desktop.exe',
