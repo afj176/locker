@@ -1,5 +1,5 @@
 'use strict';
-const trafficOps=new Set(['editroute','removeroute','balance','rotatecert','reviewtraffic','gateway','confirmgateway','backends']);
+const trafficOps=new Set(['editroute','removeroute','balance','rotatecert','reviewtraffic','gateway','confirmgateway','backends','offgateway']);
 const balanceNames={round_robin:'Round robin',least_connections:'Least connections',adaptive:'Adaptive'};
 const trafficTLS=c=>!c?.https?'HTTP only':({local:'Local CA',staging:'ACME staging',lets_encrypt:'Let’s Encrypt'}[c.tls]||'TLS');
 const routeKey=r=>r.host+r.path;
@@ -101,6 +101,23 @@ function gatewayDialog(m,start){
   input.focus();
 }
 function trafficAction(op,i,choice){
+  if(op==='offgateway'){
+    const p=remote.list.profiles[i];
+    if(p?.listening){
+      const m=remote.editor={project:p.name,index:i,revision:remote.list.revision,fromList:true,t:{}};
+      return gatewayDialog(m,false);
+    }
+    return;
+  }
+  if(op==='confirmgateway'&&remote.editor?.fromList){
+    const {index,revision}=remote.editor;
+    remote.editor=null;
+    const confirm=$('#gateway-confirm').value;
+    return perform('Stopping gateway…',async token=>{
+      await request('stopgateway',{index,revision,confirm});
+      await openRemotes(token);
+    });
+  }
   const d=remote.data, t=d?.traffic;
   if(!t)return;
   if(op==='backends'){

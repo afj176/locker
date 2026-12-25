@@ -352,3 +352,4 @@ Platform-native code signing, Mac hardware testing and independent-host storage 
 | 7.7 · Public preview | [Remote runtime maintenance](docs/desktop-maintenance.md) | Install signed Linux packages, schedule updates, roll voters one at a time, restore a release and start at boot |
 | 7.8 · Public preview | [Volume recovery in Desktop](docs/desktop-storage.md) | Manage distributed volumes, schedule verified backups, restore snapshots and check replica health on remote targets |
 | 7.9 · Development | [Desktop traffic controls](docs/desktop-traffic.md) | Serve routes, inspect domains and demand, rotate shared TLS, and adjust balancing, rate limits and canaries |
+| 7.10 · Development | [Desktop readiness and open work](docs/desktop-readiness.md) | Reduce idle schedule scans, recover from gateway conflicts, stop a listener offline and validate five Desktop builds |

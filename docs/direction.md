@@ -12,7 +12,7 @@ Three cluster follow-ups remain open. Add global services that run once on each 
 
 ## Phase 7 status
 
-The [Desktop roadmap](../README.md) runs through [7.8, volume recovery](desktop-storage.md), available in Desktop 0.2.11. No later phase has been scheduled. Two proposed follow-ups would bring the existing ingress and traffic controls into Desktop, then harden releases and complete cross-platform tests. The cluster follow-ups above are tracked separately.
+[Volume recovery](desktop-storage.md) shipped in Desktop 0.2.11. [7.9, traffic controls](desktop-traffic.md), and [7.10, scheduler and release checks](desktop-readiness.md), are in development. No additional numbered Desktop milestones are scheduled. The [open work](desktop-readiness.md#open-work) lists three Desktop follow-ups and the three cluster follow-ups, with acceptance criteria.
 
 ## The native workflow
 

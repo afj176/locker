@@ -296,38 +296,43 @@ impl Manager {
     }
 }
 impl Connections {
-    pub(super) fn run_backup(&mut self, cli: Command) {
-        // Choose the oldest deadline, so a failing connection cannot starve others.
-        let mut due = vec![];
-        let t = now();
-        for p in &self.profiles {
-            if let Ok(all) = jobs(&self.path, p) {
-                for (key, job) in all {
-                    if (60..=2_592_000).contains(&job.seconds)
-                        && job.next <= t
-                        && let Some((project, name)) = key.split_once('/')
-                        && valid(project)
-                        && valid(name)
-                    {
-                        due.push((
-                            job.next,
-                            Target {
-                                instances: None,
-                                profile: p.clone(),
-                                path: self.path.clone(),
-                                project: project.into(),
-                                name: name.into(),
-                            },
-                        ))
-                    }
+    pub(super) fn run_backup(&mut self, cli: Command, t: u64) -> u64 {
+        // Keep only the oldest eligible job, including deadlines in the
+        // future. No profile clone or queued work for a sleeping schedule.
+        let mut oldest = None;
+        for profile in &self.profiles {
+            let Ok(all) = jobs(&self.path, profile) else {
+                continue;
+            };
+            for (key, job) in all {
+                if (60..=2_592_000).contains(&job.seconds)
+                    && key
+                        .split_once('/')
+                        .is_some_and(|(p, n)| valid(p) && valid(n))
+                    && oldest.as_ref().is_none_or(|(next, _, _)| job.next < *next)
+                {
+                    oldest = Some((job.next, profile, key));
                 }
             }
         }
-        if let Some((_, target)) = due.into_iter().min_by_key(|x| x.0) {
-            self.engine.clear_review();
-            self.storage
-                .start(target, cli, "backup".into(), None, None, true);
+        let Some((next, profile, key)) = oldest else {
+            return 60;
+        };
+        if next > t {
+            return (next - t).min(60);
         }
+        let (project, name) = key.split_once('/').unwrap();
+        let target = Target {
+            instances: None,
+            profile: profile.clone(),
+            path: self.path.clone(),
+            project: project.into(),
+            name: name.into(),
+        };
+        self.engine.clear_review();
+        self.storage
+            .start(target, cli, "backup".into(), None, None, true);
+        2
     }
     pub(super) fn storage_command(&mut self, req: Request, cli: Command) -> Result<Value> {
         if matches!(req.op, Op::Storageprogress) {
@@ -498,6 +503,84 @@ mod tests {
             req.seconds = Some(seconds);
             assert_eq!(review.authorize(&req).is_ok(), ok);
         }
+        Ok(())
+    }
+    #[test]
+    fn scheduler_honors_deadlines_and_invalidates_on_edits() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let t = target(dir.path());
+        let mut c = Connections::load(dir.path())?;
+        c.register(t.profile.clone(), 1)?;
+        let cli = || Command::new("unused");
+        assert_eq!(c.maintain(cli()).as_secs(), 60);
+        assert!(c.remaining().is_some());
+        let job = Schedule {
+            next: 121,
+            seconds: 3600,
+            ..Default::default()
+        };
+        save(&t.path, &t.profile, &Jobs::from([(t.key(), job)]))?;
+        assert_eq!(c.run_backup(cli(), 1), 60);
+        assert_eq!(c.run_backup(cli(), 100), 21);
+        assert_eq!(c.run_backup(cli(), 120), 1);
+        let review = Review {
+            target: t.clone(),
+            index: 0,
+            id: 5,
+            view: json!({}),
+        };
+        c.storage.review = Some(review);
+        c.dispatch(serde_json::from_value(json!({"id":6,"op":"storageapply","index":0,"revision":5,"value":"schedule","seconds":0}))?,cli())?;
+        assert!(c.remaining().is_none());
+        assert_eq!(c.maintain(cli()).as_secs(), 60);
+        c.register(
+            Profile::Host {
+                alias: "other".into(),
+            },
+            7,
+        )?;
+        assert!(c.remaining().is_none());
+        Ok(())
+    }
+    #[test]
+    #[ignore = "local filesystem timing sample, uses only an isolated profile"]
+    fn idle_schedule_cost() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut c = Connections::load(dir.path())?;
+        for i in 0..32 {
+            let p = Profile::Host {
+                alias: format!("test{i}"),
+            };
+            let job = Schedule {
+                next: now() + 3600,
+                seconds: 3600,
+                ..Default::default()
+            };
+            save(&c.path, &p, &Jobs::from([("test/data".into(), job)]))?;
+            c.profiles.push(p);
+        }
+        let scans = |c: &mut Connections, count| {
+            let start = std::time::Instant::now();
+            for _ in 0..count {
+                assert_eq!(c.maintain(Command::new("unused")).as_secs(), 60);
+            }
+            start.elapsed()
+        };
+        scans(&mut c, 1);
+        let mut sample = Vec::new();
+        for _ in 0..21 {
+            sample.push(scans(&mut c, 1));
+        }
+        sample.sort();
+        let start = std::time::Instant::now();
+        for _ in 0..10000 {
+            assert!(std::hint::black_box(c.remaining()).is_some());
+        }
+        println!(
+            "32 profiles, median full schedule scan {:?}, 10000 cached checks {:?}",
+            sample[10],
+            start.elapsed()
+        );
         Ok(())
     }
     #[test]

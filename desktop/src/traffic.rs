@@ -4,7 +4,7 @@ use super::*;
 use std::{
     io::{BufRead, BufReader},
     process::{Child, Stdio},
-    sync::{Arc, Mutex},
+    sync::Arc,
     thread,
 };
 
@@ -28,7 +28,8 @@ pub(super) struct Listener {
     child: Child,
     member: Option<String>,
     ready: Arc<std::sync::atomic::AtomicBool>,
-    message: Arc<Mutex<String>>,
+    errors: Option<thread::JoinHandle<String>>,
+    message: String,
 }
 impl Drop for Listener {
     fn drop(&mut self) {
@@ -70,7 +71,6 @@ impl Listener {
             .stderr(Stdio::piped())
             .spawn()?;
         let ready = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let message = Arc::new(Mutex::new(String::new()));
         let output = child.stdout.take().unwrap();
         let errors = child.stderr.take().unwrap();
         let flag = ready.clone();
@@ -81,26 +81,32 @@ impl Listener {
                 }
             }
         });
-        let log = message.clone();
-        thread::spawn(move || {
+        let errors = thread::spawn(move || {
+            let mut last = String::new();
             for line in BufReader::new(errors).lines().map_while(Result::ok) {
                 if !line.trim().is_empty() {
-                    *log.lock().unwrap() = line.chars().take(420).collect();
+                    last = line.chars().take(420).collect();
                 }
             }
+            last
         });
         Ok(Self {
             child,
             member: req.instance.clone(),
             ready,
-            message,
+            errors: Some(errors),
+            message: String::new(),
         })
     }
     pub(super) fn status(&mut self) -> Result<Value> {
         let live = self.child.try_wait()?.is_none();
+        // A fast bind failure can exit before the reader sees the last line.
+        if !live && let Some(errors) = self.errors.take() {
+            self.message = errors.join().unwrap_or_default();
+        }
         let ready = self.ready.load(std::sync::atomic::Ordering::Acquire);
         Ok(json!({"live":live,"ready":live&&ready,"member":self.member,
-            "error":(!live).then(||self.message.lock().unwrap().clone())}))
+            "error":(!live).then_some(&self.message)}))
     }
 }
 

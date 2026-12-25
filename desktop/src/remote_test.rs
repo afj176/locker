@@ -699,6 +699,27 @@ fn live_traffic_controls() -> Result<()> {
     let mut wrong = start.clone();
     wrong["confirm"] = "wrong".into();
     assert!(call(&mut c, wrong).is_err());
+    // A busy local port must be reported without stopping its owner. A new
+    // confirmation after the port is freed should recover in the same app.
+    let occupied = std::net::TcpListener::bind("127.0.0.1:28480")?;
+    call(&mut c, start.clone())?;
+    let until = Instant::now() + Duration::from_secs(15);
+    loop {
+        let v = view(&mut c)?;
+        let g = &v["local_gateway"];
+        if g["live"] == false {
+            ensure!(
+                g["error"].as_str().is_some_and(|s| s.contains("28480")),
+                "Expected listener failure: {g}"
+            );
+            break;
+        }
+        ensure!(Instant::now() < until, "Expected a port conflict");
+        std::thread::sleep(Duration::from_millis(150));
+    }
+    assert_eq!(occupied.local_addr()?.port(), 28480);
+    drop(occupied);
+    println!("Owned listener conflict detected. Retrying after release.");
     call(&mut c, start.clone())?;
     assert!(call(&mut c, start).is_err());
     let deadline = Instant::now() + Duration::from_secs(25);
@@ -771,9 +792,21 @@ fn live_traffic_controls() -> Result<()> {
     commit(&mut c, set(route))?;
     commit(&mut c, json!({"kind":"balance","mode":"round_robin"}))?;
     probe("0")?;
+    // Stopping through All remotes must need neither the active view nor
+    // network access. Ignore an old connection list revision.
+    let list = c.list(45);
+    assert_eq!(list["profiles"][0]["listening"], true);
+    assert!(
+        call(
+            &mut c,
+            json!({"id":6,"op":"stopgateway","index":0,"revision":1,"confirm":"crew79"})
+        )
+        .is_err()
+    );
+    assert!(c.current.is_none());
     call(
         &mut c,
-        json!({"id":6,"op":"stopgateway","index":0,"revision":1,"confirm":"crew79"}),
+        json!({"id":7,"op":"stopgateway","index":0,"revision":45,"confirm":"crew79"}),
     )?;
     assert!(std::net::TcpListener::bind("127.0.0.1:28480").is_ok());
     Ok(())

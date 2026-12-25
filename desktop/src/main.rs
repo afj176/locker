@@ -66,18 +66,12 @@ fn run() -> Result<()> {
     let proxy = events.create_proxy();
     let (tx, rx) = mpsc::channel::<String>();
     std::thread::spawn(move || {
-        let mut next = std::time::Instant::now();
         loop {
-            if std::time::Instant::now() >= next {
-                bridge.maintain();
-                next = std::time::Instant::now() + std::time::Duration::from_secs(5);
-            }
-            let raw =
-                match rx.recv_timeout(next.saturating_duration_since(std::time::Instant::now())) {
-                    Ok(raw) => raw,
-                    Err(mpsc::RecvTimeoutError::Timeout) => continue,
-                    Err(_) => break,
-                };
+            let raw = match rx.recv_timeout(bridge.maintenance_delay()) {
+                Ok(raw) => raw,
+                Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(_) => break,
+            };
             let reply = bridge.handle(&raw);
             if proxy.send_event(Action::Reply(reply)).is_err() {
                 break;

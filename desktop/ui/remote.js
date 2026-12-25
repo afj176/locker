@@ -27,7 +27,7 @@ function remoteList() {
     <p>Use Runtime to install Locker and choose which connections receive daily updates.</p></div></div>`;
   return remoteTable([['Connection',30],['Type',18],['Access',18],['',34]],profiles.map((p,i)=>[
     remoteCell(p.name,p.kind==='host'?'Standalone machine':'Operator · '+p.fingerprint),
-    p.kind==='host'?'Linux host':'Cluster',p.kind==='host'?'OpenSSH':'Mutual TLS',
+    p.kind==='host'?'Linux host':'Cluster',p.kind==='host'?'OpenSSH':p.listening?remoteBtn('offgateway','Stop here',`data-index="${i}" title="Stop this computer’s gateway"`):'Mutual TLS',
     (p.kind==='fleet'?remoteBtn('nodelist','Start nodes',`data-index="${i}"`):remoteBtn('runtime','Runtime',`data-index="${i}"`))+remoteBtn('forgetremote','Forget',`data-index="${i}"`)+remoteBtn('connectremote','Open',`data-index="${i}"`)
   ]))+remoteNote('Forgetting a connection keeps the credentials, remote projects and data intact.');
 }

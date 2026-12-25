@@ -17,7 +17,17 @@ desktop = root/'target/desktop-dist'
 version = sys.argv[1]
 
 
+def check_ui(blob):
+    # Rust includes each UI file byte-for-byte. Reject a stale embed even
+    # when its version string matches the checkout.
+    ui = root / 'desktop/ui'
+    for path in [*ui.iterdir(), *(ui/'assets').iterdir()]:
+        if path.suffix in {'.js', '.html', '.css', '.svg', '.webp', '.woff2'} or path.name == 'peek.png':
+            require(path.read_bytes() in blob, 'wrong embedded UI asset: ' + path.name)
+
+
 def check_gui(blob, arch, mac):
+    check_ui(blob)
     require(version.encode('ascii') in blob, 'wrong Desktop version')
     if mac:
         require(struct.unpack_from('<II',blob)==(0xfeedfacf,base.CPUS[arch][1]),'wrong Mac CPU')
@@ -38,6 +48,22 @@ def check_gui(blob, arch, mac):
         for lib in (loader,b'libwebkit2gtk-4.1.so.0\0',b'libgtk-3.so.0\0',b'libc.so.6\0'):
             require(lib in blob, 'missing '+repr(lib))
 
+
+if sys.argv[2:] == ['--targets']:
+    target = root / 'desktop/target'
+    win = (target / 'release/locker-desktop.exe').read_bytes()
+    require(win[:2] == b'MZ', 'expected Windows executable')
+    off = struct.unpack_from('<I', win, 60)[0]
+    require(win[off:off+6] == b'PE\0\0\x64\x86', 'wrong Windows CPU')
+    require(version.encode('ascii') in win, 'wrong Windows version')
+    check_ui(win)
+    print('windows x86_64 OK')
+    for arch in base.CPUS:
+        for system in ['apple-darwin', 'unknown-linux-gnu']:
+            name = arch + '-' + system
+            check_gui((target / name / 'release/locker-desktop').read_bytes(), arch, system == 'apple-darwin')
+            print(name, 'OK')
+    raise SystemExit(0)
 
 for arch in base.CPUS:
     for os in ['linux','macos']:
@@ -69,6 +95,7 @@ for arch in base.CPUS:
             else:
                 require(member(archive,'peek.png')[:4]==b'\x89PNG','menu icon')
         print(path.name,'OK')
+check_ui((root/'target/desktop-stage/locker-desktop.exe').read_bytes())
 exe=(desktop/'locker-desktop-windows-x86_64.exe').read_bytes()
 require(exe[:2]==b'MZ' and exe[struct.unpack_from('<I',exe,0x3c)[0]:][:6]==b'PE\0\0\x64\x86','setup architecture')
 require(version.encode('utf-16-le') in exe, 'wrong setup version')

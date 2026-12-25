@@ -2,6 +2,7 @@
 # Cross-build all five Desktop bundles on the Locker signing workstation.
 [CmdletBinding()]
 param(
+    [switch] $CheckTargets,
     [switch] $ReuseRuntime,
     [switch] $ReuseDesktop,
     [ValidatePattern('^[a-fA-F0-9]{40}$')][string] $WindowsCertificate,
@@ -31,12 +32,15 @@ function Set-LockerPublisherSignature([string]$Path) {
 Push-Location $root
 try {
     New-Item -ItemType Directory -Force -Path $stage,$dist | Out-Null
-    if (!$ReuseRuntime) { & ./scripts/package.ps1 }
-    python scripts/check-packages.py
+    if ($CheckTargets -and ($ReuseRuntime -or $ReuseDesktop -or $WindowsCertificate -or $SignedMacApps)) {throw 'Run -CheckTargets by itself'}
+    if (!$CheckTargets) {
+        if (!$ReuseRuntime) { & ./scripts/package.ps1 }
+        python scripts/check-packages.py
+    }
     $desktopVersion=((cargo metadata --locked --format-version 1 --no-deps|ConvertFrom-Json).packages|Where-Object name -eq locker).version
     $gui=(cargo metadata --manifest-path desktop/Cargo.toml --locked --format-version 1 --no-deps|ConvertFrom-Json).packages[0].version
     $env:LOCKER_CLI="$root\target\x86_64-pc-windows-msvc\release\locker.exe"
-    if ($desktopVersion -ne $gui -or (& $env:LOCKER_CLI --version) -ne "locker $desktopVersion") { throw 'CLI and Desktop versions must match' }
+    if ($desktopVersion -ne $gui -or (!$CheckTargets -and (& $env:LOCKER_CLI --version) -ne "locker $desktopVersion")) { throw 'CLI and Desktop versions must match' }
     $resourceCompiler=(Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\rc.exe'|Sort-Object FullName|Select-Object -Last 1).FullName
     python scripts/desktop-icon.py $desktopVersion
     $env:LOCKER_WINDOWS_RES="$stage\locker.res"
@@ -66,6 +70,10 @@ try {
             $env:LOCKER_LINUX_TARGET=$cpu
             cargo build --manifest-path desktop/Cargo.toml --release --locked --target "$cpu-unknown-linux-gnu"
         }
+    }
+    if ($CheckTargets) {
+        python scripts/check-desktop.py $desktopVersion --targets
+        return
     }
     $env:LOCKER_VERSION=$desktopVersion
     $env:LOCKER_WSL_DISTRO='Locker-Runtime'

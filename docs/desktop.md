@@ -1,4 +1,6 @@
-# Locker Desktop · Phase 7.9
+# Locker Desktop · Phase 7.10
+
+[Release checks and open work](desktop-readiness.md) cover the idle scheduler, stopping local gateways while disconnected and validating the five Desktop builds.
 
 **Development** · [Traffic](desktop-traffic.md) shows live routes, domains and TLS, starts a local gateway and previews changes to balancing, canary weights and rate limits.
 
@@ -119,5 +121,5 @@ For opt-in integration tests, deploy the matching guest first and make `alpine:3
 
 ```powershell
 $env:LOCKER_TEST_CLI = (Resolve-Path target/locker-desktop/locker.exe).Path
-cargo test --manifest-path desktop/Cargo.toml --locked --release -- --include-ignored
+cargo test --manifest-path desktop/Cargo.toml --locked --release bridge::runtime_test:: -- --ignored
 ```

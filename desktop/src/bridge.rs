@@ -125,9 +125,12 @@ pub struct Bridge {
 }
 
 impl Bridge {
-    pub fn maintain(&mut self) {
+    pub fn maintenance_delay(&mut self) -> std::time::Duration {
+        if let Some(delay) = self.remote.remaining() {
+            return delay;
+        }
         let cli = self.command(&["fleet", "console"]);
-        self.remote.maintain(cli);
+        self.remote.maintain(cli)
     }
     pub fn new(data: &Path) -> Result<Self> {
         let exe = env::current_exe()?;

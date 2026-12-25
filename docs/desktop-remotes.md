@@ -1,4 +1,4 @@
-# Desktop Remotes · Phase 7.9
+# Desktop Remotes · Phase 7.10
 
 **Development** · The [Traffic tab](desktop-traffic.md) adds a local gateway, service demand and reviewed policy changes.
 
@@ -34,9 +34,12 @@ Choose **Import cluster**, select the operator file and open the saved cluster. 
 | Nodes | Leader, live voters, majority, term, commit, peer addresses and placement counts. Select a node for CPU, RAM, disk, constraints and assigned replicas. |
 | Services | Ready and desired counts, target machines, single writers, manual scaling and autoscaling bounds. |
 | Storage | Verified owners versus required copies, writer readiness, warm standbys, logical size, snapshots and disk pressure. Select a node for scan progress, faults, transfers and repairs. |
+| [Traffic](desktop-traffic.md) | Gateway addresses, domains, TLS generation, canaries, rate limits and active connections per replica. Requires matching development builds. |
 | Rollout | Queued, checking and promoted replicas, current assignments, readiness, failure reason and rollback when available. |
 
 Only the open target is polled for live status. Enabled Desktop backup schedules also contact saved connections when a backup is due. Storage verification runs on the Storage tab. The cluster overview and storage proof are separate reads from the same leadership term. Refresh pauses while a dialog is open or the webview is hidden. On a connection failure the last reading is marked disconnected and writes are disabled. Desktop retries. A live majority is required to read cluster state and commit changes.
+
+If the cluster goes offline, return to **All remotes** and choose **Stop here** beside the connection. Type the project name to stop this computer’s gateway. This closes active connections on it and leaves other gateways alone. You can do this while a backup or runtime update is running.
 
 ## Scale and deploy
 

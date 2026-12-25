@@ -616,21 +616,44 @@ impl Manager {
     }
 }
 impl Connections {
-    pub(in crate::bridge) fn maintain(&mut self, cli: Command) {
+    // UI reads reuse a monotonic deadline. Schedule/profile edits invalidate
+    // it immediately, and a periodic check picks up other Desktop processes.
+    pub(in crate::bridge) fn remaining(&self) -> Option<std::time::Duration> {
+        self.next_check?
+            .checked_duration_since(std::time::Instant::now())
+            .filter(|d| !d.is_zero())
+    }
+    pub(in crate::bridge) fn maintain(&mut self, cli: Command) -> std::time::Duration {
+        let sleep = std::time::Duration::from_secs(self.next_job(cli));
+        self.next_check = Some(std::time::Instant::now() + sleep);
+        sleep
+    }
+    fn next_job(&mut self, cli: Command) -> u64 {
         if self.engine.busy() || self.storage.busy() {
-            return;
+            return 2;
         }
+        let t = now();
+        let mut delay = 60;
         for profile in &self.profiles {
             if let Ok(setting) = Settings::read(&self.path, profile)
                 && setting.daily
-                && setting.next <= now()
             {
-                self.storage.clear();
-                let _ = self.engine.start(self.path.clone(), cli, setting, None);
-                return;
+                if setting.next <= t {
+                    self.storage.clear();
+                    return if self
+                        .engine
+                        .start(self.path.clone(), cli, setting, None)
+                        .is_ok()
+                    {
+                        2
+                    } else {
+                        60
+                    };
+                }
+                delay = delay.min(setting.next - t);
             }
         }
-        self.run_backup(cli);
+        delay.min(self.run_backup(cli, t))
     }
     pub(super) fn runtime(&mut self, req: Request, cli: Command) -> Result<Value> {
         if matches!(req.op, Op::Runtimeprogress) {

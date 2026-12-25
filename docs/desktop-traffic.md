@@ -6,7 +6,7 @@ Use matching development builds on the operator and Linux voters. Open **Remotes
 
 1. Configure [HTTP routes and TLS](ingress.md) in `locker.toml`. [Front Desk](../examples/front-desk/locker.toml) includes two domains, a canary and a rate-limited path. Choose **Deploy project** to review the service and traffic changes together.
 2. Check each address, domain and port. **Start here** starts a gateway on this computer using the enrolled operator. For a [shared gateway deployment](gateways.md), select the member whose private address belongs to this host. Type the project name to confirm. A public listener can expose services to other machines.
-3. Keep Desktop running. The tray keeps the gateway available. **Stop here** and **Quit Locker** close its sockets, including active connections. Gateways running elsewhere keep serving. A local listening status confirms the process has bound its sockets. Verify the actual application separately.
+3. Keep Desktop running. The tray keeps the gateway available. **Stop here** and **Quit Locker** close its sockets, including active connections. Gateways running elsewhere keep serving. When the cluster is unreachable, use **Stop here** on **All remotes** and type the project name. A local listening status confirms the process has bound its sockets. Verify the actual application separately.
 4. For a local CA, use the public `operator.ingress/local-ca.pem` beside the operator file. Shared gateways use `operator.ingress/<member>/local-ca.pem`. Scope trust to the test client. Keep all private files on the operator machine.
 
 Desktop starts one local gateway per cluster. It does not start the other gateway processes, register domains, change DNS or alter the system trust store. Use [the gateway guide](gateways.md) to deploy redundant listeners on separate machines. Public ACME needs the explicitly accepted terms in the file and reachable public DNS and listeners.
@@ -27,4 +27,4 @@ The opt-in Desktop test `live_traffic_controls` uses [crew79](../desktop/tests/l
 cargo test --manifest-path desktop/Cargo.toml --release --locked live_traffic_controls -- --ignored --nocapture
 ```
 
-The test changes live routes, rotates a shared local certificate, checks HTTP and verified HTTPS, tests a client limit and restores the original weights and balancing strategy. Stop the lab project and voters afterward. The fixture configures two gateway names and exercises one Desktop-owned listener.
+The test occupies the HTTP port, verifies the error and retries after releasing it. It changes live routes, rotates a shared local certificate, checks HTTP and verified HTTPS, tests a client limit and restores the original weights and balancing strategy. It also checks a stale stop request and stops the local listener from the connection list. Stop the lab project and voters afterward. The fixture configures two gateway names and exercises one Desktop-owned listener.

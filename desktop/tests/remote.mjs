@@ -186,3 +186,12 @@ test('traffic edits fail closed while a disconnected gateway can still be stoppe
   assert.match(html,/data-choice="stop">Stop here/);
   assert.doesNotMatch(html,/Rotate TLS/);
 });
+
+test('the connection list retains a local stop control without a cluster read',()=>{
+  const h=harness();
+  assert.doesNotMatch(h.remoteList(),/offgateway/);
+  h.state.list.profiles[0].listening=true;
+  h.state.data=null;
+  h.state.stale=true;
+  assert.match(h.remoteList(),/data-act="offgateway" data-index="0"/);
+});

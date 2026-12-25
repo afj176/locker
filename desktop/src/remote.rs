@@ -57,6 +57,7 @@ impl Profile {
 
 #[derive(Default)]
 pub(super) struct Connections {
+    next_check: Option<std::time::Instant>,
     engine: runtime::Manager,
     storage: storage::Manager,
     gateways: BTreeMap<String, traffic::Listener>,
@@ -129,6 +130,7 @@ impl Connections {
     fn save(&mut self, profiles: Vec<Profile>) -> Result<()> {
         ensure!(profiles.len() <= 32, "Save up to 32 connections");
         fs::write(&self.path, serde_json::to_vec(&profiles)?)?;
+        self.next_check = None;
         self.profiles = profiles;
         Ok(())
     }
@@ -144,7 +146,23 @@ impl Connections {
         self.tool = None;
         self.retry_cleanup = None;
         self.list_id = id;
-        json!({"revision":id,"profiles":self.profiles.iter().map(Profile::summary).collect::<Vec<_>>()})
+        let profiles: Vec<_> = self
+            .profiles
+            .iter()
+            .map(|p| {
+                let mut v = p.summary();
+                if let Profile::Fleet { pin, .. } = p
+                    && let Some(g) = self.gateways.get_mut(pin)
+                {
+                    v["listening"] = g
+                        .status()
+                        .map(|s| s["live"].clone())
+                        .unwrap_or(Value::Bool(true));
+                }
+                v
+            })
+            .collect();
+        json!({"revision":id,"profiles":profiles})
     }
 
     fn register(&mut self, profile: Profile, id: u64) -> Result<Value> {
@@ -197,18 +215,25 @@ impl Connections {
     pub fn dispatch(&mut self, req: Request, mut cli: Command) -> Result<Value> {
         use Op::*;
         cli.env("LOCKER_NO_UPDATE", "1");
+        if matches!(req.op, Runtimeapply | Storageapply) {
+            self.next_check = None;
+        }
         if matches!(req.op, Storageopen | Storageapply | Storageprogress) {
             return self.storage_command(req, cli);
         }
         if self.storage.busy()
-            && !matches!(req.op, Remotes | Remoteview | Remotelogs | Runtimeprogress)
+            && !matches!(
+                req.op,
+                Remotes | Remoteview | Remotelogs | Runtimeprogress | Stopgateway
+            )
         {
             bail!("Wait for the storage operation to finish")
         }
         if matches!(req.op, Runtimeplan | Runtimeapply | Runtimeprogress) {
             return self.runtime(req, cli);
         }
-        if self.engine.busy() && !matches!(req.op, Remotes | Remoteview | Remotelogs) {
+        if self.engine.busy() && !matches!(req.op, Remotes | Remoteview | Remotelogs | Stopgateway)
+        {
             bail!("Wait for remote runtime maintenance to finish")
         }
         match req.op {
