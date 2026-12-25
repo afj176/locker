@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Clusters · Locker Handbook</title>
-  <meta name="description" content="The signed release runs multiple replicas on one host. Each worker gets its own writable layer and shares a published address.">
+  <meta name="description" content="Run several replicas on one machine or use Desktop to place services across a native Locker cluster.">
   <meta name="theme-color" content="#fffcf6">
   <link rel="icon" href="../../assets/favicon.svg">
   <link rel="preload" as="font" href="../../assets/fonts/source-serif-4.woff2" type="font/woff2" crossorigin>
@@ -29,7 +29,7 @@
       <header class="intro">
         <div class="kicker">Guides</div>
         <h1>Scale a service</h1>
-        <p>The signed release runs multiple replicas on one host. Each worker gets its own writable layer and shares a published address.</p>
+        <p>Run several replicas on one machine or use Desktop to place services across a native Locker cluster.</p>
         <img class="reading" src="../../assets/reading.webp" width="432" height="402" alt="Pip reading the handbook">
       </header>
       <div class="body"><h2>Share one port</h2><div class="snippet toml"><button type="button" class="copy" aria-label="Copy code" title="Copy code"><i aria-hidden="true" class="icon i-copy-simple"></i></button><pre tabindex="0"><code><b>[web]</b>
@@ -40,7 +40,19 @@
   <p>Run <code>locker up</code>, then <code>locker ps</code>. Change the count to four and run <code>locker preview</code> to see the scaling plan. Apply it with <code>locker up</code>.</p>
   <h2>Roll out changes</h2><p>Locker checks replacement workers before retiring old ones. Add a health check that tests application readiness. Leave enough capacity for both versions to overlap. Replicas accept read-only mounts. Keep shared writes in a separate service.</p>
   <p><a href="https://github.com/afj176/locker/blob/main/docs/replicas.md">Replica configuration and recovery<i aria-hidden="true" class="icon i-arrow-up-right"></i></a></p>
-  <h2>Across machines</h2><p>Multi-machine fleets, manager failover and distributed storage are under development. The signed v0.2.2 installers cover single-host projects. Check the <a href="https://github.com/afj176/locker/releases">release notes</a> before planning a fleet.</p></div>
+  <h2 id="remotes">Across machines with Remotes</h2>
+  <p>Use <a href="../desktop/#remotes">Locker Desktop 0.2.8</a> and its bundled CLI on the operator machine. Enroll at least three Linux nodes with matching versions. The standalone CLI channel remains on 0.2.2 for local projects.</p>
+  <p>Download the signed node archive and signature for each server. These portable packages run headless and update separately from Desktop.</p>
+  <p><a href="https://github.com/afj176/locker/releases/download/v0.2.8/locker-node-0.2.8-linux-x86_64.tgz">Linux x64 node archive</a> · <a href="https://github.com/afj176/locker/releases/download/v0.2.8/locker-node-0.2.8-linux-x86_64.tgz.sig">Signature</a></p><p><a href="https://github.com/afj176/locker/releases/download/v0.2.8/locker-node-0.2.8-linux-aarch64.tgz">Linux ARM64 node archive</a> · <a href="https://github.com/afj176/locker/releases/download/v0.2.8/locker-node-0.2.8-linux-aarch64.tgz.sig">Signature</a></p>
+  <p><a href="https://github.com/afj176/locker/blob/main/docs/native-fleet.md#1-prepare-three-nodes-and-an-operator">Verify and enroll the nodes<i aria-hidden="true" class="icon i-arrow-up-right"></i></a> using the bundled CLI. Keep the operator file private. In Desktop choose <strong>Remotes → Add cluster</strong>, select <code>operator.locker-id</code> and open the connection.</p>
+  <img class="remote-example" loading="lazy" src="../../assets/remotes.webp" width="2120" height="1272" alt="The Nodes view of a sample Locker cluster with three online voters and their assigned replicas.">
+  <h2>Check placement and health</h2>
+  <p><strong>Nodes</strong> shows the elected leader, voting majority, placements and available resources. Select a machine to inspect its capacity and assigned replicas. If a connection drops, Desktop marks the last reading as disconnected and disables changes until it reconnects.</p>
+  <p><strong>Storage</strong> compares verified copies with the number required. Check the writer, warm standbys, snapshots and free disk space. Select a node to see integrity checks and repair progress.</p>
+  <h2>Scale or update a cluster</h2>
+  <p>In <strong>Services</strong>, choose <strong>Scale</strong> for a stateless service and enter the new count. Choose <strong>Preview placement</strong> to check which replicas will move, start or stop. Applying changes the live count. Edit <code>locker.toml</code> to keep it on the next deployment. Adjust autoscaling bounds in the file. Volume writers stay at one replica.</p>
+  <p>To deploy from a file, choose <strong>Review locker.toml</strong>. Use a trusted file in a directory named for the enrolled project. The preview sends the resolved workload and its files to the leader. Review the placements and membership changes, then choose <strong>Apply changes</strong>.</p>
+  <p>Follow <strong>Rollout</strong> until all replicas are ready. During an eligible update, <strong>Roll back</strong> restores the previous service revision. Volume writers can briefly restart and keep the latest data. Replaced containers lose their writable layers. <a href="https://github.com/afj176/locker/blob/main/docs/desktop-remotes.md">Remotes guide<i aria-hidden="true" class="icon i-arrow-up-right"></i></a></p></div>
     </article>
     <footer><a href="../../docs/volumes/"><i aria-hidden="true" class="icon i-caret-left"></i>Volumes</a>
       <a href="../../docs/manifest/">locker.toml<i aria-hidden="true" class="icon i-caret-right"></i></a></footer>
