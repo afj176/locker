@@ -7,7 +7,7 @@ on:
       stage:
         description: Rehearse only. Signing requires environment approvals.
         type: choice
-        options: [build, platform, signed]
+        options: [build, connections, platform, signed]
         default: build
         required: true
 env:
@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   plan:
-    if: github.repository == 'afj176/locker' && github.ref == 'refs/heads/main'
+    if: github.repository == 'afj176/locker' && github.ref == 'refs/heads/main' && inputs.stage != 'connections'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -47,7 +47,7 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' &&
       ((github.event_name == 'push' && vars.DESKTOP_RELEASES_ENABLED == 'true') ||
-       (github.event_name == 'workflow_dispatch' && inputs.stage != 'build'))
+       (github.event_name == 'workflow_dispatch' && (inputs.stage == 'platform' || inputs.stage == 'signed')))
     runs-on: macos-latest
     environment: apple-signing
     steps:
@@ -104,7 +104,8 @@ jobs:
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
-          files: |
+          cache-dependencies: false
+          files: |-
             ${{ github.workspace }}\target\desktop-stage\locker-desktop.exe
             ${{ github.workspace }}\target\x86_64-pc-windows-msvc\release\locker.exe
       - run: ./scripts/package-desktop.ps1 -RepackSignedWindows -SignedMacApps signed
@@ -116,6 +117,7 @@ jobs:
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
+          cache-dependencies: false
           files: '${{ github.workspace }}\target\desktop-dist\locker-desktop-windows-x86_64.exe'
       - run: |
           ./scripts/ci/authenticode.ps1 -Files @(
@@ -166,6 +168,49 @@ jobs:
           path: target/desktop-channel/download/v${{ env.VERSION }}/
           if-no-files-found: error
           retention-days: 7
+
+  # On demand only. These jobs never consume artifacts or accept a message to sign.
+  windows-connection:
+    if: &connections >-
+      github.repository == 'afj176/locker' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' && inputs.stage == 'connections'
+    runs-on: windows-2025
+    environment: windows-signing
+    permissions: *oidc
+    steps:
+      # The identity has no subscription access until a profile is active.
+      - uses: Azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Check federated login without making a signing request
+        env:
+          CLIENT: ${{ vars.AZURE_CLIENT_ID }}
+          TENANT: ${{ vars.AZURE_TENANT_ID }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference=$true
+          $context=az account show -o json | ConvertFrom-Json
+          if (!$env:CLIENT -or $context.user.type -ne 'servicePrincipal' -or
+              $context.user.name -ne $env:CLIENT -or $context.tenantId -ne $env:TENANT) {
+              throw 'Unexpected Windows identity'
+          }
+          Write-Host 'Windows GitHub OIDC authentication passed. Certificate access is tested in platform mode.'
+
+  vault-connection:
+    if: *connections
+    runs-on: windows-2025
+    environment: locker-signing
+    permissions: *oidc
+    steps:
+      - *checkout
+      - *login
+      - name: Verify a fresh random challenge against the public key in main
+        env:
+          KEY_ID: ${{ vars.LOCKER_VAULT_KEY_ID }}
+        run: |
+          . ./scripts/ci/vault.ps1
+          Test-LockerVaultConnection $env:KEY_ID
 
   upgrade:
     needs: [plan, locker]

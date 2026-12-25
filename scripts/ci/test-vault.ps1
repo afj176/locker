@@ -35,6 +35,18 @@ try {
     Copy-Item "$source/packaging/release-public.der" "$work/packaging/"
     @{bridge='0.0.1';public_der=[Convert]::ToBase64String($testKey.ExportRSAPublicKey())} |
         ConvertTo-Json -Compress | Set-Content "$work/packaging/desktop-trust.json"
+    . "$work/scripts/ci/vault.ps1"
+    $activeKey=$wrongKey
+    try {
+        Test-LockerVaultConnection $fixtureId
+        throw 'Unexpected connection accepted'
+    } catch {
+        if ($_.Exception.Message -ne 'Unexpected signer for test challenge') {throw}
+    }
+    $activeKey=$testKey
+    Test-LockerVaultConnection $fixtureId
+    if ($ledger.count -ne 2) {throw 'Expected one signature per challenge'}
+    $ledger.count=0
     # Mirror only the release inputs expected by the privileged signer.
     foreach ($name in 'desktop-dist/*.exe','desktop-dist/*.run','desktop-stage/locker-desktop.exe',
         'x86_64-pc-windows-msvc/release/locker.exe','package/*/linux.tgz','package/x86_64/windows.tgz',

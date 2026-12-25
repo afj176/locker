@@ -2,6 +2,14 @@
 $ErrorActionPreference='Stop'
 $fixture=[guid]::NewGuid().ToString()
 $state=@{fic=0;assignments=0;variables=0}
+$policy=Get-Content -Raw "$PSScriptRoot/../../packaging/desktop-trust.json" | ConvertFrom-Json
+$rsa=[Security.Cryptography.RSA]::Create()
+try {
+    $size=0
+    $rsa.ImportRSAPublicKey([Convert]::FromBase64String($policy.public_der),[ref]$size)
+    $modulus=[Convert]::ToBase64String($rsa.ExportParameters($false).Modulus).Replace('+','-').Replace('/','_')
+} finally {$rsa.Dispose()}
+$status='Active'
 function gh {
     if ($args[0] -eq "variable") {
         if ($VaultOnly -and $args[6] -ne 'locker-signing') {throw 'Unexpected Windows environment access'}
@@ -20,11 +28,12 @@ function Invoke-LockerAzureFixture {
       'account show*' {return (@{id=$fixture;state='Enabled';tenantId='example'}|ConvertTo-Json)}
       'group show*' {return 'eastus'}
       'keyvault show*' {return '{"properties":{"enablePurgeProtection":true,"enableRbacAuthorization":true,"tenantId":"example"}}'}
-      'keyvault key show*' {return (@{key=@{kid=$KeyId;kty='RSA';n='a'*512;keyOps=@('sign')};attributes=@{enabled=$true;exportable=$false}}|ConvertTo-Json -Depth 5)}
-      'resource show*' {if ($VaultOnly) {throw 'Unexpected profile lookup'};return (@{id=$certScope;properties=@{profileType='PublicTrust';provisioningState='Succeeded'}}|ConvertTo-Json)}
+      'keyvault key show*' {return (@{key=@{kid=$KeyId;kty='RSA';n=$modulus;e='AQAB';keyOps=@('sign')};attributes=@{enabled=$true;exportable=$false}}|ConvertTo-Json -Depth 5)}
+      'rest --method get --uri */certificateProfiles/*' {if ($VaultOnly) {throw 'Unexpected profile lookup'};return (@{id=$certScope;properties=@{profileType='PublicTrust';status=$status;provisioningState='Succeeded'}}|ConvertTo-Json)}
+      'rest --method get --uri */codeSigningAccounts/*' {if ($VaultOnly) {throw 'Unexpected account lookup'};return (@{id=$account;properties=@{accountUri='https://eus.codesigning.azure.net/';provisioningState='Succeeded'}}|ConvertTo-Json)}
       'role definition list*' {return '[{"permissions":[{"actions":[],"dataActions":["Microsoft.KeyVault/vaults/keys/sign/action"]}]}]'}
       'identity list*' {return '[]'}
-      'identity create*' {return '{"tags":{"lockerPurpose":"release-oidc"},"principalId":"p","clientId":"client","tenantId":"example"}'}
+      'identity create*' {if ($name -notin 'locker-publisher-ci','locker-vault-ci'){throw 'Unexpected identity'};return '{"tags":{"lockerPurpose":"release-oidc"},"principalId":"p","clientId":"client","tenantId":"example"}'}
       'identity federated-credential list*' {return '[]'}
       'role assignment list*' {if ($cmd -notlike '*--assignee-object-id p --fill-principal-name false --all*'){throw 'Unexpected directory query'};return '[]'}
       'role assignment create*' {if ($cmd -notmatch '/certificateProfiles/profile|/keys/release-v2'){throw 'Overbroad role'};$state.assignments++;return}
@@ -44,3 +53,25 @@ $vaultParams=@{Subscription=$fixture;Group=$params.Group;KeyId=$params.KeyId;Azu
 & "$PSScriptRoot/configure-azure.ps1" @vaultParams -Apply
 if ($state.fic -ne 3 -or $state.assignments -ne 3 -or $state.variables -ne 14){throw 'Expected only the vault permissions'}
 Write-Host 'Vault-only setup fixture passed'
+foreach ($scenario in 'endpoint','suspended','wrongKey') {
+    $case=$params.Clone()
+    if ($scenario -eq 'endpoint') {
+        $case.Endpoint='https://wus.codesigning.azure.net'
+        $expected='Unexpected Artifact Signing endpoint'
+    } elseif ($scenario -eq 'suspended') {
+        $status='Suspended'
+        $expected='Expected an active Public Trust profile'
+    } else {
+        $status='Active'
+        $modulus='a'*512
+        $expected='Vault key differs from the reviewed Desktop pin'
+    }
+    try {
+        & "$PSScriptRoot/configure-azure.ps1" @case -Apply
+        throw "Unexpected acceptance of $scenario"
+    } catch {
+        if ($_.Exception.Message -cne $expected) {throw}
+    }
+}
+if ($state.fic -ne 3 -or $state.assignments -ne 3 -or $state.variables -ne 14){throw 'Invalid setup changed access'}
+Write-Host 'Rejected a different endpoint, suspended profile and unexpected public key before granting access'

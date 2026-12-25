@@ -28,6 +28,7 @@ After reviewing and merging the automation, open **Actions → Release Locker De
 | Mode | What runs | What to examine |
 | --- | --- | --- |
 | `build` | Version rehearsal, five parallel runtime builds, Linux guest packaging and five Desktop installers. An ephemeral key exercises the signing protocol offline. | Check the package audit, migration test and `unsigned-rehearsal` artifact. |
+| `connections` | Two protected GitHub OIDC logins, even while Windows identity review is pending. One random Key Vault test signature. | Check the Windows identity and the pinned update key. No packages, certificates or release metadata are signed. |
 | `platform` | Build plus Apple and Windows signing with approval at each stage. | Inspect notarization, stapling, trusted timestamps and the `installers` artifact. Use this for the bridge. |
 | `signed` | Also sign in Key Vault after approval. Builds a version later than the bridge. | Verify `verified` independently with the matching reviewed checkout. Never distribute a rehearsal artifact. |
 
@@ -37,7 +38,7 @@ The Ubuntu job uses the hosted Docker tool for a disposable Alpine build environ
 
 Require PRs, the GitHub Actions `check` status, review conversation resolution and a current base on main. Block deletion and force pushes. Require workflow approval for outside contributors. Review the full diff for workflows, build dependencies, installation code and scripts. A sole maintainer can approve deployments but cannot approve their own PR as a second reviewer. Use an independent code reviewer when available.
 
-Restrict `apple-signing`, `windows-signing`, `locker-signing` and `github-releases` to the branch **main** with a named trusted reviewer and administrator bypass disabled. Check the exact SHA and job inputs before each approval. Repository workflow permissions default to read. Only the two Azure jobs get OIDC permission. Only the final protected job can write contents and request a Pages build. All third-party actions are pinned by commit.
+Restrict `apple-signing`, `windows-signing`, `locker-signing` and `github-releases` to the branch **main** with a named trusted reviewer and administrator bypass disabled. Check the exact SHA and job inputs before each approval. Repository workflow permissions default to read. Only the Azure signing and connection test jobs get OIDC permission. Only the final protected job can write contents and request a Pages build. All third-party actions are pinned by commit.
 
 ## Microsoft and Azure setup
 
@@ -57,7 +58,7 @@ The script checks the repository's [immutable OIDC subject](https://docs.github.
 | windows-signing | `:environment:windows-signing` | [Artifact Signing Certificate Profile Signer](https://learn.microsoft.com/en-us/azure/artifact-signing/tutorial-assign-roles) on one certificate profile | SIGNING_ENDPOINT, SIGNING_ACCOUNT, SIGNING_PROFILE |
 | locker-signing | `:environment:locker-signing` | `Microsoft.KeyVault/vaults/keys/sign/action` on one key | LOCKER_VAULT_KEY_ID |
 
-Both jobs receive `AZURE_CLIENT_ID`, `AZURE_SUBSCRIPTION_ID` and `AZURE_TENANT_ID` as variables. The managed identities are distinct. No Azure password or client secret belongs in GitHub. The Windows job uses SHA-256 and Microsoft's RFC 3161 timestamp service for the app, CLI and installer. It checks all three chain and timestamp results after repacking.
+Both jobs receive `AZURE_CLIENT_ID`, `AZURE_SUBSCRIPTION_ID` and `AZURE_TENANT_ID` as variables. The managed identities are distinct. No Azure password or client secret belongs in GitHub. The operator tool matches the Key Vault public key against the reviewed policy before granting access. For Windows it checks the regional endpoint and requires an active Public Trust certificate profile. The Windows job uses SHA-256 and Microsoft's RFC 3161 timestamp service for the app, CLI and installer. It checks all three chain and timestamp results after repacking.
 
 ## Apple signing
 
