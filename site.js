@@ -1,5 +1,39 @@
 const $ = selector => document.querySelector(selector)
 const root = document.body.dataset.root
+// Never start a download during detection. Browser privacy settings can disguise
+// Apple silicon as Intel, so fall back to the platform's explicit choices.
+function desktopTarget(nav, hints = {}) {
+  const ua = nav.userAgent || ''
+  const platform = nav.userAgentData?.platform || nav.platform || ''
+  if (nav.userAgentData?.mobile || /Android|iPhone|iPad|iPod|CrOS/i.test(ua) ||
+      (/Mac/i.test(platform) && nav.maxTouchPoints > 1)) return null
+  const os = /^Win/i.test(platform) ? 'windows' : /^Mac/i.test(platform) ? 'macos' :
+    /^Linux/i.test(platform) ? 'linux' : null
+  if (!os) return null
+  const arm = /arm64|aarch64/i.test(platform+' '+ua)
+  const cpu = hints.bitness === '64' && hints.architecture === 'arm' ? 'aarch64' :
+    hints.bitness === '64' && hints.architecture === 'x86' ? 'x86_64' :
+    arm ? 'aarch64' : os !== 'macos' && /x86_64|x64|win64|amd64/i.test(platform+' '+ua) ? 'x86_64' : ''
+  if (os === 'windows' && cpu === 'aarch64') return null
+  return { os, cpu }
+}
+const primary = $('.actions .install')
+if (primary) {
+  const apply = hints => {
+    const target = desktopTarget(navigator, hints)
+    if (!target) {
+      primary.href = '#downloads'
+      primary.querySelector('span').textContent = 'Get Locker Desktop'
+      return
+    }
+    const row = document.getElementById(target.os)
+    const file = row.querySelector(`[data-cpu="${target.cpu}"]`)
+    primary.href = file?.href || '#' + target.os
+    primary.querySelector('span').textContent = 'Download for ' + row.querySelector('b').textContent
+  }
+  apply()
+  navigator.userAgentData?.getHighEntropyValues?.(['architecture','bitness']).then(apply).catch(()=>{})
+}
 const menu = $('.menu')
 const nav = document.getElementById(menu.getAttribute('aria-controls'))
 function setMenu(open) {

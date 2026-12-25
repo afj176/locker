@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Locker · Tiny crew. Real containers.</title>
-  <meta name="description" content="A lightweight container runtime. Bring a Docker Compose file or start with locker.toml, preview changes and run your app with Locker.">
+  <meta name="description" content="Download Locker Desktop for Windows, macOS and Linux. Manage containers, preview changes and view live logs. Use locker.toml or bring a Docker Compose file to the CLI.">
   <meta name="theme-color" content="#fffcf6">
   <link rel="icon" href="./assets/favicon.svg">
   <link rel="preload" as="font" href="./assets/fonts/fredoka.woff2" type="font/woff2" crossorigin>
@@ -16,17 +16,28 @@
   <header class="site-head">
       <a class="logo" href="./" aria-label="Locker home"><img src="./assets/locker.svg" alt="Locker" width="637" height="144"></a>
       <button class="menu" aria-controls="nav" aria-expanded="false" aria-label="Menu"><i aria-hidden="true" class="icon i-list"></i></button>
-      <nav id="nav" aria-label="Main"><a href="./docs/">Docs</a><a href="./docs/examples/">Examples</a><a href="https://github.com/afj176/locker/releases">Releases</a><a class="git" href="https://github.com/afj176/locker"><i aria-hidden="true" class="icon i-github"></i>GitHub<i aria-hidden="true" class="icon i-arrow-up-right"></i></a></nav>
+      <nav id="nav" aria-label="Main"><a href="./docs/">Docs</a><a href="#downloads">Downloads</a><a href="./docs/installation/">CLI</a><a class="git" href="https://github.com/afj176/locker"><i aria-hidden="true" class="icon i-github"></i>GitHub<i aria-hidden="true" class="icon i-arrow-up-right"></i></a></nav>
     </header>
     <main id="main">
       <section class="hero">
         <div class="pitch">
           <h1>Tiny crew.<br>Real <span>containers.<img alt="" width="468" height="38" src="./assets/stroke.webp"></span></h1>
-          <p>Locker is a lightweight container runtime. Preview changes and update only the services that need it.</p>
-          <div class="actions"><a class="install" href="./docs/installation/"><i aria-hidden="true" class="icon i-download-simple"></i>Install Locker</a>
-          <a href="./docs/">Read the docs <i aria-hidden="true" class="icon i-arrow-right"></i></a></div>
+          <p>Locker Desktop puts your containers in one lightweight window. Preview changes, manage services and follow logs as they happen.</p>
+          <div class="actions"><a class="install" href="#downloads"><i aria-hidden="true" class="icon i-download-simple"></i><span>Get Locker Desktop</span></a>
+          <a href="#downloads">All platforms <i aria-hidden="true" class="icon i-arrow-right"></i></a></div>
         </div>
         <img class="conveyor" src="./assets/conveyor.webp" alt="Pip riding a mint shipping container on a yellow conveyor." width="1458" height="960" fetchpriority="high">
+      </section>
+      <section class="get" id="downloads">
+        <div class="get-copy">
+          <h2>Get Locker Desktop</h2>
+          <p>The app, CLI and Locker runtime in one download, with automatic updates.</p>
+          <div class="systems"><div id="windows"><b>Windows</b><a href="https://github.com/afj176/locker/releases/download/v0.2.5/locker-desktop-windows-x86_64.exe" data-cpu="x86_64" aria-label="Download Locker Desktop for Windows x64">x64 <i aria-hidden="true" class="icon i-download-simple"></i></a></div><div id="macos"><b>macOS</b><a href="https://github.com/afj176/locker/releases/download/v0.2.5/locker-desktop-macos-aarch64.run" data-cpu="aarch64" aria-label="Download Locker Desktop for macOS Apple silicon">Apple silicon <i aria-hidden="true" class="icon i-download-simple"></i></a><a href="https://github.com/afj176/locker/releases/download/v0.2.5/locker-desktop-macos-x86_64.run" data-cpu="x86_64" aria-label="Download Locker Desktop for macOS Intel">Intel <i aria-hidden="true" class="icon i-download-simple"></i></a></div><div id="linux"><b>Linux</b><a href="https://github.com/afj176/locker/releases/download/v0.2.5/locker-desktop-linux-x86_64.run" data-cpu="x86_64" aria-label="Download Locker Desktop for Linux x64">x64 <i aria-hidden="true" class="icon i-download-simple"></i></a><a href="https://github.com/afj176/locker/releases/download/v0.2.5/locker-desktop-linux-aarch64.run" data-cpu="aarch64" aria-label="Download Locker Desktop for Linux ARM64">ARM64 <i aria-hidden="true" class="icon i-download-simple"></i></a></div></div>
+          <div class="links"><a href="./docs/desktop/">Setup guide <i aria-hidden="true" class="icon i-arrow-right"></i></a><a href="./docs/installation/">Prefer the CLI?</a></div>
+        </div>
+        <div class="frame"><div aria-hidden="true"><i></i><i></i><i></i></div>
+          <img src="./assets/desktop.webp" width="2120" height="1272" alt="Locker Desktop showing four running services, memory use and logs in a sample project.">
+        </div>
       </section>
       <section class="formats">
         <div><h2>One command. Either file.</h2>
