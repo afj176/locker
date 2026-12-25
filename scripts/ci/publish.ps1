@@ -63,7 +63,7 @@ Assert-ReleaseHead
 git tag $tag
 git push --atomic origin "refs/tags/$tag" "HEAD:refs/heads/release-sync/$tag"
 gh release create $tag --title "Locker Desktop $version" --draft --verify-tag --generate-notes --notes-start-tag $env:PREVIOUS @files
-$id=gh release view $tag --json apiUrl --jq '.apiUrl | split("/") | last'
+$id=gh release view $tag --json databaseId --jq .databaseId
 if ($id -notmatch '^\d+$') {throw 'Draft lookup failed'}
 Assert-Assets (gh api "repos/$repo/releases/$id" | ConvertFrom-Json) $true
 Assert-ReleaseHead

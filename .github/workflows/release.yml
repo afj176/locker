@@ -33,6 +33,7 @@ jobs:
       - id: request
         env:
           GH_TOKEN: ${{ github.token }}
+          REHEARSAL: ${{ inputs.stage }}
         run: python3 scripts/ci/release.py plan
   build:
     needs: plan
@@ -151,6 +152,7 @@ jobs:
         with:
           name: installers
           path: target
+      - run: python scripts/ci/check-pins.py
       - *login
       - env:
           KEY_ID: ${{ vars.LOCKER_VAULT_KEY_ID }}

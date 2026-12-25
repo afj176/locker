@@ -48,6 +48,40 @@ class ReleaseTest(unittest.TestCase):
                     release.plan("abc")
                 self.assertEqual(output.read_text(), "version=1.3.0\nprevious=v1.2.3\n")
 
+    def test_historical_key_selection(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root/"packaging").mkdir()
+            (root/"packaging/release-public.der").write_bytes(b"old")
+            bridge = root/"packaging/desktop-trust.json"
+            bridge.write_text("null")
+            self.assertEqual(release.desktop_key("1.0.0", root), b"old")
+            bridge.write_text('{"bridge":"0.2.15","public_der":"bmV3"}')
+            self.assertEqual(release.desktop_key("0.2.14", root), b"old")
+            self.assertEqual(release.desktop_key("0.2.15", root), b"old")
+            self.assertEqual(release.desktop_key("0.2.16", root), b"new")
+
+    def test_manual_run_cannot_publish(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root/"packaging").mkdir()
+            (root/"Cargo.toml").write_text('[workspace.package]\nversion = "0.2.14"')
+            policy = root/"packaging/desktop-trust.json"
+            output = root/"out"
+            with patch.object(release, "ROOT", root), patch.dict(
+                os.environ, GITHUB_OUTPUT=str(output), GITHUB_EVENT_NAME="workflow_dispatch",
+                REHEARSAL="signed", GH_TOKEN="fixture"
+            ), patch.object(release, "api", return_value={"tag_name": "v0.2.14"}):
+                policy.write_text("null")
+                with self.assertRaises(ValueError):
+                    release.plan("abc")
+                policy.write_text('{"bridge":"0.2.15"}')
+                release.plan("abc")
+                self.assertEqual(output.read_text(), "version=0.2.16\n")
+                os.environ["REHEARSAL"] = "platform"
+                release.plan("abc")
+                self.assertEqual(output.read_text().splitlines()[-1], "version=0.2.15")
+
     def test_tree(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

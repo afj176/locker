@@ -1,10 +1,10 @@
 # Release Locker Desktop from GitHub Actions
 
-[Release Locker Desktop](../.github/workflows/release.yml) runs on GitHub-hosted Windows, Linux and macOS runners. No personal computer stays online. Signing and publishing are disabled until the repository variable `DESKTOP_RELEASES_ENABLED` is set to `true`. **Keep it unset until the signing key transition below is complete.** The existing [workstation release process](desktop-install.md#build-and-sign) remains available.
+[Release Locker Desktop](../.github/workflows/release.yml) uses GitHub-hosted runners. The initial configuration has **publishing disabled**. Leave `DESKTOP_RELEASES_ENABLED` unset and [the Desktop trust policy](../packaging/desktop-trust.json) at `null` until ready for the one-time key transition. The existing public key must remain in place.
 
 ## Request a version
 
-Create these three labels in GitHub once. Apply one to a PR before merging into `main`. Leave the automation setup PR unlabeled.
+Apply exactly one label to a PR before merging into `main`. Keep the label until the run finishes. Use a merge commit or squash merge and finish one release before merging another change. Leave infrastructure and version synchronization PRs unlabeled.
 
 | Label | Example from v0.2.14 |
 | --- | --- |
@@ -12,50 +12,68 @@ Create these three labels in GitHub once. Apply one to a PR before merging into 
 | `release:minor` | v0.3.0 |
 | `release:major` | v1.0.0 |
 
-PR checks have read-only access and no signing credentials. On a push to main, the workflow looks up the PR for the exact merged SHA. No matching merge or no release label skips the build. Unknown or conflicting `release:` labels fail. Keep the label in place until the run completes. Use a merge commit or squash merge and let one release finish before merging more work.
+No release label skips the release. Unknown and conflicting release labels fail validation. The planner checks the PR matched the exact merge SHA and calculates the next version from the latest stable GitHub release. The main workflow checks again after merge. A direct push has no matching PR and cannot request a release.
 
-The workflow calculates the bump from GitHub's latest stable release and stamps both Rust workspaces, lockfiles, website and download links. The version commit is on the release tag. It does not push to main or deploy the website. After publication, bring the version commit back through a normal, unlabeled PR to refresh main and site sources.
+## Rehearse safely
 
-## First run with no signing credentials
+A read-only [build](../.github/workflows/build-desktop.yml) runs without credentials on the automation branch when the build workflow changes. The public PR check has no environment, no OIDC permission and no publishing access. It never runs with `pull_request_target`. Never approve a signing job for PR code or consume PR artifacts in a privileged workflow.
 
-1. Protect main and require review for workflow, packaging and release script changes. Require the **Check release request** job before merge once it has run.
-2. After merge, choose **Actions → Release Locker Desktop → Run workflow** on main. This rehearses a patch build from the source version. Manual runs always stop before signing.
-3. Check the three build jobs. Windows cross-compiles the runtime. Ubuntu runs the existing bundle script in the hash-checked Alpine image. Windows packages and checks all five installers. The intermediate Actions artifacts are unsigned build inputs, unsuitable for distribution.
-4. Configure [GitHub environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) below. Restrict each to the main branch, require trusted reviewers and inspect the exact merged commit before approval. Store environment secrets only in their named environment. Never commit private certificates, passwords or tokens.
+After reviewing and merging the automation, open **Actions → Release Locker Desktop → Run workflow** on **main**. GitHub requires the manual workflow to exist on the default branch. Manual runs have no path to the publish job.
 
-## Set up Windows signing
+| Mode | What runs | What to examine |
+| --- | --- | --- |
+| `build` | Version rehearsal, five parallel runtime builds, Linux guest packaging and five Desktop installers. An ephemeral key exercises the signing protocol offline. | Check the package audit, migration test and `unsigned-rehearsal` artifact. |
+| `platform` | Build plus Apple and Windows signing with approval at each stage. | Inspect notarization, stapling, trusted timestamps and the `installers` artifact. Use this for the bridge. |
+| `signed` | Also sign in Key Vault after approval. Builds a version later than the bridge. | Verify `verified` independently with the matching reviewed checkout. Never distribute a rehearsal artifact. |
 
-A Microsoft Store developer registration alone does not sign the direct-download EXE. This workflow uses [Azure Artifact Signing](https://learn.microsoft.com/en-us/azure/artifact-signing/concept-trust-models). Check eligibility and pricing before provisioning resources.
+The Ubuntu job uses the hosted Docker tool for a disposable Alpine build environment. Locker itself runs without Docker. Windows builds the installers. macOS signs and notarizes both Mac architectures. Intermediate artifacts are visible to people with repository read access. They must contain no credentials. Signing never imports a key from a release asset.
 
-1. Create an Artifact Signing account, complete identity validation and create a **Public Trust** certificate profile.
-2. Set up an Entra application using [GitHub OIDC](https://github.com/Azure/login#login-with-openid-connect-oidc). Restrict the federated identity to `repo:afj176/locker:environment:windows-signing`. Give it the certificate profile signer role scoped to this profile.
-3. In the GitHub environment `windows-signing`, add variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `SIGNING_ENDPOINT`, `SIGNING_ACCOUNT` and `SIGNING_PROFILE`. Use the endpoint for the account region.
-4. The [Microsoft signing action](https://github.com/Azure/artifact-signing-action) timestamps and signs the GUI and CLI first. The workflow embeds the signed binaries, then signs and verifies the final installer.
+## Protect the repository
 
-## Set up Apple signing
+Require PRs, the GitHub Actions `check` status, review conversation resolution and a current base on main. Block deletion and force pushes. Require workflow approval for outside contributors. Review the full diff for workflows, build dependencies, installation code and scripts. A sole maintainer can approve deployments but cannot approve their own PR as a second reviewer. Use an independent code reviewer when available.
 
-Use [GitHub's certificate setup](https://docs.github.com/en/actions/how-tos/deploy/deploy-to-third-party-platforms/sign-xcode-applications) in `apple-signing`. Export only the **Developer ID Application** identity and its private key as an encrypted PKCS#12 file on the Mac. This workflow distributes a shell installer and has no use for a Developer ID Installer key.
+Restrict `apple-signing`, `windows-signing`, `locker-signing` and `github-releases` to the branch **main** with a named trusted reviewer and administrator bypass disabled. Check the exact SHA and job inputs before each approval. Repository workflow permissions default to read. Only the two Azure jobs get OIDC permission. Only the final protected job can write contents and request a Pages build. All third-party actions are pinned by commit.
 
-| Environment setting | Value |
-| --- | --- |
-| Secret `APPLE_P12_BASE64` | Single-line Base64 of the encrypted .p12 |
-| Secret `APPLE_P12_PASSWORD` | Export password |
-| Secrets `APPLE_ID`, `APPLE_APP_PASSWORD` | Apple Account email and a dedicated app-specific password for notarization |
-| Variables `APPLE_TEAM_ID`, `DEVELOPER_ID_APPLICATION` | Team identifier and full signing identity name |
+## Microsoft and Azure setup
 
-Use a unique export password. Anyone able to read both secrets can use the private key. A disposable Mac imports it into a temporary keychain, signs and notarizes both architectures, staples the app tickets and checks Gatekeeper. Revoke the app-specific password if exposed.
+A [Store developer registration](https://learn.microsoft.com/en-us/windows/apps/publish/partner-center/open-a-developer-account) covers Store publishing. The direct-download Windows installer needs [publisher signing](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options) independently. The Azure account owner should complete the following steps.
 
-## Move Locker update signing to the cloud
+1. Sign in to the Azure portal with the Microsoft account that owns the subscription. For individual Public Trust, use an Individual billing account in the US or Canada. Match the legal name and sold-to address on the government ID. Review the public certificate fields and [pricing](https://azure.microsoft.com/en-us/products/artifact-signing/) before creating anything.
+2. In a dedicated resource group, register `Microsoft.CodeSigning` and create a **Basic** [Artifact Signing account](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart). This starts billing. Grant the human verifier the **Artifact Signing Identity Verifier** role at the signing account. Complete **Identity validations → Public → Individual** in the portal. Use Microsoft's secure identity flow and wait for approval. Create a **Public Trust** certificate profile using that validation. Record its regional signing endpoint.
+3. Create a dedicated Standard Key Vault with Azure RBAC and purge protection. Generate a non-exportable RSA 3072 key for signing and verification only. Keep the full versioned key URI. Review [Key Vault charges](https://azure.microsoft.com/en-us/pricing/details/key-vault/) separately. Configure expiry alerts and avoid unattended rotation of this pinned key.
+4. Sign in to the Azure CLI and GitHub CLI on a trusted setup computer. Run [configure-azure.ps1](../scripts/ci/configure-azure.ps1) first in preview mode. Pass `-Subscription`, `-Group`, `-SigningAccount`, `-SigningProfile`, `-Endpoint` and `-KeyId`. Review the scopes, then repeat with `-Apply`. The operator needs rights to manage identities, custom roles and assignments, read the public key and administer repository environments. The tool does not create paid resources.
 
-**This is a separate trust migration.** The existing `Locker-release-v1` key was created with Windows CNG export disabled. Keep that Windows profile available. Azure cannot reproduce its signatures using a new key. A new Windows publisher certificate cannot authorize Locker updates either.
+The script checks the repository's [immutable OIDC subject](https://docs.github.com/en/actions/reference/security/oidc) via the GitHub API. Locker uses the prefix `repo:afj176@301960/locker@1510261451`, issuer `https://token.actions.githubusercontent.com` and audience `api://AzureADTokenExchange`. Each identity trusts only its own environment suffix.
 
-1. Provision a dedicated RSA 3072 signing key in Azure Key Vault. Use a separate OIDC application for `repo:afj176/locker:environment:locker-signing` with only key signing permission at that key. Configure the three Azure identity variables from above for this application and set `LOCKER_VAULT_KEY_ID` to the full versioned URI `https://VAULT.vault.azure.net/keys/NAME/VERSION`.
-2. Before activation, prepare a separate reviewed migration with the new **public** key and verify its fingerprint independently. Have the existing signer authorize a transition release that can verify the new Desktop key. Preserve the old public key for standalone CLI metadata and historical node packages. Keep a compatible upgrade path for clients that skip the transition release. Do not simply overwrite `packaging/release-public.der`.
-3. Test the transition in a local feed, including old-to-new updates, Linux node rollback, a skipped release and rejection of an unrelated key. The current workflow checks every [Key Vault PS256 signature](https://learn.microsoft.com/en-us/rest/api/keyvault/keys/sign/sign) against the existing pin and will reject a new key until that migration lands.
-4. Protect `github-releases` with final approval. After the migration and tests, enable `DESKTOP_RELEASES_ENABLED` at repository level. Review a labeled patch first.
+| Environment | Appended subject | Scoped role | Environment variables in addition to the Azure IDs |
+| --- | --- | --- | --- |
+| windows-signing | `:environment:windows-signing` | [Artifact Signing Certificate Profile Signer](https://learn.microsoft.com/en-us/azure/artifact-signing/tutorial-assign-roles) on one certificate profile | SIGNING_ENDPOINT, SIGNING_ACCOUNT, SIGNING_PROFILE |
+| locker-signing | `:environment:locker-signing` | `Microsoft.KeyVault/vaults/keys/sign/action` on one key | LOCKER_VAULT_KEY_ID |
 
-## Publication and recovery
+Both jobs receive `AZURE_CLIENT_ID`, `AZURE_SUBSCRIPTION_ID` and `AZURE_TENANT_ID` as variables. The managed identities are distinct. No Azure password or client secret belongs in GitHub. The Windows job uses SHA-256 and Microsoft's RFC 3161 timestamp service for the app, CLI and installer. It checks all three chain and timestamp results after repacking.
 
-Only the publishing job has contents write permission. It checks that main and the previous release have not moved, verifies five installers, two Linux node archives, detached signatures and the signed Desktop metadata, and carries forward the verified standalone CLI manifest unchanged. Renew the standalone feed separately before it expires. A failed check blocks publication.
+## Apple signing
 
-GitHub receives a new tag and a 17-file release. The workflow never force-pushes tags or overwrites releases. If a tag was pushed before an upload failed, inspect the tag, draft and verified artifacts before completing the upload. If main advanced, request a fresh release from a new PR. Disable the repository variable and cancel pending runs to suspend automation.
+The existing `apple-signing` environment contains four secrets. `APPLE_P12_BASE64` is the encrypted Developer ID Application export, `APPLE_P12_PASSWORD` unlocks that export, `APPLE_ID` is the Apple Account email and `APPLE_APP_PASSWORD` is a dedicated app-specific notarization password. Keep `APPLE_TEAM_ID` and `DEVELOPER_ID_APPLICATION` as variables. Never submit these values to a Microsoft prompt. Only the Apple job imports the certificate into a temporary keychain. It signs the app and CLI, submits both to Apple, staples the app and verifies Gatekeeper.
+
+## One-time transition from the Windows key
+
+Existing Desktop installations accept only `Locker-release-v1`. They hard-code the name `locker-desktop-release.json`. A new vault key cannot sign for them. Keep the original Windows profile and its non-exportable key available for the bridge and recovery. Do not regenerate or overwrite `packaging/release-public.der`.
+
+1. Choose the next patch after the current stable release as the bridge version. Run [prepare-transition.ps1](../scripts/ci/prepare-transition.ps1) with `-KeyId` and `-Bridge`. Compare the PKCS#1 DER SHA-256 public fingerprint against a separate trusted export. Repeat with `-ApprovedFingerprint`. Review and merge only the resulting public policy in an unlabeled PR. Check the public key and version carefully. The update feed cannot alter them.
+2. Run **platform** at the reviewed commit. Independently check both notarized apps, Windows signatures and the downloaded artifact digest. In a clean checkout at that commit, put the contents of `installers` under `target/`. The original Windows account runs `./scripts/sign-desktop.ps1 -ExpectedVersion VERSION -LifetimeDays 365` once after approval. It checks the embedded pins, verifies the three Windows signatures, signs the five installers and both node archives, then creates identical signed `locker-desktop-release.json` and `locker-desktop-v2.json` envelopes. Never put the CNG private key in CI.
+3. Run **signed** using the same trust policy. The rehearsal skips ahead of the bridge. Verify the resulting directory with `./scripts/verify-desktop.ps1 -Directory PATH -IncludeNodes`. The cloud job checks every signature against the pinned public key. A different key or malformed response stops the job.
+4. Before any publication, use disposable installations and a local feed. Test the currently published version → bridge → cloud, including an old client that missed the bridge. Keep both manifest names in `latest/download`. Put each version's assets under `download/vVERSION`. Verify automatic checks, malformed signatures, changed bytes, both Linux architectures, a historical node rollback and standalone CLI updates. Run `node scripts/ci/test-transition.mjs` for isolated two-key regressions.
+5. Publish the reviewed bridge separately only after approval. Include the current verified standalone `locker-release.json` alongside both Desktop envelopes. Verify each public download and a real upgrade before enabling automatic publication. Keep the bridge assets and tag immutable.
+
+Later releases carry the original bridge manifest unchanged and the current Vault-signed v2 manifest. An old client installs the bridge first. Its next check reads v2. A corrupt v2 feed fails closed. Node rollback selects the signing key by version and checks the corresponding historical manifest. The standalone CLI stays on its own v1 feed.
+
+**Expiry is a real operational deadline.** The standalone v0.2.2 manifest expires June 22, 2027 UTC. Track both legacy manifests and renew them with the original signer before expiry. The cloud publisher stops if the bridge has less than 14 days left or the CLI feed is expired. No personal computer runs continuously. Offline renewal or a separate CLI transition is still required for indefinitely inactive legacy clients.
+
+## Publish and recover
+
+Only after the bridge, real end-to-end tests and explicit approval, set `DESKTOP_RELEASES_ENABLED=true`. A labeled merge builds, signs and verifies a release. Before approving `github-releases`, compare the SHA, previous stable version and signed artifact set. A manual run cannot publish.
+
+The publisher stamps both Cargo workspaces, both lockfiles, the README, release documentation and website. It creates a version tag and a `release-sync/vX.Y.Z` branch pointing to the same versioned commit. It creates a draft with generated notes, verifies the lengths and SHA-256 hashes of all 18 files against GitHub, then publishes and checks the latest release. It pushes the generated site to `gh-pages`, requests a Pages build explicitly and checks the live download link. Use the run summary link to open an unlabeled version-only PR for protected main. Merge that review before another release.
+
+If a step fails, inspect the existing tag, draft and artifacts before proceeding. Never overwrite a tag, replace a signed installer, or republish to fix a Pages delay. Disable the repository switch and cancel pending runs to suspend publishing.

@@ -100,15 +100,29 @@ impl Trust<'_> {
             serde_json::from_slice(bytes).context("invalid release envelope")?;
         let payload = STANDARD.decode(envelope.payload)?;
         let sig = STANDARD.decode(envelope.signature)?;
-        let release: Release =
-            serde_json::from_slice(&payload).context("invalid signed payload or signature")?;
+        let valid = |key: &[u8]| {
+            signature::UnparsedPublicKey::new(&signature::RSA_PSS_2048_8192_SHA256, key)
+                .verify(&payload, &sig)
+                .is_ok()
+        };
+        let legacy = valid(self.legacy);
+        if !legacy {
+            let cloud = self
+                .transition
+                .as_ref()
+                .filter(|_| desktop)
+                .context("Locker release signature is invalid")?;
+            ensure!(
+                valid(&STANDARD.decode(&cloud.public_der)?),
+                "Locker release signature is invalid"
+            );
+        }
+        let release: Release = serde_json::from_slice(&payload)?;
         let number = version(&release.version)?;
-        signature::UnparsedPublicKey::new(
-            &signature::RSA_PSS_2048_8192_SHA256,
-            self.key(number, desktop)?,
-        )
-        .verify(&payload, &sig)
-        .map_err(|_| anyhow::anyhow!("Locker release signature is invalid"))?;
+        ensure!(
+            legacy == (self.key(number, desktop)? == self.legacy),
+            "wrong release signer for version"
+        );
         ensure!(
             release.product
                 == if desktop {

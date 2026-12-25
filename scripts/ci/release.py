@@ -1,4 +1,5 @@
 """Plan a merged PR release and stamp an isolated checkout. No Git writes."""
+import base64
 import json
 import os
 from pathlib import Path
@@ -18,6 +19,15 @@ def version(text):
     if max(parts) > 65535:
         raise ValueError("Version exceeds the Windows resource limit")
     return parts
+
+
+def desktop_key(number, root=ROOT):
+    # Always use a trusted checkout of the corresponding release for offline checks.
+    requested = version(number)
+    policy = json.loads((root/"packaging/desktop-trust.json").read_text())
+    if policy is not None and requested > version(policy["bridge"]):
+        return base64.b64decode(policy["public_der"], validate=True)
+    return (root/"packaging/release-public.der").read_bytes()
 
 
 def label(pr):
@@ -44,16 +54,23 @@ def api(path):
 
 def plan(sha):
     if os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch":
-        # A rehearsal builds the next patch from the current source, with no signing jobs.
+        # Manual runs never output a previous release, so they cannot publish.
         current = tomllib.loads((ROOT/"Cargo.toml").read_text())["workspace"]["package"]["version"]
         if os.environ.get("GH_TOKEN"):
             tag = api("releases/latest")["tag_name"]
             if not tag.startswith("v") or version(tag[1:]) < version(current):
                 raise ValueError("Latest release does not match the release line")
             current = tag[1:]
+        if os.environ.get("REHEARSAL") == "signed":
+            policy = json.loads((ROOT/"packaging/desktop-trust.json").read_text())
+            if not policy:
+                raise ValueError("Review the Desktop cloud pin before a signed rehearsal")
+            current = max(current, policy["bridge"], key=version)
         with open(os.environ["GITHUB_OUTPUT"], "a") as out:
             print("version=" + bump(current, "release:patch"), file=out)
         return
+    if os.environ["GITHUB_EVENT_NAME"] != "push":
+        raise ValueError("Expected push or workflow_dispatch")
     prs = [pr for pr in api(f"commits/{sha}/pulls")
            if pr["merged_at"] and pr["base"]["ref"] == "main"
            and pr["base"]["repo"]["full_name"] == "afj176/locker"
@@ -69,8 +86,7 @@ def plan(sha):
     if not tag.startswith("v"):
         raise ValueError("Expected a vX.Y.Z release")
     new = bump(tag[1:], kind)
-    # Version commits can live only on a tag. Never re-release their ancestors.
-    version(tag[1:])
+    # A replay of the same main commit must not release twice.
     if api(f"compare/{tag}...{sha}")["ahead_by"] == 0:
         raise ValueError("Merge already released")
     print(f"PR #{prs[0]['number']} requests {kind} from {tag} to v{new}")
@@ -102,10 +118,18 @@ def stamp(new, root=ROOT):
     for path in [root/"README.md", *(root/"docs").glob("*.md")]:
         text = path.read_text(encoding="utf-8")
         updated = re.sub(r'(Download (?:Locker )?Desktop |\[(?:Locker )?Desktop |'
-                         r'/download/v|\\download\\v|locker-node-|= "locker |The v(?=\d+\.\d+\.\d+ Desktop release))'
+                         r'/download/v|\\download\\v|locker-node-|desktop-key |= "locker |The v(?=\d+\.\d+\.\d+ Desktop release))'
                          + re.escape(old) + r'(?![\d.])', lambda m: m[1] + new, text)
         if updated != text:
             replacements[path] = updated
+    expected = {
+        "README.md": (f"/download/v{new}/locker-desktop-", 5),
+        "docs/desktop-install.md": (f"/download/v{new}/locker-desktop-", 5),
+        "docs/native-fleet.md": (f"/download/v{new}/locker-node-{new}-", 4),
+    }
+    for file, (link, count) in expected.items():
+        if replacements.get(root/file, "").count("https://github.com/afj176/locker/releases" + link) != count:
+            raise ValueError(f"Missing or stale release links in {file}")
     for path, text in replacements.items():
         path.write_text(text, encoding="utf-8", newline="\n")
 
@@ -116,7 +140,9 @@ if __name__ == "__main__":
               or "No release requested")
     elif sys.argv[1] == "plan":
         plan(os.environ["GITHUB_SHA"])
+    elif sys.argv[1] == "desktop-key":
+        sys.stdout.buffer.write(desktop_key(sys.argv[2]))
     elif sys.argv[1] == "stamp":
         stamp(sys.argv[2])
     else:
-        raise SystemExit("Expected check, plan or stamp VERSION")
+        raise SystemExit("Expected check, plan, desktop-key VERSION or stamp VERSION")

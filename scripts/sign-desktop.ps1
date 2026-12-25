@@ -10,12 +10,13 @@ $PSNativeCommandUseErrorActionPreference=$true
 $root=Split-Path -Parent $PSScriptRoot
 $channel="$root\target\desktop-channel"
 $dist="$root\target\desktop-dist"
-$cli="$root\target\x86_64-pc-windows-msvc\release\locker.exe"
-# Never execute an artifact in the job that can request Key Vault signatures.
-$version=if ($VaultKeyId) {
-    if (!$ExpectedVersion) {throw 'A pinned version is required'}
+# Never execute a downloaded program on either signing host.
+$version=if ($ExpectedVersion) {
     $ExpectedVersion
-} else {(& $cli --version).Replace('locker ','').Trim()}
+} elseif (!$VaultKeyId) {
+    ((cargo metadata --manifest-path "$root/Cargo.toml" --no-deps --locked --format-version 1 | ConvertFrom-Json).packages |
+        Where-Object name -eq 'locker').version
+} else {throw 'A pinned version is required'}
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected a stable version' }
 $dest="$channel\download\v$version"
 if (Test-Path -LiteralPath $dest) { throw "Refusing to re-sign Desktop $version" }
@@ -25,6 +26,14 @@ $artifacts=@('locker-desktop-windows-x86_64.exe','locker-desktop-linux-x86_64.ru
 $pin=Get-LockerDesktopTrust $version
 if ($pin.Cloud -ne [bool]$VaultKeyId) {throw 'The signer is not authorized for this release version'}
 $metadata=$pin.Manifest
+if ($pin.Bridge -and !$VaultKeyId) {
+    if ($version -cne $pin.Bridge) {throw 'Only the pinned bridge may use the workstation key'}
+    python "$root/scripts/ci/check-pins.py"
+    & "$root/scripts/ci/authenticode.ps1" -Files @(
+        "$dist/locker-desktop-windows-x86_64.exe","$root/target/desktop-stage/locker-desktop.exe",
+        "$root/target/x86_64-pc-windows-msvc/release/locker.exe"
+    )
+}
 $manifest=[ordered]@{product='locker-desktop-v1'; version=$version
     expires=[DateTimeOffset]::UtcNow.AddDays($LifetimeDays).ToUnixTimeSeconds();files=[ordered]@{}}
 $stage="$channel\building-$([guid]::NewGuid().ToString('N'))"

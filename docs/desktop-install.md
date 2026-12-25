@@ -54,7 +54,7 @@ Choose **Quit Locker** and run `locker uninstall` to remove the managed launcher
 
 ## Verify a download
 
-Locker signs each complete installer and the Desktop release manifest with its existing RSA-PSS/SHA-256 release key. The manifest binds each filename, byte length and digest to the product `locker-desktop-v1`, a stable version and an expiration. The CLI verifies the signed manifest, selects its own architecture and checks the downloaded bytes. It rejects a CLI-only manifest and downgrades. Starting with 0.2.10, the signed Desktop manifest also includes both Linux node archives. The detached `.sig` files are for independent verification of standalone installers.
+Locker signs each complete installer and the Desktop release manifest with RSA-PSS/SHA-256. Follow the [signing key transition](github-releases.md#one-time-transition-from-the-windows-key) for the key that applies to the version you are checking. The manifest binds each filename, byte length and digest to the product `locker-desktop-v1`, a stable version and an expiration. The CLI verifies the signed manifest, selects its own architecture and checks the downloaded bytes. It rejects a CLI-only manifest and downgrades. Starting with 0.2.10, the signed Desktop manifest also includes both Linux node archives. The detached `.sig` files are for independent verification of standalone installers.
 
 These preview builds have Locker signatures. Windows publisher signing and Apple Developer ID signing and notarization are pending. Your operating system may show an unknown-publisher warning or prevent launch. Follow your device’s security policy.
 
@@ -64,11 +64,12 @@ From a trusted checkout, PowerShell 7.4 or later can check the entire version di
 .\scripts\verify-desktop.ps1 -Directory .\target\desktop-channel\download\v0.2.14
 ```
 
-For a single installer on Unix, use OpenSSL with the [trusted public key and fingerprint](releases.md#verification-and-trust). Set `file` to the package for your machine, with its matching `.sig` beside it. Expect `Verified OK`. The standalone check authenticates the bytes. Use the CLI for freshness and downgrade checks.
+For a single installer on Unix, use a trusted checkout of the matching release, Python 3.11+ and OpenSSL with the [trusted public key and fingerprint](releases.md#verification-and-trust). Set `file` to the package for your machine, with its matching `.sig` beside it. Expect `Verified OK`. The standalone check authenticates the bytes. Use the CLI for freshness and downgrade checks.
 
 ```sh
 file=target/desktop-channel/download/v0.2.14/locker-desktop-linux-x86_64.run
-openssl rsa -RSAPublicKey_in -inform DER -in packaging/release-public.der -pubout -out locker-public.pem
+python3 scripts/ci/release.py desktop-key 0.2.14 > locker-public.der
+openssl rsa -RSAPublicKey_in -inform DER -in locker-public.der -pubout -out locker-public.pem
 openssl dgst -sha256 -verify locker-public.pem -signature "$file.sig" \
   -sigopt rsa_padding_mode:pss -sigopt rsa_pss_saltlen:32 "$file"
 ```
