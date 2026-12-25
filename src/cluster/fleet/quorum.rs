@@ -34,6 +34,12 @@ pub(super) fn apply(s: &mut Data, entry: &Entry, respond: bool) -> Result<(Answe
         // partitioned former leader cannot answer from its snapshot.
         s.maintenance.confirmed_retries += 1;
     } else if entry.context.as_ref() == depot::CONTEXT {
+        // A sweep can remove superseded digests. Carry forward only the
+        // proven prefix, never an outstanding receipt from an older fence.
+        if !s.late_pages.is_empty() {
+            s.verified = s.synced();
+            s.late_pages.clear();
+        }
         s.world.gc = entry.index;
     } else if entry.context.as_ref() == maintenance::SCRUB {
         s.world.scrub_request = entry.index;
@@ -44,15 +50,24 @@ pub(super) fn apply(s: &mut Data, entry: &Entry, respond: bool) -> Result<(Answe
         s.world.index = entry.index;
     } else if entry.context.as_ref() == disk::CONTEXT {
         let record: disk::Record = serde_json::from_slice(&entry.data)?;
-        if let Some(db) = &s.depot {
-            use locker_core::storage::Edit;
-            extends = match record.call.change.as_ref().map(|m| &m.edit) {
-                Some(Edit::Patch { pages, .. }) => pages.iter().all(|(id, _)| db.known(id)),
-                Some(Edit::Write { .. }) => false,
-                _ => true, // Metadata edits never introduce a new digest.
-            };
+        let through = s.synced();
+        let current = through != 0 && through >= s.last_storage;
+        if !s.late_pages.is_empty() {
+            // Fold only the contiguous prefix into the base. A later
+            // overwrite is never proof that the missing page arrived.
+            s.verified = through;
+            s.late_pages
+                .retain(|(index, _)| through != 0 && *index > through);
         }
-        let current = s.synced() != 0 && s.synced() >= s.last_storage;
+        use locker_core::storage::Edit;
+        extends = match record.call.change.as_ref().map(|m| &m.edit) {
+            Some(Edit::Patch { pages, .. }) => s.track_patch(entry.index, pages, current),
+            Some(Edit::Write { .. }) => {
+                s.late_pages.clear();
+                false
+            }
+            _ => s.depot.is_some(), // Metadata edits introduce no new digest.
+        };
         reply = record.commit(s, respond)?;
         if current && extends {
             s.verified = entry.index;
@@ -94,6 +109,9 @@ pub(super) fn apply(s: &mut Data, entry: &Entry, respond: bool) -> Result<(Answe
         );
     }
     if s.last_storage == entry.index && !extends {
+        if entry.context.as_ref() != disk::CONTEXT {
+            s.late_pages.clear();
+        }
         s.last_gap = entry.index;
     }
     s.world.applied = entry.index;
@@ -1354,10 +1372,11 @@ pub(super) async fn run(
                     let s = group.shared.read().unwrap();
                     if group.t.directory().majority(&s) {
                         let view = maintenance::View::capture(&s, &group.t);
+                        let shared = group.shared.clone();
                         let t = group.t.clone();
                         tokio::spawn(async move {
                             let reply = view
-                                .report(t, json)
+                                .report(t, shared, json)
                                 .await
                                 .map(Reply::Text)
                                 .unwrap_or_else(|e| Reply::Error(format!("{e:#}")));

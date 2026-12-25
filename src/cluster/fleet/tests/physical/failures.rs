@@ -6,6 +6,7 @@ const FIVE: &str = include_str!("../../../../../examples/five/locker.toml");
 const MIB: usize = 1 << 20;
 mod failover;
 mod handoff;
+mod verification;
 
 async fn status(lab: &Lab) -> serde_json::Value {
     let Reply::Text(text) = contact(&lab.operator, &Request::Storage { json: true }, &mut None)
@@ -354,4 +355,58 @@ fn pinned_inspection_rejects_a_later_repair_or_fault() {
     s.depot = Some(db.clone());
     db.faults.fetch_add(1, std::sync::atomic::Ordering::Release);
     assert_eq!(s.proof(130).0, 0);
+}
+
+#[test]
+fn late_owner_pushes_cover_consecutive_hedged_writes() {
+    let first = tempfile::tempdir().unwrap();
+    let second = tempfile::tempdir().unwrap();
+    runtime().unwrap().block_on(async {
+        let mut lab = Lab::start(deployment(FIVE), first.path(), second.path()).await;
+        failover::lead(&mut lab, "dune").await;
+        let mut version = 2;
+        seed(&lab, &mut version, 1).await;
+        let owners = ["birch", "cedar", "dune"];
+        eventually(|| owners.iter().all(|n| current(&lab, n, version))).await;
+        let state = &lab.members["birch"].state;
+        let db = state.read().unwrap().depot.clone().unwrap();
+        let (ready, blocked) = tokio::sync::oneshot::channel();
+        let (release, wait) = std::sync::mpsc::channel();
+        let disk = db.clone();
+        let task = tokio::task::spawn_blocking(move || {
+            disk.with_blocked_index(|| {
+                ready.send(()).unwrap();
+                let _ = wait.recv_timeout(Duration::from_secs(5));
+            });
+        });
+        blocked.await.unwrap();
+        // Hold the owner's pack lock through four commits to different pages.
+        // A spare can satisfy the write quorum but cannot certify Birch.
+        let pages = [41u8, 42, 43, 44].map(|v| vec![v; 4096]);
+        for (index, page) in pages.iter().enumerate() {
+            patch(&lab, &mut version, page.clone(), (index * 4096) as u64).await;
+        }
+        eventually(|| state.read().unwrap().disks["scratch"].version == version).await;
+        let cut = state.read().unwrap().last_storage;
+        assert!(state.read().unwrap().proof(cut).0 < cut);
+        let hedges = lab.members["dune"]
+            .state
+            .read()
+            .unwrap()
+            .maintenance
+            .write_hedges;
+        assert!(hedges > 0);
+        let copied = state.read().unwrap().maintenance.copied_blocks;
+        release.send(()).unwrap();
+        task.await.unwrap();
+        let doc = status(&lab).await;
+        assert_eq!(doc["verified_owners"], 3, "{doc}");
+        let s = state.read().unwrap();
+        assert_eq!(s.maintenance.copied_blocks, copied);
+        assert_eq!(s.proof(cut).0, cut);
+        drop(s);
+        for page in pages {
+            assert_eq!(db.read(&digest(&page)).unwrap(), page);
+        }
+    });
 }

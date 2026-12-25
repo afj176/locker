@@ -264,15 +264,7 @@ async fn incoming(
             }
             VERIFY if sender > 0 && t.directory().members.get(&name).is_some_and(|p| p.voter) => {
                 let cut = u64::from_be_bytes(data.as_slice().try_into()?);
-                let start = Instant::now();
-                // A commit notification can still be in flight on the
-                // separate Raft link. Never hold the state lock while waiting.
-                while shared.read().unwrap().world.applied < cut
-                    && start.elapsed() < Duration::from_millis(120)
-                {
-                    sleep(Duration::from_millis(1)).await;
-                }
-                let proof = shared.read().unwrap().proof(cut);
+                let proof = maintenance::inspect(&t, &shared, cut).await;
                 send(&mut stream, VERIFY, &serde_json::to_vec(&proof)?).await?;
             }
             GET => {

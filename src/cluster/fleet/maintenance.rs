@@ -58,16 +58,70 @@ impl state::Data {
     // A failed foreground read revokes a previous verification immediately,
     // even if the next scheduled pass isn't due yet.
     pub fn synced(&self) -> u64 {
-        if self
-            .depot
-            .as_ref()
-            .is_some_and(|d| d.faults.load(Ordering::Acquire) != self.clean_epoch)
-        {
-            0
+        let Some(db) = &self.depot else {
+            return self.verified;
+        };
+        let mut through = self.verified;
+        if through != 0 && !self.late_pages.is_empty() {
+            through = self
+                .late_pages
+                .iter()
+                .find(|(_, id)| !db.known(id))
+                .map_or(self.last_storage, |(index, _)| index - 1);
+        }
+        if db.faults.load(Ordering::Acquire) == self.clean_epoch {
+            through
         } else {
-            self.verified
+            0
         }
     }
+
+    // Track only missing digests, never payloads. If the base was already
+    // incomplete or the bounded list overflows, defer to the ordinary scan.
+    pub fn track_patch(
+        &mut self,
+        index: u64,
+        pages: &[locker_core::storage::Page],
+        current: bool,
+    ) -> bool {
+        const MAX_LATE_PAGES: usize = 256;
+        let Some(db) = &self.depot else { return false };
+        let mut complete = true;
+        for (id, _) in pages {
+            if db.known(id) {
+                continue;
+            }
+            if !current && self.late_pages.is_empty() {
+                return false;
+            }
+            if self.late_pages.len() == MAX_LATE_PAGES {
+                self.late_pages.clear();
+                return false;
+            }
+            self.late_pages.push((index, id.clone()));
+            complete = false;
+        }
+        complete
+    }
+
+    pub fn finish_inspection(&mut self, index: u64) {
+        let through = self.synced();
+        if through == 0
+            || (through < self.last_gap && (self.late_pages.is_empty() || through < index))
+        {
+            self.verified_since = index;
+        }
+        if self.last_gap <= index {
+            self.verified = index.max(self.last_storage);
+            self.late_pages.clear();
+        } else {
+            // An older scrub must not roll back receipts that arrived
+            // while the scrub was checking its original page set.
+            self.verified = index.max(through);
+            self.late_pages.retain(|(i, _)| *i > self.verified);
+        }
+    }
+
     pub fn record_health(&mut self, name: &str, mut h: state::Health) {
         let p = self.world.policy;
         let b = &mut h.budget;
@@ -169,6 +223,26 @@ impl state::Data {
     }
 }
 
+// The sender can acknowledge a spare before the preferred owner's pack
+// sync finishes. Wait under the same deadline as the Raft notification.
+// The cut stays pinned and no state lock spans an await.
+pub(super) async fn inspect(t: &Transport, shared: &state::Shared, cut: u64) -> (u64, Sample) {
+    let until = Instant::now() + Duration::from_millis(120);
+    loop {
+        {
+            let s = shared.read().unwrap();
+            let pending = s.world.applied < cut
+                || (!s.late_pages.is_empty()
+                    && s.synced() < cut.min(s.last_storage)
+                    && blocks::owner(t, &s, true));
+            if !pending || Instant::now() >= until {
+                return s.proof(cut);
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+}
+
 impl View {
     pub fn capture(s: &state::Data, t: &Transport) -> Self {
         let roster = t.directory();
@@ -249,7 +323,12 @@ impl View {
         }
     }
 
-    pub async fn report(mut self, t: Arc<Transport>, json: bool) -> Result<String> {
+    pub async fn report(
+        mut self,
+        t: Arc<Transport>,
+        shared: state::Shared,
+        json: bool,
+    ) -> Result<String> {
         let mut probes = tokio::task::JoinSet::new();
         for name in self.samples.keys().filter(|n| **n != t.id.name) {
             let (t, name, cut) = (t.clone(), name.clone(), self.cut);
@@ -257,6 +336,12 @@ impl View {
                 let proof = wire::verify(&t, &name, cut).await;
                 (name, proof)
             });
+        }
+        if let Some(h) = self.samples.get_mut(&t.id.name)
+            && h.synced < self.storage
+            && self.owners.contains(&t.id.name)
+        {
+            (h.synced, h.storage) = inspect(&t, &shared, self.cut).await;
         }
         while let Some(result) = probes.join_next().await {
             if let Ok((name, Ok((synced, sample)))) = result
@@ -403,6 +488,7 @@ impl Pass {
         {
             let mut s = shared.write().unwrap();
             s.verified = 0;
+            s.late_pages.clear();
             s.maintenance.repairing = true;
         }
         let mut missing = 0;
@@ -559,6 +645,7 @@ pub(super) async fn run(t: Arc<Transport>, shared: state::Shared, db: Arc<Depot>
             }
             if s.disks.is_empty() && s.snapshots.is_empty() {
                 s.verified_since = s.verified_since.max(s.last_gap);
+                s.late_pages.clear();
                 s.verified = s.world.applied;
                 s.clean_epoch = db.faults.load(Ordering::Acquire);
                 continue;
@@ -627,14 +714,7 @@ pub(super) async fn run(t: Arc<Transport>, shared: state::Shared, db: Arc<Depot>
                 if pass.full {
                     s.maintenance.scrubbed_through = pass.index;
                 }
-                if s.synced() == 0 || s.verified < s.last_gap {
-                    s.verified_since = pass.index;
-                }
-                if s.last_gap <= pass.index {
-                    s.verified = pass.index.max(s.last_storage);
-                } else {
-                    s.verified = pass.index;
-                }
+                s.finish_inspection(pass.index);
                 // An unrelated concurrent read fault forces one more pass.
                 s.clean_epoch = before;
             }
@@ -642,6 +722,7 @@ pub(super) async fn run(t: Arc<Transport>, shared: state::Shared, db: Arc<Depot>
                 retry_after =
                     Instant::now() + Duration::from_secs(s.world.policy.scrub_seconds.min(5));
                 s.verified = 0;
+                s.late_pages.clear();
                 s.maintenance.scrubbed_through = 0;
                 s.maintenance.unresolved = other.as_ref().copied().unwrap_or(0);
                 s.maintenance.last_error = Some(if other.is_err() {

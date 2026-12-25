@@ -420,12 +420,15 @@ pub(super) struct Data {
     // every intervening change had all its blocks durably verified here.
     pub last_gap: u64,
     pub verified_since: u64,
+    // Missing digests in commit order, only above a clean, verified base.
+    // A local receipt may trail the metadata when a spare wins a write.
+    pub late_pages: Vec<(u64, String)>,
     pub clean_epoch: u64,
     pub maintenance: maintenance::Sample,
     pub last_write: Option<Instant>,
     pub write_spike: Option<Instant>,
     // Routing hint only. A fresh report restores normal priority.
-    pub slow_pushes: BTreeSet<String>,
+    pub slow_pushes: BTreeMap<String, blocks::SlowPush>,
     pub ingress: Arc<()>,
     pub upgrading: bool,
     pub meter: traffic::Meter,

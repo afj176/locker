@@ -396,6 +396,7 @@ pub(super) fn restore(snap: &Snapshot, s: &mut state::Data) -> Result<membership
     s.snapshots = snapshots;
     s.last_storage = if s.disks.is_empty() { 0 } else { meta.index };
     s.verified = 0;
+    s.late_pages.clear();
     s.last_gap = meta.index;
     s.verified_since = meta.index;
     Ok(roster)

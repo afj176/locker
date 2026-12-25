@@ -40,6 +40,39 @@ An owner with a verified base can advance as commits arrive when every new block
 - `metrics.verified_commits` counts incremental advances. `metrics.scrubbed_through` tracks completed full checks. Check it against `scrub_request` and confirm `unresolved` is zero after a manual scrub.
 - During replacement the count can drop even when each new page has enough durable copies. A receiver may acknowledge a new block while older data is still arriving. Locker still requires the configured copies of each changed block and a Raft majority for metadata.
 
+### Late writes during a scrub
+
+With an explicit copy count the leader can send a slow write to a spare. Once the requested number of voters acknowledge durable copies, the writer can continue. The preferred owner can still be waiting for its own disk sync.
+
+A five-voter regression exposed two causes of lag. After a spare won, the leader stopped waiting for the original upload and routed later writes away from the slow owner until a heartbeat. On the receiver, a missing digest at commit time broke incremental verification even when that exact digest arrived immediately afterward. A running scrub could finish with an older view.
+
+We held Birch's pack lock across four consecutive writes to different pages. The original code left Birch with one of those pages and two verified owners in the report. Finishing the deliveries alone put all four pages on disk, but verification still stopped four commits early. The corrected test checks all three owners, reads the four pages back and requires zero extra repair copies.
+
+- **Delivery.** With adaptive recovery and hedging enabled, a spare still counts only after a durable reply. The leader lets the original upload finish in the background. While waiting it can queue up to 32 additional encoded frames of at most 64 KiB each for the slow owner. The queue drains only when that owner acknowledges the first upload. It shares a 500 ms deadline with that upload's remaining wait. A heartbeat can restore normal routing sooner. Queued work cannot contribute another acknowledgment to the same write.
+- **Verification.** A voter with a clean base tracks up to 256 late page references in commit order. Each receipt must appear in the local verified digest index. One missing page holds back its entire commit and later commits. Probes share the existing 120 ms wait between metadata application and pending page verification. They check the original requested index throughout. The Raft thread never waits for a probe or a pack sync.
+- **Failure paths.** A queue limit, timeout or missing receipt leaves normal inspection and repair responsible for any gap. A fault revokes verification. A sweep discards pending references after retaining the proven prefix. Checkpoint restore and actual repair reset the pending list. The list and delivery queues are local and ephemeral.
+
+Run the [sustained test](../src/cluster/fleet/tests/physical/failures/verification.rs) from the repository root. It uses five voters on loopback with real TLS, Raft journals and packed data on disk. It simulates application readiness. Set `LOCKER_VERIFY_WRITES` to an integer from 1,000 to 100,000 to override the default of 5,000 writes.
+
+```sh
+cargo test --locked --release -p locker --bin locker sustained_verification_under_load -- --ignored --nocapture
+```
+
+Three concurrent clients check every preferred owner's coverage during 4 KiB writes. The test requests a scrub every 250 writes and stalls one owner's pack lock for 28 ms per interval, rotating through the two followers and the leader. It checks the final 512 pages against expected bytes on each owner. Run `cargo test --locked --workspace` in another terminal during the drill to add concurrent load.
+
+#### Results on December 25, 2026
+
+All four final runs kept all three owners verified at every sampled index, including during active scrubs. The three owners each passed a byte-for-byte read of the final 2 MiB test file in every run. A report is one client snapshot. The clients can observe the same index.
+
+| Test | Writes | Reports | Reports during a scrub | Extra write attempts | Median write | p99 write | Max write |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Windows debug | 5,000 | 2,810 | 711 | 28 | 10.374 ms | 21.438 ms | 122.892 ms |
+| Windows release | 12,000 | 5,956 | 2,607 | 66 | 5.552 ms | 17.676 ms | 132.178 ms |
+| Windows release with both suites | 10,000 | 5,107 | 2,174 | 46 | 5.542 ms | 14.609 ms | 39.469 ms |
+| Linux release in WSL2 | 10,000 | 8,475 | 1,767 | 64 | 11.904 ms | 24.296 ms | 88.518 ms |
+
+The latencies include the induced disk stalls and concurrent load. The Windows runs overlapped builds or tests. The 10,000-write Windows run overlapped the debug and release workspace suites together. Five debug and two release workspace runs passed all 131 default tests each. Linux ran the stress test alongside 27 storage tests on the guest filesystem. Both operating systems shared one x86-64 computer. Repeat on independent hosts before drawing conclusions about network latency or separate physical disks.
+
 ### How Locker divides bandwidth
 
 The leader times successful data writes through replication and commit. The smoothed time (`write_ewma_us`) gives the newest write one eighth of the weight. A write over twice the target also signals a spike for 650 ms. Followers receive the leader's feedback through fleet heartbeats. The receiver checks it between repair batches, sharing one budget across volumes. Live data takes precedence over blocks used only by snapshots.

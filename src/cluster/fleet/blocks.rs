@@ -242,6 +242,103 @@ async fn load(t: &Arc<Transport>, store: &Depot, ids: &[String]) -> Result<Batch
     Ok(out)
 }
 
+// The preferred owner's PUSH can still be in flight when a spare wins.
+// Hold a short, bounded suffix of small writes for that owner. Nothing in
+// this queue counts toward durability or blocks a foreground write.
+type Payload = Arc<Vec<u8>>;
+pub(super) struct SlowPush {
+    stamp: Stamp,
+    tx: tokio::sync::mpsc::Sender<Payload>,
+}
+
+async fn deliver(t: &Transport, db: &Arc<Depot>, name: &str, gc: u64, body: Payload) -> Result<()> {
+    if t.id.name == name {
+        let db = db.clone();
+        tokio::task::spawn_blocking(move || db.receive(&body, Some(gc))).await??;
+    } else {
+        wire::push(t, name, gc, &body).await?;
+        db.sent.fetch_add(body.len() as u64, Ordering::Relaxed);
+    }
+    Ok(())
+}
+
+impl SlowPush {
+    fn follow(&self, stamp: Stamp, body: &Payload) {
+        // At most 32 small frames (2 MiB) per slow owner. A long outage,
+        // overflow or a new storage fence falls back to normal repair.
+        if stamp == self.stamp && body.len() <= recovery::BURST {
+            let _ = self.tx.try_send(body.clone());
+        }
+    }
+
+    fn finish(
+        mut work: JoinSet<Result<usize>>,
+        shared: &state::Shared,
+        t: &Arc<Transport>,
+        db: &Arc<Depot>,
+        stamp: Stamp,
+        pending: impl Iterator<Item = (usize, String)>,
+    ) {
+        let roster = t.directory();
+        let mut queues = BTreeMap::new();
+        {
+            let mut s = shared.write().unwrap();
+            s.slow_pushes
+                .retain(|name, _| roster.members.contains_key(name));
+            for (i, name) in pending {
+                let (tx, rx) = tokio::sync::mpsc::channel(32);
+                s.slow_pushes.insert(
+                    name.clone(),
+                    SlowPush {
+                        stamp,
+                        tx: tx.clone(),
+                    },
+                );
+                queues.insert(i, (name, tx, rx));
+            }
+        }
+        if queues.is_empty() {
+            return;
+        }
+        let (shared, t, db) = (shared.clone(), t.clone(), db.clone());
+        tokio::spawn(async move {
+            let finish = async {
+                let mut tails = JoinSet::new();
+                while let Some(result) = work.join_next().await {
+                    let Ok(Ok(i)) = result else { continue };
+                    let Some((name, tx, mut rx)) = queues.remove(&i) else {
+                        continue;
+                    };
+                    // Only a durable reply reopens the fast path. A heartbeat
+                    // may already have cleared or replaced this particular hint.
+                    {
+                        let mut s = shared.write().unwrap();
+                        if s.slow_pushes
+                            .get(&name)
+                            .is_some_and(|p| p.tx.same_channel(&tx))
+                        {
+                            s.slow_pushes.remove(&name);
+                        }
+                    }
+                    rx.close();
+                    let (t, db) = (t.clone(), db.clone());
+                    tails.spawn(async move {
+                        while let Some(body) = rx.recv().await {
+                            if t.directory().epoch != stamp.0
+                                || deliver(&t, &db, &name, stamp.1, body).await.is_err()
+                            {
+                                break;
+                            }
+                        }
+                    });
+                }
+                while tails.join_next().await.is_some() {}
+            };
+            let _ = tokio::time::timeout(Duration::from_millis(500), finish).await;
+        });
+    }
+}
+
 // Prefer stable owners, then fall back to spares. Explicit copy counts wait
 // for every requested copy. The default fans out and waits for a majority.
 async fn replicate(
@@ -280,10 +377,17 @@ async fn replicate(
         }
         // Avoid waiting for a dead owner's socket timeout when a live spare
         // is available. A health report alone never counts as a write ack.
+        if policy.adaptive_recovery && !s.slow_pushes.is_empty() {
+            for name in targets.iter().take(wanted) {
+                if let Some(p) = s.slow_pushes.get(name) {
+                    p.follow(stamp, &payload);
+                }
+            }
+        }
         targets.sort_by_key(|peer| {
             (
                 s.stats.contains_key(peer) && s.health(peer).is_none(),
-                policy.adaptive_recovery && s.slow_pushes.contains(peer),
+                policy.adaptive_recovery && s.slow_pushes.contains_key(peer),
             )
         });
     }
@@ -302,12 +406,7 @@ async fn replicate(
             let n = name.clone();
             let (t, body, db) = (t.clone(), payload.clone(), depot.clone());
             work.spawn(async move {
-                if t.id.name == n {
-                    tokio::task::spawn_blocking(move || db.receive(&body, Some(gc))).await??;
-                } else {
-                    wire::push(&t, &n, gc, &body).await?;
-                    db.sent.fetch_add(body.len() as u64, Ordering::Relaxed);
-                }
+                deliver(&t, &db, &n, gc, body).await?;
                 Ok::<_, anyhow::Error>(index)
             });
         }
@@ -338,17 +437,13 @@ async fn replicate(
             if policy.replicas.is_none() {
                 work.detach_all();
             } else if policy.adaptive_recovery && parallel > wanted {
-                // Avoid paying the hedge delay on every write between a
-                // link failure and liveness expiry. Keep every voter as
-                // a fallback and forget the hint on its next heartbeat.
-                let mut s = shared.write().unwrap();
-                s.slow_pushes
-                    .retain(|name| roster.members.contains_key(name));
-                for (i, name) in targets.iter().take(wanted).enumerate() {
-                    if pending[i] {
-                        s.slow_pushes.insert(name.clone());
-                    }
-                }
+                let lagging = targets
+                    .iter()
+                    .take(wanted)
+                    .enumerate()
+                    .filter(|(i, _)| pending[*i])
+                    .map(|(i, name)| (i, name.clone()));
+                SlowPush::finish(work, shared, t, depot, stamp, lagging);
             }
             return Ok(());
         }
