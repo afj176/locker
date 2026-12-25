@@ -1,0 +1,138 @@
+import { readFileSync } from 'node:fs'
+import { examples, icon, repo, sample, compose, snippet, tabs } from './ui.mjs'
+
+const group = ['Getting started', 'Guides', 'Reference']
+const source = (path, label) => `<a href="${repo}/blob/main/${path}">${label}${icon('arrow-up-right')}</a>`
+const platforms = [
+  ['windows','Windows x64','Use PowerShell. Windows needs WSL2 and hardware virtualization. If setup asks for a reboot, restart and repeat this command. Open a new terminal after installation.'],
+  ['linux','Linux x64','Run as a regular user on x86-64 Linux. You need curl, tar, gzip, sha256sum, user namespaces and cgroup v2. Add ~/.local/bin to your PATH.'],
+  ['linux-arm','Linux ARM64','Run as a regular user on 64-bit ARM Linux. You need curl, tar, gzip, sha256sum, user namespaces and cgroup v2. Add ~/.local/bin to your PATH.'],
+  ['mac','Apple silicon','Use Terminal on an Apple silicon Mac. The first run downloads a private Lima guest. Add ~/.local/bin to your PATH. Mac hardware testing is still pending.'],
+  ['intel','Intel Mac','Use Terminal on an Intel Mac. The first run downloads a private Lima guest. Add ~/.local/bin to your PATH. Mac hardware testing is still pending.']
+]
+// Share the pinned URLs and checksums with the repository quickstart.
+function installers() {
+  const guide = readFileSync(new URL('../../docs/quickstart.md', import.meta.url), 'utf8')
+  const pinned = [...guide.matchAll(/```(?:powershell|sh)\r?\n([^\r\n]+install \.\/locker\.toml[^\r\n]*)/g)]
+  if (pinned.length !== platforms.length) throw new Error('Check the installation commands in docs/quickstart.md')
+  const binaries = ['windows-x86_64','linux-x86_64','linux-aarch64','macos-aarch64','macos-x86_64']
+  return tabs(platforms.map(([id, label, help], i) => {
+    const cmd = pinned[i][1].replace('install ./locker.toml','install --install-only')
+    if (!cmd.includes('locker-bootstrap-' + binaries[i]) || !/[0-9a-f]{64}/i.test(cmd)) throw new Error('Invalid installer for ' + label)
+    return [id, label, `<p>${help}</p>${snippet(cmd, 'plain')}`]
+  }), 'Operating system')
+}
+
+const pages = []
+function page(section, slug, label, title, intro, body, tags = '') {
+  pages.push({ group: group[section], slug, label, title, intro, body, tags })
+}
+page(0, '', 'Quickstart', 'Your first container',
+  'Start a web server with Locker. Create a <code>locker.toml</code> file or bring your existing <a href="./compose/">Docker Compose</a> file.',
+  `${examples()}
+  <div class="step"><span>02</span><div><h2>Start the server</h2>
+    ${snippet('locker up')}
+    <p>Open <a href="http://localhost:8080/" target="_blank" rel="noopener">localhost:8080</a> in your browser.</p>
+    <p>Run the command in the directory where you saved the file. Choose a short lowercase directory name such as <code>hello</code>. You should see the nginx welcome page. If port 8080 is taken, change the left side to <code>8081</code> and open that port instead.</p>
+  </div></div>
+  <div class="step"><span>03</span><div><h2>Check on your service</h2>
+    ${snippet('locker ps\nlocker logs web')}
+    <p>Change the host port in the file. Run <code>locker preview</code> to see the proposed update, then <code>locker up</code> to apply it.</p>
+  </div></div>
+  <div class="step"><span>04</span><div><h2>Stop the project</h2>${snippet('locker down')}
+    <p>Locker stops the services and keeps named volumes. If you saved both examples in one directory, Locker prefers <code>locker.toml</code>. Choose a file explicitly with <code>locker up -f compose.yaml</code>.</p>
+  </div></div>`, 'start nginx web hello world first run')
+
+page(0, 'installation','Installation','Install Locker',
+  'Choose your platform and run the command in a terminal. This installs the CLI and checks the runtime without starting a project.',
+  `${installers()}
+  <p>The command checks the downloaded bootstrap against a pinned SHA-256 digest. The bootstrap verifies the signed release before installation. You can also ${source('docs/releases.md','review the verification steps')} or <a href="${repo}/releases/latest">download a release</a>.</p>
+  <h2>Check the installation</h2>${snippet('locker --version')}
+  <p>Open a fresh terminal if the command is missing. Next, <a href="../">start your first container</a>. Review any project before running it, especially its builds and writable mounts.</p>
+  <h2>Update or uninstall</h2>${snippet('locker update --check\nlocker update')}
+  <p>To remove the CLI, run <code>locker uninstall</code>. Workloads and named volumes stay in place. If you want to stop a project first, run <code>locker down</code> in that project directory.</p>
+  <p>${source('docs/install.md','System requirements and offline setup')}</p>`,'download windows wsl linux macos unix apple setup update uninstall signed')
+page(0,'concepts','Core concepts','How Locker works',
+  'A project is a directory of services that Locker manages together. Each service describes an image, a command and the resources it needs.',
+  `<h2>One project, one file</h2><p>Use a <a href="../manifest/">locker.toml</a> table for each service or import a supported <a href="../compose/">Compose file</a>. Locker converts both into the same workload model. The directory name identifies the project unless you set a name explicitly.</p>
+  <h2>Plan, preview, apply</h2>${snippet('locker plan\nlocker preview\nlocker up')}
+  <p><code>plan</code> reads the file offline. <code>preview</code> compares it with the running project and cached images. <code>up</code> resolves images and checks the plan again before making changes.</p>
+  <dl><dt>create / keep</dt><dd>Start a missing service or leave a matching one running.</dd><dt>replace / remove</dt><dd>Recreate a changed service or retire one you deleted from the file. Its private writable layer goes away.</dd><dt>scale / unknown</dt><dd>Change the replica count, or wait for an image or build result before deciding.</dd></dl>
+  <h2>What stays on disk?</h2><p>Put persistent data in <a href="../volumes/">named volumes</a>. A project name scopes those volumes, so keep the same name when switching files. For details, see ${source('docs/workloads.md','workload planning')}.</p>`,'runtime lifecycle preview plan apply supervisor architecture')
+page(1,'build','Build an image','Build an image',
+  'Start with a directory containing index.html. Locker can build and serve that page using a recipe inside locker.toml.',
+  `<h2>Describe the build</h2><p>Save this file beside your HTML. The build copies just the page into <code>/srv</code> and records a default command.</p>
+  ${snippet(`[web]
+ports = ["8084:8000"]
+
+[web.build]
+from = "python:3.13-alpine"
+workdir = "/srv"
+network = "none"
+steps = [{ copy = "index.html" }]
+command = ["python", "-m", "http.server", "8000"]`,'toml')}
+  <h2>Build and run</h2>${snippet('locker up')}
+  <p>Visit <a href="http://localhost:8084/">localhost:8084</a>. Edit the HTML, then run <code>locker up</code> again. Locker checks cached steps and rebuilds from the changed input.</p>
+  <h2>Work with dependencies</h2><p>Use <code>network = "default"</code> for build steps that need the network. Keep dependency lockfiles in a separate copy step before the application source. For a Dockerfile, use <code>build = "./site"</code> in a service table with a Dockerfile in that directory.</p>
+  <p>${source('docs/native-builds.md','Build steps, cache and multi-stage examples')}</p>`,'dockerfile multi-stage cache copy build')
+page(1,'compose','Docker Compose','Bring your Compose file',
+  'Locker reads supported Docker Compose files directly. Start by checking the plan for an existing project.',
+  `${snippet('locker plan -f compose.yaml\nlocker preview -f compose.yaml\nlocker up -f compose.yaml')}
+  <p>In a directory with only a Compose file, <code>locker up</code> finds it automatically. Locker looks for <code>locker.toml</code> first, then <code>compose.yaml</code>, <code>compose.yml</code> and their <code>docker-compose</code> equivalents.</p>
+  <h2>Try a small service</h2>${snippet(compose,'compose')}
+  <p>Open <a href="http://localhost:8080/">localhost:8080</a>. The unprivileged nginx image listens on port 8080 inside the container. Run <code>locker down</code> when finished.</p>
+  <h2>Compatibility</h2><p>Locker supports images, local Dockerfile builds, commands, environment variables, <code>.env</code> interpolation, short TCP port mappings, named volumes, relative bind mounts and bridge networks. Health checks, restart policies and startup dependencies are also available.</p>
+  <p>Use a single file. Private registries, merging multiple files, privileged mode and completed-job dependencies are unsupported. Some images require a different user or elevated privileges. Locker reports unsupported settings during parsing.</p>
+  <p>${source('docs/compose.md','Supported fields and limitations')} · ${source('docs/compatibility.md','Bind mounts, builds and environment files')}</p>`,'yaml docker-compose dockerfile env_file migration compatibility')
+page(1,'networking','Networking','Connect services',
+  'Publish a port to reach a service from the host. Other services in your project can use its name and internal port.',
+  `<h2>Publish a TCP port</h2>${snippet(sample,'toml')}
+  <p>The left port belongs to the host. The right port belongs to the service. To open <code>localhost:9000</code> instead, use <code>"9000:8080"</code>. Local publications bind to loopback.</p>
+  <h2>Keep traffic private</h2><p>By default, native services share a private loopback network. They can reach one another by name and need distinct internal ports. A database used only by your app needs no host port.</p>
+  <h2>Allow outbound access</h2><p>Add <code>egress = true</code> under the service that needs to go online. This switches the project to separate network namespaces with a bridge and DNS. Compose enables outbound access on its default network. A service on a bridge should listen on <code>0.0.0.0</code> or its network interface.</p>
+  <p>${source('docs/outbound.md','Outbound access and DNS')}</p>`,'ports dns localhost bridge egress outbound aliases')
+page(1,'volumes','Volumes','Keep your data',
+  'Files in a service’s private writable layer disappear when Locker replaces that service. Use a named volume for data that should survive.',
+  `<h2>Give Redis a volume</h2>${snippet(`[cache]
+image = "redis:7-alpine"
+command = ["redis-server", "--dir", "/data", "--appendonly", "yes"]
+volumes = ["records:/data"]`,'toml')}
+  <p>Locker mounts the project’s <code>records</code> volume at <code>/data</code>. Restart the project using the same name to reconnect the volume.</p>
+  ${snippet('locker up\nlocker down\nlocker up')}
+  <h2>Mount a local directory</h2><p>For local development, create a directory such as <code>public</code> beside your file. Mount it read-only with <code>volumes = ["./public:/srv:ro"]</code>. Changes in the directory appear directly in the service.</p>
+  <p>Keep backups separately. Removing the runtime guest can delete its volumes. ${source('docs/projects.md','Project storage and limits')}</p>`,'persistent data bind mount storage redis')
+page(1,'clusters','Clusters','Scale a service',
+  'The signed release runs multiple replicas on one host. Each worker gets its own writable layer and shares a published address.',
+  `<h2>Share one port</h2>${snippet(sample+'\nreplicas = 3\nrolling = true','toml')}
+  <p>Run <code>locker up</code>, then <code>locker ps</code>. Change the count to four and run <code>locker preview</code> to see the scaling plan. Apply it with <code>locker up</code>.</p>
+  <h2>Roll out changes</h2><p>Locker checks replacement workers before retiring old ones. Add a health check that tests application readiness. Leave enough capacity for both versions to overlap. Replicas accept read-only mounts. Keep shared writes in a separate service.</p>
+  <p>${source('docs/replicas.md','Replica configuration and recovery')}</p>
+  <h2>Across machines</h2><p>Multi-machine fleets, manager failover and distributed storage are under development. The signed v0.2.2 installers cover single-host projects. Check the <a href="${repo}/releases">release notes</a> before planning a fleet.</p>`,'fleet nodes load balancing rolling updates replicas scaling')
+page(2,'manifest','locker.toml','The Locker file',
+  'Each top-level service table names a process to run. Use an image or describe a build. All paths are relative to the project directory.',
+  `${snippet(sample+'\nmemory_mb = 128\ncpus = 0.5\npids = 64\nrestart = "unless-stopped"','toml')}
+  <h2>Service fields</h2><dl><dt>image / build</dt><dd>A public image reference, a Dockerfile context or a native <a href="../build/">build table</a>.</dd><dt>command / env</dt><dd>An array of process arguments and a table of environment strings. Native TOML strings are literal.</dd><dt>ports / volumes</dt><dd>Lists of host-to-service port mappings and volume-to-path mappings. Use <code>:ro</code> for a read-only mount.</dd><dt>after / wait_healthy</dt><dd>Start after named services, or wait for them to pass their health checks.</dd><dt>memory_mb / cpus / pids</dt><dd>Per-replica memory in MiB, CPU budget and process limit.</dd><dt>replicas / rolling</dt><dd>Request 1–64 workers on one host. Enable rolling updates to check replacements first, even at one worker.</dd></dl>
+  <p>${source('docs/workloads.md','Native workload reference')}</p>`,'manifest syntax configuration memory resource limits healthcheck restart')
+page(2,'cli','CLI commands','CLI commands',
+  'Run these commands in the directory containing your project file. Use a consistent project name across commands.',
+  `<h2>Plan and launch</h2>${snippet('locker plan\nlocker preview\nlocker up')}
+  <p>Read the offline plan, compare live services, then apply the changes. Add <code>--json</code> to plan or preview for scripting. Use <code>locker up --pull never</code> to require cached images.</p>
+  <h2>Inspect and stop</h2>${snippet('locker ps\nlocker logs web\nlocker images\nlocker down')}
+  <p>List project workers, read logs for the service called <code>web</code>, inspect cached images, or stop the project. Named volumes survive shutdown.</p>
+  <h2>Choose a file and project</h2>${snippet('locker up -f compose.yaml -p demo\nlocker ps -p demo\nlocker down -p demo')}
+  <p><code>-f</code> chooses an input file. <code>-p</code> sets the project name. Use a different name for unrelated projects.</p>
+  <h2>Manage the CLI</h2>${snippet('locker --version\nlocker update --check\nlocker update')}<p>See <a href="../installation/">installation and removal</a> for platform details.</p>`,'reference flags --help logs ps up down preview commands')
+page(2,'examples','Examples','Example projects',
+  'Try a complete project from the Locker repository. Each example includes the files you need to run it locally.',
+  `<h2>Run the welcome server</h2><p>With Git and Locker installed, start in an empty working directory.</p>
+  ${snippet('git clone https://github.com/afj176/locker.git\ncd locker/examples/welcome\nlocker up')}
+  <p>Visit <a href="http://localhost:8090/">localhost:8090</a>. Run <code>locker down</code> before moving on.</p>
+  <h2>Explore the examples</h2><p>From the repository root, open an example directory and run <code>locker up</code>.</p>
+  <dl>${[
+    ['parcel','Parcel Desk','Compare a native file and a Compose file for the same service.'],
+    ['crew','The Crew','Balance requests across three workers and try a rolling update.'],
+    ['tagpress','Tag Press','Build a Python app from source with a native recipe.'],
+    ['yard','Parcel Yard','Use Compose with Redis, networks, a bind mount and an environment file.']
+  ].map(([dir, title, desc]) => `<dt><a href="${repo}/tree/main/examples/${dir}">${title} ${icon('arrow-up-right')}</a></dt><dd>${desc} Open <code>examples/${dir}</code>.</dd>`).join('')}</dl>`,'tutorials demo welcome server examples')
+
+export { pages, group }
