@@ -18,6 +18,21 @@ use std::{
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const DAY: u64 = 86400;
 
+// Only the native operator chooses the feed. The renderer never supplies a URL.
+pub fn node_package(arch: Option<String>, version: Option<String>) -> Result<u8> {
+    let source =
+        feed::normalize(&env::var("LOCKER_NODE_FEED").unwrap_or_else(|_| feed::STABLE.into()))?;
+    if let (Some(arch), Some(version)) = (arch, version) {
+        let bytes = feed::node(&source, &version, &arch)?;
+        let mut out = std::io::stdout().lock();
+        writeln!(out, "{}", feed::sha256(&bytes))?;
+        out.write_all(&bytes)?;
+    } else {
+        println!("{}", feed::latest(&source, true)?.version);
+    }
+    Ok(0)
+}
+
 #[derive(Args)]
 pub struct Install {
     /// Install the signed Desktop bundle including the matching CLI and runtime

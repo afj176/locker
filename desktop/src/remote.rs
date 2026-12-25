@@ -9,6 +9,8 @@ mod operations;
 #[cfg(test)]
 #[path = "remote_test.rs"]
 mod remote_test;
+#[path = "runtime.rs"]
+mod runtime;
 #[path = "ssh.rs"]
 mod ssh;
 
@@ -51,6 +53,7 @@ impl Profile {
 
 #[derive(Default)]
 pub(super) struct Connections {
+    engine: runtime::Manager,
     path: PathBuf,
     profiles: Vec<Profile>,
     list_id: u64,
@@ -125,6 +128,7 @@ impl Connections {
     }
 
     fn list(&mut self, id: u64) -> Value {
+        self.engine.clear_review();
         self.current = None;
         self.review = None;
         self.setup = None;
@@ -186,6 +190,12 @@ impl Connections {
     pub fn dispatch(&mut self, req: Request, mut cli: Command) -> Result<Value> {
         use Op::*;
         cli.env("LOCKER_NO_UPDATE", "1");
+        if matches!(req.op, Runtimeplan | Runtimeapply | Runtimeprogress) {
+            return self.runtime(req, cli);
+        }
+        if self.engine.busy() && !matches!(req.op, Remotes | Remoteview | Remotelogs) {
+            bail!("Wait for remote runtime maintenance to finish")
+        }
         match req.op {
             Remotes => return Ok(self.list(req.id)),
             Setupfleet => {
@@ -229,6 +239,7 @@ impl Connections {
             self.current = None;
             self.upload = None;
             if matches!(req.op, Forgetremote) {
+                runtime::forget(&self.path, profile)?;
                 let mut next = self.profiles.clone();
                 next.remove(index);
                 self.save(next)?;

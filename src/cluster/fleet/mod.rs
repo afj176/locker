@@ -186,7 +186,20 @@ pub(crate) fn node(op: Node) -> Result<u8> {
                 if !state.join("desktop-managed").is_file() {
                     return quorum::run(t, &state, shared, rx, out).await;
                 }
-                let run = quorum::run(t, &state, shared, rx, out);
+                let running = state.join("serving");
+                let drain = state.join("drain-request");
+                let ack = state.join("drain-ready");
+                let restart = state.join("restart-request");
+                for marker in [&drain, &ack, &restart] {
+                    if marker.try_exists()? {
+                        fs::remove_file(marker)?;
+                    }
+                }
+                fs::write(
+                    &running,
+                    format!("{} {}", std::process::id(), env!("CARGO_PKG_VERSION")),
+                )?;
+                let run = quorum::run(t, &state, shared.clone(), rx, out);
                 tokio::pin!(run);
                 loop {
                     if let Ok(result) = tokio::time::timeout(Duration::from_secs(1), &mut run).await
@@ -195,6 +208,32 @@ pub(crate) fn node(op: Node) -> Result<u8> {
                     }
                     if state.join("retired").is_file() {
                         return Ok(());
+                    }
+                    // The same write lock protects route admission and the
+                    // count of already pinned streams. Abandoned drains expire.
+                    let requested = fs::metadata(&drain)
+                        .and_then(|m| m.modified())
+                        .ok()
+                        .and_then(|m| m.elapsed().ok())
+                        .is_some_and(|age| age < Duration::from_secs(60));
+                    let idle = {
+                        let mut s = shared.write().unwrap();
+                        s.upgrading = requested;
+                        requested
+                            && Arc::strong_count(&s.ingress) == 1
+                            && s.local
+                                .values()
+                                .all(|l| Arc::strong_count(&l.endpoint) == 1)
+                    };
+                    if idle {
+                        if restart.is_file() {
+                            return Ok(());
+                        }
+                        if !ack.is_file() {
+                            fs::write(&ack, [])?;
+                        }
+                    } else if ack.is_file() {
+                        let _ = fs::remove_file(&ack);
                     }
                 }
             })?;

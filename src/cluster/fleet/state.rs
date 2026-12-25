@@ -352,6 +352,7 @@ pub(super) struct Data {
     // Routing hint only. A fresh report restores normal priority.
     pub slow_pushes: BTreeSet<String>,
     pub ingress: Arc<()>,
+    pub upgrading: bool,
     pub meter: traffic::Meter,
     pub publications: BTreeMap<u16, u16>,
     pub stats: BTreeMap<String, (Instant, Health)>,

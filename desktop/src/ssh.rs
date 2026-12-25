@@ -28,7 +28,7 @@ fn identifier(name: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'_' | b'-'))
 }
 
-fn command(alias: &str) -> Result<Command> {
+fn transport(alias: &str) -> Result<Command> {
     validate_alias(alias)?;
     let mut ssh = Command::new("ssh");
     #[cfg(windows)]
@@ -59,18 +59,83 @@ fn command(alias: &str) -> Result<Command> {
         "-oUpdateHostKeys=no",
         "--",
         alias,
-        r#"unset LOCKER_FLEET_IDENTITY; LOCKER_NO_UPDATE=1 exec "$HOME/.local/bin/locker""#,
     ]);
     Ok(ssh)
+}
+
+fn command(alias: &str) -> Result<Command> {
+    let mut ssh = transport(alias)?;
+    ssh.arg(r#"unset LOCKER_FLEET_IDENTITY; bin="$HOME/.locker/engine/current/locker"; if [ ! -x "$bin" ]; then bin="$HOME/.local/bin/locker"; fi; LOCKER_NO_UPDATE=1 exec "$bin""#);
+    Ok(ssh)
+}
+
+// Only the embedded program is shell syntax. All operands are single
+// validated tokens. Packages, tickets and manifests travel on stdin.
+pub(super) fn engine(alias: &str, args: &[&str], body: Vec<u8>) -> Result<String> {
+    for token in args {
+        ensure!(
+            !token.is_empty()
+                && token.len() <= 160
+                && *token != "."
+                && *token != ".."
+                && token
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c)),
+            "Invalid runtime selector"
+        );
+    }
+    let script = include_str!("runtime.sh")
+        .replace('\r', "")
+        .replace('\'', r#"'"'"'"#);
+    let mut ssh = transport(alias)?;
+    ssh.arg(format!("sh -c '{script}' locker")).args(args);
+    Ok(String::from_utf8(communicate(alias, ssh, body, 240)?)?
+        .trim()
+        .to_owned())
 }
 
 fn run(alias: &str, args: &[&str]) -> Result<Vec<u8>> {
     exchange(alias, args, vec![], 12)
 }
 
+// Hold the same account lock across staging, health checks and rollback.
+// The SSH session owns the descriptor, so a crashed Desktop cannot strand it.
+pub(super) struct MaintenanceLock(std::process::Child);
+impl MaintenanceLock {
+    pub(super) fn check(&mut self) -> Result<()> {
+        ensure!(
+            self.0.try_wait()?.is_none(),
+            "Lost the remote maintenance lock"
+        );
+        Ok(())
+    }
+}
+impl Drop for MaintenanceLock {
+    fn drop(&mut self) {
+        self.0.stdin.take();
+        let _ = self.0.wait();
+    }
+}
+pub(super) fn maintenance_lock(alias: &str) -> Result<MaintenanceLock> {
+    let mut lock=MaintenanceLock(transport(alias)?
+        .arg(r#"umask 077; mkdir -p "$HOME/.locker/engine" && exec 9>"$HOME/.locker/engine/roll.lock" && flock -n 9 && printf L && cat >/dev/null"#)
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?);
+    let mut byte = [0];
+    ensure!(
+        lock.0.stdout.take().unwrap().read_exact(&mut byte).is_ok() && byte == *b"L",
+        "Another upgrade is running or {alias} cannot take the maintenance lock"
+    );
+    Ok(lock)
+}
+
 fn exchange(alias: &str, args: &[&str], body: Vec<u8>, seconds: u64) -> Result<Vec<u8>> {
-    let mut child = command(alias)?
-        .args(args)
+    let mut cmd = command(alias)?;
+    cmd.args(args);
+    communicate(alias, cmd, body, seconds)
+}
+
+fn communicate(alias: &str, mut cmd: Command, body: Vec<u8>, seconds: u64) -> Result<Vec<u8>> {
+    let mut child = cmd
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -209,12 +274,16 @@ pub(super) fn retire(alias: &str, pin: &str, name: &str, id: u64) -> Result<()> 
 pub(super) fn provision(
     alias: &str,
     ticket: Vec<u8>,
+    pin: &str,
     name: &str,
     address: &str,
     serial: u64,
 ) -> Result<()> {
-    let data: Value =
-        serde_json::from_slice(&exchange(alias, &["node", "provision"], ticket, 20)?)?;
+    let data: Value = serde_json::from_str(&engine(
+        alias,
+        &["provision", pin, &format!("{name}-{serial}")],
+        ticket,
+    )?)?;
     ensure!(
         data["started"] == name && data["address"] == address && data["serial"] == serial,
         "Unexpected node response"
@@ -223,8 +292,6 @@ pub(super) fn provision(
 }
 
 pub(super) fn deploy(alias: &str, bytes: Vec<u8>, review: Option<&str>) -> Result<Value> {
-    let mut args = vec!["local", "receive"];
-    let expect;
     if let Some(token) = review {
         ensure!(
             token.len() == 43
@@ -233,14 +300,23 @@ pub(super) fn deploy(alias: &str, bytes: Vec<u8>, review: Option<&str>) -> Resul
                     .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b)),
             "Invalid remote review"
         );
-        expect = format!("--expect={token}");
-        args.push(&expect);
+        let bundle: Value = serde_json::from_slice(&bytes)?;
+        let name = bundle["workload"]["name"]
+            .as_str()
+            .filter(|name| identifier(name))
+            .context("Invalid project name")?;
+        let name = name.to_owned();
+        return Ok(serde_json::from_str(&engine(
+            alias,
+            &["deploy", "host", "host", token, &name],
+            bytes,
+        )?)?);
     }
     Ok(serde_json::from_slice(&exchange(
         alias,
-        &args,
+        &["local", "receive"],
         bytes,
-        if review.is_some() { 240 } else { 30 },
+        30,
     )?)?)
 }
 

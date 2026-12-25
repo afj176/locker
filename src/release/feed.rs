@@ -155,6 +155,47 @@ pub fn artifact(desktop: bool) -> String {
     }
 }
 
+pub(super) fn node(source: &str, release: &str, arch: &str) -> Result<Vec<u8>> {
+    ensure!(
+        version(release)? >= [0, 2, 8],
+        "No node packages before 0.2.8"
+    );
+    ensure!(
+        matches!(arch, "x86_64" | "aarch64"),
+        "Unsupported remote CPU"
+    );
+    let base = format!("download/v{release}");
+    let name = format!("locker-node-{release}-linux-{arch}.tgz");
+    let sig = get(source, &format!("{base}/{name}.sig"), 1024)?;
+    let bytes = get(source, &format!("{base}/{name}"), MAX_SIZE)?;
+    signature::UnparsedPublicKey::new(&signature::RSA_PSS_2048_8192_SHA256, KEY)
+        .verify(&bytes, &sig)
+        .map_err(|_| anyhow::anyhow!("Invalid Locker node archive signature"))?;
+    // Only latest must be unexpired. Rollback can use a historical release.
+    if version(release)? > [0, 2, 9] {
+        let signed = verify(
+            &get(
+                source,
+                &format!("{base}/locker-desktop-release.json"),
+                LIMIT,
+            )?,
+            0,
+            true,
+        )?;
+        let info = signed
+            .files
+            .get(&name)
+            .context("Missing signed node digest")?;
+        ensure!(
+            signed.version == release
+                && info.size == bytes.len() as u64
+                && info.sha256 == sha256(&bytes),
+            "Node archive disagrees with its signed manifest"
+        );
+    }
+    Ok(bytes)
+}
+
 impl Release {
     pub fn desktop(&self) -> bool {
         self.product == "locker-desktop-v1"
@@ -184,6 +225,8 @@ mod tests {
     use super::*;
     #[test]
     fn ordering_and_release_paths() {
+        assert!(node("", "1.0.0", "../x86_64").is_err());
+        assert!(node("", "0.2.7", "x86_64").is_err());
         assert!(version("1.10.0").unwrap() > version("1.9.14").unwrap());
         for bad in ["01.1.2", "1.1", "1.0.1/pre", "0.2.-1", "1.2.+3", "1.2.3.4"] {
             assert!(version(bad).is_err());

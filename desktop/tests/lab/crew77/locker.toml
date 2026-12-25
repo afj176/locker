@@ -1,0 +1,23 @@
+[cluster.nodes]
+atlas=3
+birch=3
+cedar=3
+
+[cluster.peers]
+atlas="10.77.0.12:28781"
+birch="10.77.0.13:28782"
+cedar="10.77.0.14:28783"
+
+[web]
+image="busybox:1.37"
+replicas=3
+ports=["28799:8000"]
+rolling=true
+restart="always"
+command=["sh","-ec",'echo "crew77 $LOCKER_NODE" >/tmp/index.html; exec httpd -f -p 8000 -h /tmp']
+
+[web.healthcheck]
+test=["CMD","wget","-qO-","http://127.0.0.1:8000/"]
+interval="1s"
+timeout="1s"
+retries=2

@@ -4,11 +4,12 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 
 const script=readFileSync(new URL('../ui/remote.js',import.meta.url),'utf8');
+const runtime=readFileSync(new URL('../ui/runtime.js',import.meta.url),'utf8');
 const provision=readFileSync(new URL('../ui/provision.js',import.meta.url),'utf8');
 const app=readFileSync(new URL('../ui/app.js',import.meta.url),'utf8');
 function harness(){
   const globals={stateColor:()=>'',dialog:(...args)=>{globals.review=args}};
-  runInNewContext(app.slice(0,app.indexOf('function icons()'))+script+provision+
+  runInNewContext(app.slice(0,app.indexOf('function icons()'))+script+provision+runtime+
     '\nglobalThis.state=remote;',globals);
   globals.state.list={profiles:[{name:'sample',kind:'fleet',fingerprint:'abc'}]};
   globals.state.index=0;
@@ -95,4 +96,31 @@ test('machine preview escapes remote text and withholds apply for blocked change
   h.reviewMachine({...plan,blockers:[]});
   assert.equal(h.review[2],'submithost');
   assert.equal(h.state.intent.revision,41);
+});
+
+test('a runtime preview escapes SSH labels and blocks unsafe updates',()=>{
+  const h=harness();
+  const plan={targets:[{alias:'<test>',name:'atlas',cpu:'aarch64',installed:'0.2.9',previous:'0.2.8',state:'legacy',boot:'off',upgrade:true}],
+    release:'0.2.10',update:true,rollback:true,block:'Need <another> voter'};
+  h.runtimeDialog(0,plan);
+  assert.equal(h.review[2],null);
+  assert.doesNotMatch(h.review[1],/<test>|<another>/);
+  assert.match(h.review[1],/data-choice="rollback" disabled/);
+  assert.match(h.review[1],/data-choice="daily" disabled/);
+  h.runtimeDialog(0,{...plan,block:null});
+  assert.equal(h.review[2],'enginechoice');
+  assert.match(h.review[1],/0.2.9 → 0.2.10/);
+  assert.match(h.runtimeRows(plan,'rollback'),/0.2.9 → 0.2.8/);
+});
+
+test('a clean host offers installation and explains unavailable startup',()=>{
+  const h=harness();
+  h.state.list.profiles=[{name:'edge',kind:'host'}];
+  h.runtimeDialog(0,{update:true,release:'0.2.10',targets:[
+    {name:'edge',alias:'edge',state:'host',boot:'unavailable',installed:'none',upgrade:true}
+  ]});
+  assert.equal(h.review[3],'Install Locker');
+  assert.match(h.review[1],/lingering/);
+  assert.match(h.review[1],/data-choice="boot" disabled/);
+  assert.match(h.remoteList(),/data-act="runtime"/);
 });

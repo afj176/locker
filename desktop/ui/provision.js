@@ -12,7 +12,7 @@ async function listNodes(index,directory){
   remote.invite={index,peers,revision:data.revision_id};
   const saved=directory?remoteNote('Keep this private credential folder backed up · '+directory):'';
   dialog('Start nodes · '+remote.list.profiles[index].name,saved+(peers.length?
-    '<p>Enter a trusted SSH alias for each Linux machine with Locker installed. Leave a field blank to skip it. Use the original machine when restarting a node.</p>'+
+    '<p>Enter a trusted SSH alias for each Linux machine. Leave a field blank to skip it. Use the original machine when restarting a node.</p>'+
     '<div class="remote-diff">'+peers.map(([name,address],j)=>remoteField(name+' · '+address,'dest-'+j,'maxlength="128" placeholder="SSH alias"')).join('')+'</div>':
     remoteNote('Every listed node is online.')),peers.length?'confirmnodes':null,'Review destinations');
 }
@@ -83,19 +83,21 @@ function provisionAction(op,i,target){
     invite.pairs=pairs;
     return dialog('Start nodes · '+remote.list.profiles[invite.index].name,
       remoteNote('Verify these aliases point to the intended machines. Each will receive its own private identity and start a background voter. Locker remembers the alias to stop its voter after removal. Never send the same identity to two machines.')+
-      pairList(pairs.map(a=>[a.name+' · '+a.addr,'SSH → '+a.alias])),'provision','Send tickets and start');
+      pairList(pairs.map(a=>[a.name+' · '+a.addr,'SSH → '+a.alias]))+
+      '<label class="runtime-install"><input type="checkbox" id="install-missing" checked> Install signed Locker packages where missing</label>','provision','Send tickets and start');
   }
   if(op==='provision')return perform('Starting nodes…',async()=>{
     const {index,pairs,revision}=remote.invite;
+    const install=$('#install-missing').checked;
     remote.invite=null;
     const results=[];
     for(const {name,alias} of pairs){
       try{
-        await request('provision',{index,revision,instance:name,value:alias});
+        await request('provision',{index,revision,instance:name,value:alias,install});
         results.push([name,'Started on '+alias]);
       }catch(e){results.push([name,e.message]);}
     }
-    dialog('Node startup',pairList(results)+remoteNote('Check Nodes for the voting majority. Retry failed machines with Start nodes. Once the leader is ready, use Deploy project to place services.'));
+    dialog('Node startup',pairList(results)+remoteNote('Check Nodes for the voting majority. Retry failed machines with Start nodes. When the leader is ready, open Runtime for startup and updates or Deploy project to place services.'));
   });
   if(!d || remote.stale)return;
   if(op==='watch')return perform('Opening remote logs…',async token=>{

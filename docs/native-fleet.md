@@ -1,6 +1,6 @@
 # Native fleets · Relay
 
-[Locker Desktop 0.2.9](desktop-operations.md) can enroll nodes over SSH, deploy a project, change the roster and inspect individual replicas. The CLI walkthrough below uses manual ticket delivery.
+[Locker Desktop 0.2.10](desktop-operations.md) can [install and update Locker](desktop-maintenance.md), enroll nodes over SSH, deploy a project, change the roster and inspect individual replicas. The CLI walkthrough below uses manual ticket delivery.
 
 Start with this three-node walkthrough. [Phase 6.2](membership.md) adds live expansion, removal and rebalancing to any fleet running matching builds.
 
@@ -12,24 +12,24 @@ For named HTTP routes, automatic TLS, request limits and weighted releases, see 
 
 [Relay](../examples/relay/locker.toml) runs a web service and an API across three Linux machines. Each web request resolves `api` inside the container and calls `http://api:8000/`. The response identifies both machines. When a replica moves, the service name stays the same.
 
-Use the operator CLI bundled with [Desktop 0.2.9](desktop-install.md) or the matching portable Linux archive. The standalone CLI channel at 0.2.2 predates native fleets.
+Use the operator CLI bundled with [Desktop 0.2.10](desktop-install.md) or the matching portable Linux archive. The standalone CLI channel at 0.2.2 predates native fleets.
 
 ## 1. Prepare three nodes and an operator
 
 Use three distinct [Linux hosts](install.md#linux) and ordinary user accounts. All three machines vote, run replicas and provide ingress. They need stable peer IPs, mutually reachable TCP ports, durable local state and either access to the image registry or preloaded images. The operator needs the CLI and connectivity to the three peer ports. The operator can run on Windows or Linux. Neither OpenSSH nor Docker participates in this workflow.
 
-Download the [Linux x64 archive](https://github.com/afj176/locker/releases/download/v0.2.9/locker-node-0.2.9-linux-x86_64.tgz) and [signature](https://github.com/afj176/locker/releases/download/v0.2.9/locker-node-0.2.9-linux-x86_64.tgz.sig), or the [Linux ARM64 archive](https://github.com/afj176/locker/releases/download/v0.2.9/locker-node-0.2.9-linux-aarch64.tgz) and [signature](https://github.com/afj176/locker/releases/download/v0.2.9/locker-node-0.2.9-linux-aarch64.tgz.sig). The archives contain the CLI, Linux runtime, image and project tools and networking helper. They run without a graphical session. Use a trusted checkout to check the [release public key](releases.md#verification-and-trust). Run the following from the checkout with the archive and its signature in your Downloads directory.
+Download the [Linux x64 archive](https://github.com/afj176/locker/releases/download/v0.2.10/locker-node-0.2.10-linux-x86_64.tgz) and [signature](https://github.com/afj176/locker/releases/download/v0.2.10/locker-node-0.2.10-linux-x86_64.tgz.sig), or the [Linux ARM64 archive](https://github.com/afj176/locker/releases/download/v0.2.10/locker-node-0.2.10-linux-aarch64.tgz) and [signature](https://github.com/afj176/locker/releases/download/v0.2.10/locker-node-0.2.10-linux-aarch64.tgz.sig). The archives contain the CLI, Linux runtime, image and project tools and networking helper. They run without a graphical session. Use a trusted checkout to check the [release public key](releases.md#verification-and-trust). Run the following from the checkout with the archive and its signature in your Downloads directory.
 
 ```sh
 set -eu
-file="$HOME/Downloads/locker-node-0.2.9-linux-$(uname -m).tgz"
-dest="$HOME/locker-node-0.2.9"
+file="$HOME/Downloads/locker-node-0.2.10-linux-$(uname -m).tgz"
+dest="$HOME/locker-node-0.2.10"
 mkdir "$dest"
 openssl rsa -RSAPublicKey_in -inform DER -in packaging/release-public.der -pubout -out "$dest/locker-public.pem"
 openssl dgst -sha256 -verify "$dest/locker-public.pem" -signature "$file.sig" \
   -sigopt rsa_padding_mode:pss -sigopt rsa_pss_saltlen:32 "$file"
 tar -xzf "$file" -C "$dest"
-test "$("$dest/locker" --version)" = "locker 0.2.9"
+test "$("$dest/locker" --version)" = "locker 0.2.10"
 "$dest/locker" run --builtin true
 export PATH="$dest:$PATH"
 ```

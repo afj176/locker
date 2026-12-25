@@ -6,13 +6,13 @@
 
 [Locker Desktop](https://locker.wiki/) runs containers on your machine with Locker’s own lightweight runtime. See what will change before you start your project. Use `locker.toml` or bring a Docker Compose file. The Rust CLI is included.
 
-## Download Locker Desktop 0.2.9
+## Download Locker Desktop 0.2.10
 
-[Windows x64](https://github.com/afj176/locker/releases/download/v0.2.9/locker-desktop-windows-x86_64.exe) · [Mac Apple silicon](https://github.com/afj176/locker/releases/download/v0.2.9/locker-desktop-macos-aarch64.run) · [Mac Intel](https://github.com/afj176/locker/releases/download/v0.2.9/locker-desktop-macos-x86_64.run) · [Linux x64](https://github.com/afj176/locker/releases/download/v0.2.9/locker-desktop-linux-x86_64.run) · [Linux ARM64](https://github.com/afj176/locker/releases/download/v0.2.9/locker-desktop-linux-aarch64.run)
+[Windows x64](https://github.com/afj176/locker/releases/download/v0.2.10/locker-desktop-windows-x86_64.exe) · [Mac Apple silicon](https://github.com/afj176/locker/releases/download/v0.2.10/locker-desktop-macos-aarch64.run) · [Mac Intel](https://github.com/afj176/locker/releases/download/v0.2.10/locker-desktop-macos-x86_64.run) · [Linux x64](https://github.com/afj176/locker/releases/download/v0.2.10/locker-desktop-linux-x86_64.run) · [Linux ARM64](https://github.com/afj176/locker/releases/download/v0.2.10/locker-desktop-linux-aarch64.run)
 
 [Setup and signatures](docs/desktop-install.md) · [Using Desktop](docs/desktop.md) · [GitHub releases](https://github.com/afj176/locker/releases)
 
-**New in 0.2.9** · [Create a cluster](docs/desktop-operations.md), add or remove nodes and review deployments to a single Linux machine or a cluster. Open logs and a terminal on a running remote container. [Download matching Linux node packages](https://locker.wiki/docs/clusters/#remotes).
+**New in 0.2.10** · [Install Locker on Linux machines](docs/desktop-maintenance.md) from Desktop. Choose which connections get daily updates, upgrade a cluster one voter at a time, roll back a release and bring services back after a reboot.
 
 Each download includes the app, CLI and runtime. Windows uses WSL2, Linux runs directly on the host and macOS uses a private Lima guest. These preview builds are signed with Locker’s release key. Windows publisher signing, Apple notarization and native testing on Macs and Linux ARM64 desktops remain open.
 
@@ -347,5 +347,6 @@ Platform-native code signing, Mac hardware testing and independent-host storage 
 | 7.2 · Public preview | [Download Desktop](https://locker.wiki/#downloads) | GitHub updates, old-version cleanup, tray and menu bar controls, short CLI installation commands |
 | 7.3 · Public preview | [Desktop workspace](docs/desktop.md#manage-the-local-runtime) | Open Locker and Compose files together, switch projects, pull and verify images, manage named volumes and control private bridges |
 | 7.4 · Public preview | [Container tools](docs/desktop.md#container-tools) | Open an interactive shell, browse files, graph live CPU, memory and task counts, and filter structured logs |
+| 7.7 · Public preview | [Remote runtime maintenance](docs/desktop-maintenance.md) | Install signed Linux packages, schedule updates, roll voters one at a time, restore a release and start at boot |
 | 7.6 · Public preview | [Create and operate clusters](docs/desktop-operations.md) | Provision nodes, deploy to a machine or cluster, follow remote logs and open container terminals |
 | 7.5 · Public preview | [Desktop Remotes](docs/desktop-remotes.md) | Connect to Linux machines and native clusters, inspect nodes and replicated storage, scale services, and review or roll back deployments |

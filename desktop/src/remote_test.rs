@@ -1,6 +1,296 @@
 //! Opt-in tests against isolated SSH targets with a pinned test config.
 use super::*;
 use std::time::{Duration, Instant};
+
+#[test]
+#[ignore = "requires a fresh desk77 SSH host, isolated lab and private copies of signed 0.2.8 and 0.2.9 feeds"]
+fn standalone_lifecycle() -> Result<()> {
+    let lab = PathBuf::from(env::var_os("LOCKER_TEST_LAB").context("Use a disposable lab")?);
+    let dir = lab.join("desk-profile");
+    fs::create_dir_all(&dir)?;
+    let feed = lab.join("standalone-feed");
+    ensure!(
+        env::var_os("LOCKER_NODE_FEED").context("Set lab feed")? == feed,
+        "Expected the isolated standalone feed"
+    );
+    let current = feed.join("latest/download/locker-desktop-release.json");
+    let select = |v: &str| {
+        fs::copy(
+            feed.join(format!("download/v{v}/locker-desktop-release.json")),
+            &current,
+        )
+    };
+    let mut c = Connections::load(&dir)?;
+    call(&mut c, json!({"id":20,"op":"addhost","value":"desk77"}))?;
+    let wait = |c: &mut Connections| -> Result<Value> {
+        let start = Instant::now();
+        loop {
+            ensure!(
+                start.elapsed() < Duration::from_secs(120),
+                "Operation timed out"
+            );
+            let value = call(c, json!({"id":40,"op":"runtimeprogress"}))?;
+            if value["busy"] != true {
+                return Ok(value);
+            }
+            std::thread::sleep(Duration::from_millis(150));
+        }
+    };
+    let review = |c: &mut Connections| {
+        let revision = c.list_id;
+        call(
+            c,
+            json!({"id":21,"op":"runtimeplan","index":0,"revision":revision}),
+        )
+    };
+    for (mode, release, expected) in [
+        ("update", "0.2.8", "0.2.8"),
+        ("daily", "0.2.9", "0.2.9"),
+        ("rollback", "0.2.9", "0.2.8"),
+    ] {
+        select(release)?;
+        let plan = review(&mut c)?;
+        ensure!(plan["release"] == release, "Unexpected feed: {plan}");
+        let req = json!({"id":25,"op":"runtimeapply","index":0,"revision":21,"value":mode});
+        call(&mut c, req.clone())?;
+        if mode == "daily" {
+            c = Connections::load(&dir)?;
+            // Simulate a temporary outage before any mutation.
+            fs::remove_file(&current)?;
+            c.maintain(cli());
+            let failed = wait(&mut c)?;
+            assert_eq!(failed["failed"], true);
+            let retry = review(&mut c)?;
+            assert!(retry["daily"] == true && retry["next"].as_u64().is_some_and(|t| t > 0));
+            select(release)?;
+            review(&mut c)?;
+            call(&mut c, req)?;
+            c.maintain(cli());
+        }
+        let result = wait(&mut c)?;
+        ensure!(result["failed"] == false, "{result}");
+        let after = review(&mut c)?;
+        assert_eq!(after["targets"][0]["installed"], expected);
+        assert_eq!(after["daily"], mode == "daily");
+        println!("{mode} · {result}");
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires the disposable systemd vm77 fixture after bootable_host"]
+fn bootable_voter() -> Result<()> {
+    let lab = PathBuf::from(env::var_os("LOCKER_TEST_LAB").context("Set LOCKER_TEST_LAB")?);
+    let dir = lab.join("boot-profile");
+    fs::create_dir_all(&dir)?;
+    let mut c = Connections::load(&dir)?;
+    if c.profiles.is_empty() {
+        let setup = c.setup(cli(), lab.join("crew76/locker.toml"), 1)?;
+        ensure!(
+            setup["project"] == "crew76",
+            "Use the disposable lab fixture"
+        );
+        call(&mut c, json!({"id":2,"op":"createfleet","revision":1}))?;
+    }
+    let rev = c.list_id;
+    call(
+        &mut c,
+        json!({"id":3,"op":"nodelist","revision":rev,"index":0}),
+    )?;
+    call(
+        &mut c,
+        json!({"id":4,"op":"provision","index":0,"revision":3,"instance":"atlas","value":"vm77"}),
+    )?;
+    let Profile::Fleet { pin, managed, .. } = &c.profiles[0] else {
+        bail!("Expected test fleet")
+    };
+    let key = format!("atlas-{}", managed["atlas"].1);
+    let report = ssh::engine("vm77", &["inspect", pin, &key], vec![])?;
+    ensure!(report.contains("0.2.9"), "Use the 0.2.9 lab fixture");
+    ssh::engine("vm77", &["boot", pin, &key, "0.2.9"], vec![])?;
+    let after = ssh::engine("vm77", &["inspect", pin, &key], vec![])?;
+    ensure!(after.contains(" on "), "Could not confirm startup");
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires disposable vm77 SSH alias, a bootable Linux guest with Alpine cached and a signed feed"]
+fn bootable_host() -> Result<()> {
+    let lab = PathBuf::from(env::var_os("LOCKER_TEST_LAB").context("Set LOCKER_TEST_LAB")?);
+    let dir = lab.join("host-profile");
+    fs::create_dir_all(&dir)?;
+    let mut c = Connections::load(&dir)?;
+    call(&mut c, json!({"id":20,"op":"addhost","value":"vm77"}))?;
+    for mode in ["update", "boot"] {
+        let status = call(
+            &mut c,
+            json!({"id":31,"op":"runtimeplan","index":0,"revision":20}),
+        )?;
+        println!("Status {status}");
+        if mode == "update" && status["update"] != true
+            || mode == "boot" && status["targets"][0]["boot"] == "on"
+        {
+            continue;
+        }
+        let mut reply = call(
+            &mut c,
+            json!({"id":32,"op":"runtimeapply","index":0,"revision":31,"value":mode}),
+        )?;
+        let end = Instant::now() + Duration::from_secs(260);
+        while reply["busy"] == true {
+            ensure!(Instant::now() < end, "Maintenance timed out");
+            std::thread::sleep(Duration::from_millis(500));
+            reply = call(&mut c, json!({"id":33,"op":"runtimeprogress"}))?;
+        }
+        ensure!(reply["failed"] == false, "{reply}");
+        println!("{reply}");
+    }
+    let plan = c.host_preview(cli(), 0, lab.join("wake77/locker.toml"), 44)?;
+    ensure!(plan["blockers"] == json!([]), "Check the deployment");
+    call(
+        &mut c,
+        json!({"id":45,"op":"submithost","index":0,"revision":44}),
+    )?;
+    let host = ssh::inventory("vm77")?;
+    assert!(
+        host["instances"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["project"] == "wake77" && i["state"] == "running")
+    );
+    Ok(())
+}
+
+// Run in a private profile against the disposable SSH/network fixtures.
+#[test]
+#[ignore = "requires a fresh 7.7 Linux SSH lab and the signed 0.2.9 node feed"]
+fn install_runtime_and_enroll() -> Result<()> {
+    let dir = PathBuf::from(env::var_os("LOCKER_TEST_LAB").context("Set test directory")?);
+    let file = dir.join("crew77/locker.toml");
+    let mut c = Connections::load(&dir)?;
+    if c.profiles.is_empty() {
+        let s = c.setup(cli(), file.clone(), 1)?;
+        ensure!(s["project"] == "crew77", "Use the crew77 fixture");
+        call(&mut c, json!({"id":2,"op":"createfleet","revision":1}))?;
+    }
+    ensure!(
+        c.profiles.len() == 1 && c.profiles[0].summary()["name"] == "crew77",
+        "Expected the disposable profile"
+    );
+    let rev = c.list_id;
+    call(
+        &mut c,
+        json!({"id":10,"op":"nodelist","revision":rev,"index":0}),
+    )?;
+    for n in ["atlas", "birch", "cedar"] {
+        call(
+            &mut c,
+            json!({"id":11,"op":"provision","revision":10,"index":0,"instance":n,"value":n,"install":true}),
+        )?;
+        println!("Installed and started {n}");
+    }
+    std::thread::sleep(Duration::from_secs(3));
+    let mut command = cli();
+    c.profiles[0].bind(&mut command)?;
+    let plan = c.preview(command, 0, 15, vec!["--file".into(), file.into_os_string()])?;
+    apply(&mut c, plan)?;
+    snapshot(&mut c, 3, "active")?;
+    let v = call(
+        &mut c,
+        json!({"id":41,"op":"runtimeplan","index":0,"revision":rev}),
+    )?;
+    println!("{v}");
+    assert!(
+        v["block"].is_null()
+            && v["targets"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|t| t["installed"] == "0.2.9")
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires an enrolled crew77 and a private test feed"]
+fn upgrade_lab() -> Result<()> {
+    let dir = PathBuf::from(env::var_os("LOCKER_TEST_LAB").context("Set test directory")?);
+    let mut c = Connections::load(&dir)?;
+    ensure!(
+        c.profiles.len() == 1 && c.profiles[0].summary()["name"] == "crew77",
+        "Use the disposable crew77 lab"
+    );
+    let mode = env::var("LOCKER_TEST_MODE")?;
+    let failure = env::var_os("LOCKER_TEST_CONFLICT").is_some();
+    let review = call(
+        &mut c,
+        json!({"id":1,"op":"runtimeplan","revision":0,"index":0}),
+    )?;
+    println!("Before: {review}");
+    ensure!(review["block"].is_null(), "Not ready");
+    let req = json!({"id":2,"op":"runtimeapply","index":0,"revision":1,"value":mode});
+    call(&mut c, req.clone())?;
+    if mode == "daily" {
+        c = Connections::load(&dir)?;
+        c.maintain(cli());
+    }
+    let end = Instant::now() + Duration::from_secs(300);
+    let mut last = Value::Null;
+    loop {
+        let state = call(&mut c, json!({"id":3,"op":"runtimeprogress"}))?;
+        if state != last {
+            println!("{state}");
+            last = state.clone();
+        }
+        if state["busy"] != true {
+            if failure {
+                ensure!(
+                    state["failed"] == true
+                        && state["message"]
+                            .as_str()
+                            .is_some_and(|m| m.contains("Restored the previous release")),
+                    "{state}"
+                );
+            } else {
+                ensure!(state["failed"] == false, "{state}");
+            }
+            break;
+        }
+        ensure!(Instant::now() < end, "Upgrade did not finish");
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    assert!(call(&mut c, req).is_err());
+    let after = call(
+        &mut c,
+        json!({"id":4,"op":"runtimeplan","revision":0,"index":0}),
+    )?;
+    println!("After: {after}");
+    for (old, new) in review["targets"].as_array().unwrap().iter().map(|t| {
+        (
+            t,
+            after["targets"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|n| n["name"] == t["name"])
+                .unwrap(),
+        )
+    }) {
+        assert_eq!(
+            &new["installed"],
+            if failure {
+                &old["installed"]
+            } else if mode == "rollback" {
+                &old["previous"]
+            } else {
+                &review["release"]
+            }
+        );
+    }
+    snapshot(&mut c, 3, "active")?;
+    Ok(())
+}
 fn cli() -> Command {
     let mut c = Command::new(env::var_os("LOCKER_TEST_CLI").expect("Set LOCKER_TEST_CLI"));
     c.args(["fleet", "console"]).env("LOCKER_NO_UPDATE", "1");

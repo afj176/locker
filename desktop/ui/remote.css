@@ -4,6 +4,13 @@
 #remote-actions{flex-wrap:wrap;justify-content:flex-end}
 #content .remote-input{overflow-wrap:anywhere}
 #content .remote-input input{max-width:54%;flex-shrink:0}
+.runtime-nodes{max-height:12rem;overflow:auto;background:#edf5ef;border-radius:.6rem;padding:0 .8rem}
+.runtime-nodes>div,.runtime-option{display:flex;align-items:center;justify-content:space-between;gap:.9rem;padding:.65rem 0}
+.runtime-nodes>div+div,.runtime-option{border-top:1px solid var(--rule)}
+.runtime-nodes strong{white-space:nowrap;color:var(--green);font-variant-numeric:tabular-nums}
+.runtime-option .btn{flex:none;font-size:.95rem;min-height:2.1rem}
+.runtime-install{display:flex;align-items:center;gap:.5rem;margin-top:.8rem}
+.runtime-install input{accent-color:var(--green)}
 #remotes{display:flex;flex-direction:column;min-height:0;flex:1;padding:0 var(--pad)}
 #remotes header{padding-block:1.28rem}
 #remotes h1{font-size:2.8rem}

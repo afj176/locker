@@ -24,11 +24,11 @@ function remoteList() {
   if (!profiles.length) return `<div class="remote-empty"><img src="assets/mail.webp" alt=""><div>
     <h2>Where’s your crew?</h2>
     <p>Create a cluster from locker.toml, import an existing operator file or add a Linux machine by SSH alias.</p>
-    <p>Only the connection you open is polled.</p></div></div>`;
+    <p>Use Runtime to install Locker and choose which connections receive daily updates.</p></div></div>`;
   return remoteTable([['Connection',30],['Type',18],['Access',18],['',34]],profiles.map((p,i)=>[
     remoteCell(p.name,p.kind==='host'?'Standalone machine':'Operator · '+p.fingerprint),
     p.kind==='host'?'Linux host':'Cluster',p.kind==='host'?'OpenSSH':'Mutual TLS',
-    (p.kind==='fleet'?remoteBtn('nodelist','Start nodes',`data-index="${i}"`):'')+remoteBtn('forgetremote','Forget',`data-index="${i}"`)+remoteBtn('connectremote','Open',`data-index="${i}"`)
+    (p.kind==='fleet'?remoteBtn('nodelist','Start nodes',`data-index="${i}"`):remoteBtn('runtime','Runtime',`data-index="${i}"`))+remoteBtn('forgetremote','Forget',`data-index="${i}"`)+remoteBtn('connectremote','Open',`data-index="${i}"`)
   ]))+remoteNote('Forgetting a connection keeps the credentials, remote projects and data intact.');
 }
 function remoteNodes(d) {
@@ -114,6 +114,7 @@ function renderRemote() {
     (remote.stale?' · Disconnected':d?' · '+new Date(remote.updated).toLocaleTimeString():' · Connecting…');
   const set=(el,html)=>{if(el.source!==html){el.innerHTML=html;el.source=html;}};
   set(actions,!p?remoteBtn('newhost','Add machine','class="btn"')+remoteBtn('addfleet','Import cluster','class="btn"')+remoteBtn('setupfleet','Create cluster','class="primary btn"'):
+    remoteBtn('runtime','Runtime',`class="btn" data-index="${remote.index}"`)+
     remoteBtn('refreshremote',icon('arrow-clockwise'),'title="Refresh remote" aria-label="Refresh remote"')+
     (remoteBtn(host?'choosehost':'reviewfleet','Deploy project',`class="primary btn" ${!d||remote.stale||d.pending||remote.submitted?'disabled':''}`)));
   set(tabs,p&&!host&&d?[['nodes','fleet'],['services','cube'],['storage','database'],['rollout','pulse']].map(([name,img])=>
@@ -211,10 +212,11 @@ function remoteAction(button,op) {
   const i=Number(button.dataset.index), choice=button.dataset.choice;
   const p=remoteProfile(), d=remote.data, esc=escapeHTML;
   const target={index:remote.index,revision:d?.revision_id};
+  if(op==='runtime'||op==='enginechoice'||op==='applyengine')return runtimeAction(op,i,choice);
   if(provisionOps.has(op))return provisionAction(op,i,target);
   if(op==='connections' || (op==='retry'&&!p))return perform('',t=>openRemotes(t));
   if(op==='newhost'){
-    dialog('Add a machine',`<p>Enter a trusted SSH alias for a Linux host with Locker installed. Configure the key and verify the host in OpenSSH first.</p>
+    dialog('Add a machine',`<p>Use a trusted OpenSSH alias for a regular Linux user. Verify the host key first. After saving, choose Runtime to install Locker.</p>
       <label class="remote-input">SSH alias<input id="remote-alias" maxlength="128" placeholder="build-box" autocomplete="off"></label>`,'addhost','Save machine');
     $('#remote-alias').focus();
     return;

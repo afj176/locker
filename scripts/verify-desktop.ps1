@@ -16,10 +16,13 @@ try {
     if (!$rsa.VerifyData($payload,[Convert]::FromBase64String($envelope.signature),$alg,$pss)) { throw 'Invalid Desktop release signature' }
     $release=[Text.Encoding]::UTF8.GetString($payload)|ConvertFrom-Json -AsHashtable
     if ($release.product -cne 'locker-desktop-v1' -or $release.version -notmatch '^\d+\.\d+\.\d+$' -or
-        $release.expires -le [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() -or $release.files.Count -ne 5) {throw 'Invalid Desktop release'}
+        $release.expires -le [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) {throw 'Invalid Desktop release'}
+    $bound=$release.files.Count -eq 7
+    if (!$bound -and ($release.files.Count -ne 5 -or [version]$release.version -gt [version]'0.2.9')) {throw 'Unexpected release file count'}
     $sums=Get-Content -LiteralPath "$Directory\SHA256SUMS-desktop"
     if ($sums.Count -ne 5) {throw 'Unexpected Desktop checksum list'}
     foreach ($name in $release.files.Keys) {
+        if ($bound -and $name -cin @("locker-node-$($release.version)-linux-x86_64.tgz","locker-node-$($release.version)-linux-aarch64.tgz")) {continue}
         if ($name -cnotmatch '^locker-desktop-(windows-x86_64\.exe|(linux|macos)-(x86_64|aarch64)\.run)$') {throw 'Unexpected installer name'}
         $data=[IO.File]::ReadAllBytes("$Directory\$name")
         $info=$release.files[$name]
@@ -27,10 +30,13 @@ try {
         if ($data.Length -ne $info.size -or $hash -cne $info.sha256 -or "$hash  $name" -cnotin $sums -or
             !$rsa.VerifyData($data,[IO.File]::ReadAllBytes("$Directory\$name.sig"),$alg,$pss)) {throw "Invalid installer signature or content for $name"}
     }
+    if (@($release.files.Keys | Where-Object {$_ -clike 'locker-desktop-*'}).Count -ne 5) {throw 'Missing Desktop installer'}
     Write-Host "Verified all five Locker Desktop $($release.version) installers and update metadata."
     if ($IncludeNodes) {
         foreach ($arch in 'x86_64','aarch64') {
             $file="$Directory\locker-node-$($release.version)-linux-$arch.tgz"
+            $info=$release.files[[IO.Path]::GetFileName($file)]
+            if ($bound -and (!$info -or $info.size -ne (Get-Item -LiteralPath $file).Length -or $info.sha256 -ne (Get-FileHash -LiteralPath $file).Hash)) {throw 'Signed node digest mismatch'}
             if (!$rsa.VerifyData([IO.File]::ReadAllBytes($file),[IO.File]::ReadAllBytes("$file.sig"),$alg,$pss)) {
                 throw "Invalid Linux node archive signature for $arch"
             }

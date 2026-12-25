@@ -126,6 +126,13 @@ enum Operation {
     Uninstall,
     #[command(hide = true, name = "__locker_update")]
     AutoUpdate,
+    #[command(hide = true, name = "__locker_node_release")]
+    NodeRelease {
+        #[arg(long, requires = "release")]
+        arch: Option<String>,
+        #[arg(long, requires = "arch")]
+        release: Option<String>,
+    },
     #[command(hide = true, name = "__locker_register")]
     Register,
     /// Inspect build cache, or prune unused entries
@@ -297,6 +304,7 @@ fn run(cli: Cli) -> Result<u8> {
         Operation::Update(args) => release::update(args),
         Operation::Uninstall => release::uninstall(),
         Operation::AutoUpdate => release::background(),
+        Operation::NodeRelease { arch, release } => release::node_package(arch, release),
         Operation::Register => release::register(),
         Operation::Cache { command } => {
             let mut args = vec!["cache".into()];

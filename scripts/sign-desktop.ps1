@@ -37,12 +37,13 @@ try {
         "$digest  $name"
     }
     [IO.File]::WriteAllText("$stage\SHA256SUMS-desktop",($sums -join [char]10)+[char]10)
-    # Nodes use the same Linux payload as the bundled CLI. Keep them manual
-    # and separate from the two automatic update manifests.
+    # Bind the portable archives to the Desktop version and architecture.
     foreach ($arch in 'x86_64','aarch64') {
         $file="$stage\locker-node-$version-linux-$arch.tgz"
         Copy-Item -LiteralPath "$root\target\package\$arch\linux.tgz" -Destination $file
-        [IO.File]::WriteAllBytes("$file.sig",$rsa.SignData([IO.File]::ReadAllBytes($file),$alg,$pss))
+        $data=[IO.File]::ReadAllBytes($file)
+        $manifest.files[[IO.Path]::GetFileName($file)]=[ordered]@{size=$data.Length;sha256=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($data)).ToLowerInvariant()}
+        [IO.File]::WriteAllBytes("$file.sig",$rsa.SignData($data,$alg,$pss))
     }
     $bytes=[Text.Encoding]::UTF8.GetBytes(($manifest|ConvertTo-Json -Depth 6 -Compress))
     $envelope=[ordered]@{payload=[Convert]::ToBase64String($bytes); signature=[Convert]::ToBase64String($rsa.SignData($bytes,$alg,$pss))}

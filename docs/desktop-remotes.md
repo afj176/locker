@@ -1,8 +1,10 @@
-# Desktop Remotes · Phase 7.6
+# Desktop Remotes · Phase 7.7
+
+Use [Runtime](desktop-maintenance.md) to install Locker over SSH, schedule updates and configure startup after a reboot.
 
 To set up a new cluster or deploy a project, start with [Create clusters, deploy and inspect](desktop-operations.md).
 
-Use [Locker Desktop 0.2.9](https://locker.wiki/#downloads) and [matching Linux nodes](native-fleet.md#1-prepare-three-nodes-and-an-operator). Each Desktop installer includes the operator CLI. The separate CLI-only channel remains on 0.2.2 for local projects.
+Use [Locker Desktop 0.2.10](https://locker.wiki/#downloads) and [matching Linux nodes](native-fleet.md#1-prepare-three-nodes-and-an-operator). Each Desktop installer includes the operator CLI. The separate CLI-only channel remains on 0.2.2 for local projects.
 
 ![Three voting nodes in the Remotes view of a sample cluster](../website/assets/remotes.webp)
 
@@ -10,9 +12,9 @@ Choose **Remotes** in the sidebar. Select a saved connection to start monitoring
 
 ## Connect a Linux machine
 
-1. Install Locker for a regular Linux user. [Verify and unpack the matching archive](native-fleet.md#1-prepare-three-nodes-and-an-operator), then [configure the SSH account](desktop-operations.md#prepare-the-machines). Check that `~/.local/bin/locker --version` prints `locker 0.2.9` and `~/.local/bin/locker local list` succeeds.
+1. Prepare a [rootless Linux account](desktop-operations.md#prepare-the-machines) on an x64 or ARM64 machine.
 2. Configure a dedicated alias in your OpenSSH config. Set the hostname, user, key and optional port there. Verify the server's host key independently and ensure that batch authentication works. Keep the alias free of custom commands. The SSH client must be available to Desktop. An absolute `LOCKER_SSH_CONFIG` path selects a separate client config.
-3. Choose **Add machine**, enter the alias, then **Save machine → Open**. Desktop uses strict known-host checks, disables agent and port forwarding, and never asks for a password or private key.
+3. Choose **Add machine**, enter the alias, then **Save machine**. Choose **Runtime → Install Locker** if needed, then **Open**. Desktop uses strict known-host checks, disables agent and port forwarding, and never asks for a password or private key.
 4. Inspect projects, instances, state, memory and task counts. The header shows image and volume counts. Choose **Stop**, **Start** or **Restart** on one instance. Confirm the machine, project and service. Desktop checks the inventory again before sending the command. This is a preflight check. Another operator can still change the target between that check and execution.
 
 Use **Deploy project** to preview a native or Compose deployment. Choose **Logs** on a running instance to filter its output or open **Terminal**. The older [SSH fleet manager](cluster.md) and remote file browsing remain outside this view.

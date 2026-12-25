@@ -18,6 +18,9 @@ use terminal::Terminal;
 #[serde(rename_all = "lowercase")]
 enum Op {
     Remotes,
+    Runtimeplan,
+    Runtimeapply,
+    Runtimeprogress,
     Addfleet,
     Setupfleet,
     Createfleet,
@@ -87,6 +90,8 @@ struct Request {
     port: Option<u16>,
     #[serde(default)]
     logs: bool,
+    #[serde(default)]
+    install: bool,
 }
 
 #[derive(PartialEq)]
@@ -110,6 +115,10 @@ pub struct Bridge {
 }
 
 impl Bridge {
+    pub fn maintain(&mut self) {
+        let cli = self.command(&["fleet", "console"]);
+        self.remote.maintain(cli);
+    }
     pub fn new(data: &Path) -> Result<Self> {
         let exe = env::current_exe()?;
         let cli = exe.with_file_name(format!("locker{}", env::consts::EXE_SUFFIX));
@@ -341,10 +350,10 @@ impl Bridge {
                 self.terminal = Some(terminal::Terminal::start(command, req.id, launch)?);
                 return Ok(json!(req.id));
             }
-            Setupfleet | Createfleet | Nodelist | Provision | Reviewnode | Reviewhost
-            | Submithost | Remotelogs | Remotes | Addfleet | Addhost | Forgetremote
-            | Remoteview | Reviewscale | Reviewfleet | Submitfleet | Cancelrollout
-            | Hostservice => {
+            Runtimeplan | Runtimeapply | Runtimeprogress | Setupfleet | Createfleet | Nodelist
+            | Provision | Reviewnode | Reviewhost | Submithost | Remotelogs | Remotes
+            | Addfleet | Addhost | Forgetremote | Remoteview | Reviewscale | Reviewfleet
+            | Submitfleet | Cancelrollout | Hostservice => {
                 if matches!(
                     req.op,
                     Remotes | Forgetremote | Addfleet | Addhost | Setupfleet | Nodelist

@@ -378,7 +378,8 @@ async fn incoming(
                     let local_port = {
                         let s = shared.read().unwrap();
                         ensure!(
-                            !s.world.leaving(&t.id.name)
+                            !s.upgrading
+                                && !s.world.leaving(&t.id.name)
                                 && s.health(&t.id.name).is_some_and(
                                     // An unrelated commit must not interrupt an existing
                                     // publication. The live listener and ready route are checked here.
@@ -421,6 +422,7 @@ async fn local(
 ) -> Result<(TcpStream, Arc<super::super::lease::Endpoint>)> {
     let (addr, pin) = {
         let s = shared.read().unwrap();
+        ensure!(!s.upgrading, "voter draining for upgrade");
         let lease = s.local.get(key).context("unknown replica")?;
         ensure!(lease.endpoint.ready(), "unready replica");
         // Do not open a new stream to an assignment retired by a handoff.
@@ -502,7 +504,15 @@ pub(super) async fn route(
         let Ok(permit) = bound.clone().try_acquire_owned() else {
             continue;
         };
-        let ingress = shared.as_ref().map(|s| s.read().unwrap().ingress.clone());
+        let ingress = if let Some(s) = &shared {
+            let state = s.read().unwrap();
+            if state.upgrading {
+                continue;
+            }
+            Some(state.ingress.clone())
+        } else {
+            None
+        };
         let mut targets: Vec<(String, Option<String>)> = match &shared {
             Some(shared) => {
                 let s = shared.read().unwrap();

@@ -2,7 +2,7 @@
 //! revision numbers. Paths, credentials and shell selectors stay native.
 use super::*;
 
-fn base(command: &Command) -> Command {
+pub(super) fn base(command: &Command) -> Command {
     let mut cli = Command::new(command.get_program());
     #[cfg(windows)]
     {
@@ -14,7 +14,7 @@ fn base(command: &Command) -> Command {
     cli
 }
 
-fn payload(cmd: &mut Command) -> Result<Vec<u8>> {
+pub(super) fn payload(cmd: &mut Command) -> Result<Vec<u8>> {
     let out = cmd.output()?;
     ensure!(
         out.status.success(),
@@ -130,6 +130,7 @@ impl Connections {
             info["peers"][&node] == address && info["serials"][&node] == serial,
             "Address changed. Review again."
         );
+        let pin = info["pin"].as_str().context("Missing operator pin")?;
         let ticket = payload(
             cli.arg("--ticket")
                 .arg(&node)
@@ -155,9 +156,13 @@ impl Connections {
             managed.insert(node.clone(), (alias.clone(), serial));
             self.save(profiles)?;
         }
+        if req.install {
+            runtime::bootstrap(&alias, &cli)?;
+        }
         ssh::provision(
             &alias,
             ticket,
+            pin,
             &node,
             address.as_str().context("Invalid peer")?,
             serial,

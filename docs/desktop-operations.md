@@ -1,14 +1,16 @@
 # Phase 7.6 · Create clusters, deploy and inspect
 
-Open **Remotes** in [Locker Desktop 0.2.9](desktop-install.md). Use the bundled operator CLI and matching Linux node packages. The standalone 0.2.2 CLI predates these features.
+Open **Remotes** in [Locker Desktop 0.2.10](desktop-install.md). Use the bundled operator CLI and matching Linux node packages. The standalone 0.2.2 CLI predates these features.
+
+Choose [Runtime](desktop-maintenance.md) to manage signed packages, automatic updates, rollback and startup.
 
 ## Prepare the machines
 
 Use Linux accounts that can run Locker rootless. Set up [the Linux runtime](install.md#linux) and a separate OpenSSH alias for each destination. Verify host keys independently and check batch login before opening Desktop. Desktop uses OpenSSH with strict host-key checking, no forwarding and no password prompts. The optional `LOCKER_SSH_CONFIG` selects an absolute OpenSSH config path.
 
-[Verify and unpack the signed node archive](native-fleet.md#1-prepare-three-nodes-and-an-operator) for each host. On a fresh account, run `mkdir -p "$HOME/.local/bin"` and `ln -s "$dest/locker" "$HOME/.local/bin/locker"` in the same shell. When upgrading, check the existing launcher first. Update the link to the new binary if it points to an older portable release. Verify `~/.local/bin/locker --version`, `~/.local/bin/locker node provision --help` and `~/.local/bin/locker local list` over SSH.
+Use **Add machine → Save machine**, then **Runtime → Install Locker**. For a cluster, **Start nodes** can install missing packages as it enrolls the machines. If you prefer to prepare the accounts yourself, [verify and unpack the signed node archive](native-fleet.md#1-prepare-three-nodes-and-an-operator) and point `~/.local/bin/locker` at the extracted binary.
 
-Desktop updates the operator machine. Upgrade servers separately. Back up the credentials and preserve each node’s existing state directory, journals and volumes. Restart one voter at a time with the new binary and its original state. Wait for it to rejoin and catch up before proceeding so the cluster keeps a majority.
+Back up the credentials and preserve each node’s state directory, journals and volumes. Desktop updates the operator machine by default. Enable daily server updates separately in **Runtime** for each connection.
 
 ## Run on one machine
 
@@ -43,7 +45,7 @@ command = ["sh", "-c", "while true; do echo working; sleep 5; done"]
 
 1. Choose **Create cluster**, select the file and check the roster and slots. Confirm to issue a private identity for the operator and one ticket per node. Creation and workload deployment are separate decisions.
 2. Back up the displayed credential folder securely, including the peer cache as it changes. The folder lives under Desktop's local profile. Keep private credentials out of source control. **Import cluster** opens an existing `operator.locker-id`.
-3. Enter each intended SSH alias, review the alias and IP pairs, then choose **Send tickets and start**. Only the node's own ticket goes to that machine. Leave a field blank to skip it. After a failure, use **Start nodes** on the saved cluster to retry with the original aliases. Never assign a single node identity to multiple machines.
+3. Enter each intended SSH alias, review the alias and IP pairs, check **Install signed Locker packages where missing**, then choose **Send tickets and start**. Only the node's own ticket goes to that machine. Leave a field blank to skip it. After a failure, use **Start nodes** on the saved cluster to retry with the original aliases. Never assign a single node identity to multiple machines.
 4. Open the cluster. Wait for a leader and a majority. Choose **Deploy project**, select the same file and review placement before applying. Use **Rollout** to follow progress and **Services** to confirm readiness. Each cluster is scoped to its enrolled project. The folder name must match.
 5. For later changes, use the same review flow. [Scale, storage and rollback](desktop-remotes.md#scale-and-deploy) continue to use the live cluster state. Preview transfers the resolved bundle to the leader. Protect the operator file as an administrative credential.
 
@@ -55,7 +57,7 @@ Select a node's name and **Preview removal** to review moves before applying. Ke
 
 Direct scaling and membership edits change the running configuration. Mirror them in `locker.toml` before deploying that file again. The review shows proposed membership differences.
 
-Desktop starts background processes under the SSH account. State and `node.log` live in `~/.locker/fleets/<operator fingerprint>/<node>-<serial>/`. This preview does not install a boot service. After a reboot, reopen **Start nodes** and use the same aliases, or restart `locker node serve --state` with the existing state directory. Servers whose SSH policy kills background processes at logout need a service manager.
+Desktop starts background processes under the SSH account. State and `node.log` live in `~/.locker/fleets/<operator fingerprint>/<node>-<serial>/`. Enable [Start at boot](desktop-maintenance.md#start-after-reboot) on hosts with systemd user services and lingering. Otherwise, reopen **Start nodes** with the same aliases after reboot.
 
 ## Read logs and open a shell
 

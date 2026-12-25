@@ -4,7 +4,7 @@ Locker ships the Rust CLI and its own Linux runtime for [Windows, Linux and macO
 
 ## Updates
 
-For the [Desktop preview](desktop-install.md), `locker install --desktop` selects a separate signed manifest. Subsequent updates keep the GUI, CLI and runtime together. The public Desktop feed is [locker-desktop-release.json](https://github.com/afj176/locker/releases/latest/download/locker-desktop-release.json). The v0.2.9 Desktop release carries the unchanged signed v0.2.2 standalone CLI manifest so existing CLI users stay on their own release.
+For the [Desktop preview](desktop-install.md), `locker install --desktop` selects a separate signed manifest. Subsequent updates keep the GUI, CLI and runtime together. The public Desktop feed is [locker-desktop-release.json](https://github.com/afj176/locker/releases/latest/download/locker-desktop-release.json). The Desktop manifest includes both Linux node packages for [remote maintenance](desktop-maintenance.md). The v0.2.10 Desktop release carries the unchanged signed v0.2.2 standalone CLI manifest so existing CLI users stay on their own release.
 
 ```sh
 locker update --status
