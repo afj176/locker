@@ -26,8 +26,15 @@ for cpu in x86_64 aarch64; do
     app="$dest/Locker Desktop.app"
     arch=$cpu
     if [ "$cpu" = aarch64 ]; then arch=arm64; fi
-    lipo -verify_arch "$arch" "$app/Contents/MacOS/locker-desktop"
-    lipo -verify_arch "$arch" "$dest/locker"
+    # -verify_arch consumes every subsequent argument as an architecture.
+    # Require exactly one slice of the requested CPU before using the identity.
+    for binary in "$app/Contents/MacOS/locker-desktop" "$dest/locker"; do
+        slices=$(lipo -archs "$binary")
+        if [ "$slices" != "$arch" ]; then
+            echo "Expected $arch, found $slices in $binary" >&2
+            exit 1
+        fi
+    done
     # The private umask strips execute bits required by Apple's distribution check.
     chmod 755 "$app/Contents/MacOS/locker-desktop" "$dest/locker"
     codesign --force --timestamp --options runtime --identifier wiki.locker.cli --sign "$DEVELOPER_ID_APPLICATION" "$dest/locker"
