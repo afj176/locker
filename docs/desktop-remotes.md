@@ -1,6 +1,6 @@
 # Desktop Remotes · Phase 7.10
 
-**New in 0.2.13** · [Global services](global-services.md) show the nodes that match. Use placement labels to change coverage. Update every voter before deploying a project with global services.
+[Global services](global-services.md) show the nodes that match. Use placement labels to change coverage. Update every voter before deploying a project with global services.
 
 The [Traffic tab](desktop-traffic.md) adds a local gateway, service demand and reviewed policy changes.
 
@@ -10,7 +10,7 @@ Use [Runtime](desktop-maintenance.md) to install Locker over SSH, schedule updat
 
 To set up a new cluster or deploy a project, start with [Create clusters, deploy and inspect](desktop-operations.md).
 
-Use [Locker Desktop 0.2.13](https://locker.wiki/#downloads) and [matching Linux nodes](native-fleet.md#1-prepare-three-nodes-and-an-operator). Each Desktop installer includes the operator CLI. The separate CLI-only channel remains on 0.2.2 for local projects.
+Use [Locker Desktop 0.2.14](https://locker.wiki/#downloads) and [matching Linux nodes](native-fleet.md#1-prepare-three-nodes-and-an-operator). Each Desktop installer includes the operator CLI. The separate CLI-only channel remains on 0.2.2 for local projects.
 
 ![Three voting nodes in the Remotes view of a sample cluster](../website/assets/remotes.webp)
 

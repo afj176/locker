@@ -1,6 +1,6 @@
 # Phase 7.6 · Create clusters, deploy and inspect
 
-Open **Remotes** in [Locker Desktop 0.2.13](desktop-install.md). Use the bundled operator CLI and matching Linux node packages. The standalone 0.2.2 CLI predates these features.
+Open **Remotes** in [Locker Desktop 0.2.14](desktop-install.md). Use the bundled operator CLI and matching Linux node packages. The standalone 0.2.2 CLI predates these features.
 
 Choose [Runtime](desktop-maintenance.md) to manage signed packages, automatic updates, rollback and startup.
 

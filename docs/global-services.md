@@ -2,7 +2,7 @@
 
 Use a global service to run an agent on each eligible machine in a native Locker cluster. A log forwarder or a node health reporter often fits this model. Other services in the same project can still use replicas or autoscaling.
 
-**Available in [Desktop 0.2.13](desktop-install.md).** Use the bundled CLI and [upgrade all Linux voters](desktop-maintenance.md) to 0.2.13 before deploying your first global service. Older releases cannot read a journal containing global assignments.
+**Available since 0.2.13.** Use the bundled CLI and [upgrade all Linux voters](desktop-maintenance.md) to the [current Desktop version](desktop-install.md) before deploying your first global service. Releases before 0.2.13 cannot read a journal containing global assignments.
 
 ## Try Lookout
 

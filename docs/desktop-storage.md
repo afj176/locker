@@ -1,6 +1,8 @@
 # Volume recovery in Desktop · Phase 7.8
 
-[Locker Desktop 0.2.13](desktop-install.md) can protect named volumes on a Linux machine or an enrolled cluster. Use the bundled CLI and [update the Linux runtime](desktop-maintenance.md) on every machine, including all cluster voters.
+[Locker Desktop 0.2.14](desktop-install.md) can protect named volumes on a Linux machine or an enrolled cluster. Use the bundled CLI and [update the Linux runtime](desktop-maintenance.md) on every machine, including all cluster voters.
+
+**Fixed in 0.2.14** · When a spare takes a write, the preferred owner can finish receiving its copy in the background. Locker checks the contents before counting that copy. If the count stays low, inspect the owner and run **Check & repair**. [How verification handles delayed writes](storage-resilience.md#late-writes-during-a-scrub)
 
 ## Choose a volume
 

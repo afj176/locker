@@ -24,7 +24,8 @@ test('the homepage leads with Locker and the handbook covers container tools', (
   }
 })
 test('Remotes has searchable setup guidance and signed node packages matching Desktop', () => {
-  assert.ok(load('index.html').includes('./docs/desktop/#global-services'))
+  assert.ok(load('index.html').includes('./docs/clusters/#storage-verification'))
+  assert.ok(load('index.html').includes('Fixed in '+desktopVersion))
   const desktop=docs.find(p=>p.path==='docs/desktop/')
   assert.ok(desktop.content.includes('operator.locker-id') && desktop.content.includes('openssh'))
   assert.ok(load('docs/desktop/index.html').includes('id="traffic"'))
@@ -39,6 +40,12 @@ test('Remotes has searchable setup guidance and signed node packages matching De
   for (const phrase of ['review upgrade','install signed locker packages','ready replicas','protecting quorum','repair damaged blocks']) assert.ok(clusters.content.includes(phrase),phrase)
   const page=load('docs/clusters/index.html')
   assert.ok(page.includes("docs/desktop-operations.md"))
+  assert.ok(page.includes('id="storage-verification"'))
+  assert.ok(page.includes('docs/storage-resilience.md#late-writes-during-a-scrub'))
+  assert.ok(clusters.content.includes('storage verification during writes'))
+  assert.ok(clusters.content.includes('upgrade every linux voter'))
+  assert.ok(load('docs/desktop/index.html').includes('../clusters/#storage-verification'))
+  assert.ok(load('docs/desktop/index.html').includes('before 0.2.13'))
   assert.ok(desktop.content.includes('import cluster') && desktop.content.includes('compose'))
   assert.ok(!page.includes('Review locker.toml') && !page.includes('Add cluster'))
   for(const cpu of ['aarch64','x86_64']) for(const ext of ['.tgz','.tgz.sig']){

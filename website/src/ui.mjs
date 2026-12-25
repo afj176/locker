@@ -44,7 +44,7 @@ export function examples(compact = false) {
       `<div class="step"><span>01</span><div><h2>Create a <code>${file}</code> file</h2>${snippet(text, id)}</div></div>`]
   ), 'Project format', compact)
 }
-export const desktopVersion = '0.2.13'
+export const desktopVersion = '0.2.14'
 const platforms = [
   ['windows', 'Windows', [['x86_64','x64']]],
   ['macos', 'macOS', [['aarch64','Apple silicon'],['x86_64','Intel']]],
@@ -76,7 +76,7 @@ export function home() {
       <section class="get" id="downloads">
         <div class="get-copy">
           <h2>Get Locker Desktop</h2>
-          <p>New in ${desktopVersion} · <a href="./docs/desktop/#global-services">Run one worker on every eligible node</a>. Global services follow your cluster as machines join and leave.</p>
+          <p>Fixed in ${desktopVersion} · <a href="./docs/clusters/#storage-verification">Storage verification</a> now keeps up with delayed writes during a disk scan.</p>
           ${downloads()}
           <div class="links"><a href="./docs/desktop/">Setup guide ${icon('arrow-right')}</a><a href="./docs/installation/">Prefer the CLI?</a></div>
         </div>

@@ -45,7 +45,7 @@ page(0, 'desktop','Locker Desktop','Get Locker Desktop',
   <p>Enable <strong>Start at boot</strong> on accounts with systemd user services and lingering. Cluster nodes reuse their original identities. Deploy standalone projects again after enabling startup. Desktop saves the resolved files and environment, including secrets, in a private file on that machine.</p>
   <p><a href="../clusters/#runtime">Review cluster upgrade requirements</a> · ${source('docs/desktop-maintenance.md','Full maintenance guide')}</p>
   <h2 id="global-services">Global services</h2>
-  <p>Run a log forwarder or health reporter once on each eligible machine. Update Desktop and every cluster voter to ${desktopVersion} first. Once a global service is in the journal, older voters cannot read it.</p>
+  <p>Run a log forwarder or health reporter once on each eligible machine. Use matching versions of Desktop and the Linux runtime. Voters running versions before 0.2.13 cannot read a journal that contains a global service.</p>
   ${snippet('[lookout]\nmode = "global"\nimage = "alpine:3.22"\ncommand = ["tail", "-f", "/dev/null"]','toml')}
   <p>Add the service to a native cluster project. Open <strong>Remotes → Deploy project</strong> and preview its placement. In <strong>Services</strong>, check <strong>Target nodes</strong>. If you see <strong>No matches</strong>, compare the requested labels and resources with the nodes in your cluster.</p>
   <img class="remote-example" loading="lazy" src="../../assets/global-services.webp" width="2120" height="1700" alt="Lookout has one worker on each of three nodes. A second global service has no matching nodes.">
@@ -59,6 +59,7 @@ page(0, 'desktop','Locker Desktop','Get Locker Desktop',
   <p><strong>Start here</strong> opens the configured ports on this computer. Check which networks can reach them. Keep Desktop running in the tray to serve requests. To close the local gateway while disconnected, choose <strong>All remotes → Stop here</strong> and confirm the project name.</p>
   <p>${source('docs/desktop-traffic.md','Gateway and traffic guide')} · <a href="#recovery">Back up and restore volumes</a></p>
   <h2 id="recovery">Back up and restore a volume</h2>
+  <p>Seeing fewer verified copies during a disk scan? <a href="../clusters/#storage-verification">Check storage verification</a> and update the Linux voters to match Desktop.</p>
   <p>In <strong>Remotes</strong>, update the Linux runtime on every machine to match Desktop. On a cluster, choose <strong>Storage</strong> and select the volume name. On a single machine, choose <strong>Manage</strong> under <strong>Named volumes</strong>.</p>
   <img class="remote-example" loading="lazy" src="../../assets/recovery.webp" width="2120" height="1272" alt="Snapshot history and hourly backups for an example ledger volume in Locker Desktop.">
   <p><strong>Snapshot</strong> saves a version on the machine or cluster. <strong>Back up now</strong> saves a copy on this computer. Pause application writes first if your data needs a consistent transaction boundary.</p>
@@ -166,7 +167,11 @@ page(1,'clusters','Clusters','Scale a service',
   <p>New voters drain active connections before restarting. The first upgrade from 0.2.9 cannot drain requests. Choose a quiet period for that switch. Direct node connections and terminals can disconnect. Back up persistent data before upgrading. <a href="../desktop/#runtime">Configure daily updates and startup</a>.</p>
   <h2>Check placement and health</h2>
   <p><strong>Nodes</strong> shows the elected leader, voting majority, placements and available resources. Select a machine to inspect its capacity and assigned replicas. If a connection drops, Desktop marks the last reading as disconnected and disables changes until it reconnects.</p>
+  <h2 id="storage-verification">Storage verification during writes</h2>
+  <p>Open <strong>Remotes</strong>, choose the cluster and select <strong>Storage</strong>. If a disk is slow, a spare node can save a write while the original owner catches up. In ${desktopVersion}, Locker checks each delayed block as it arrives. A replica counts as verified only when it has all the data needed for the reported version.</p>
+  <p>To get the fix across your cluster, <a href="#runtime">upgrade every Linux voter</a>. If the count stays low, check the affected node’s connection and free space.</p>
   <p><strong>Storage</strong> compares verified copies with the number required. Check the writer, warm standbys, snapshots and free disk space. Use <strong>Check &amp; repair</strong> to scan all storage owners and repair damaged blocks from healthy copies. Select a node to follow repair progress. <a href="../desktop/#recovery">Schedule backups and restore a volume</a>.</p>
+  <p>${source('docs/storage-resilience.md#late-writes-during-a-scrub','How verification works and how we tested it')}</p>
   <h2>Change the roster</h2>
   <p>After the first deployment, use <strong>Nodes → Add node</strong> to review and apply an invitation. Choose <strong>Start nodes</strong> to bring the new machine online. To remove a node, select its name and choose <strong>Preview removal</strong>. Check where its replicas will move. Keep at least three voters. Leave the view open while Desktop finishes cleanup. Copy roster changes into your local file before deploying it again.</p>
   <h2>Inspect a replica</h2>
