@@ -1,6 +1,8 @@
-# Locker Desktop · Phase 7.5
+# Locker Desktop · Phase 7.6
 
-[Locker Desktop 0.2.8](desktop-install.md) adds [Remotes](desktop-remotes.md) for standalone Linux machines and native Locker clusters. Inspect nodes, scale services, monitor distributed storage and follow rolling updates. Use the bundled operator CLI and matching Linux nodes.
+[Locker Desktop 0.2.9](desktop-install.md) can [create a cluster](desktop-operations.md), add and remove nodes, deploy projects to remote targets and open logs and terminals on individual containers.
+
+Use [Remotes](desktop-remotes.md) to inspect nodes, scale services, monitor distributed storage and follow rolling updates. Use the bundled operator CLI and matching Linux nodes.
 
 The local workspace includes an interactive terminal, a read-only file explorer, resource graphs and advanced log filters. [Explore the container tools](#container-tools).
 

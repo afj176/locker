@@ -1,6 +1,6 @@
 # Native fleets · Relay
 
-After enrollment, [Locker Desktop 0.2.8](desktop-remotes.md) can open the operator credential, show the machines and their replicas, monitor storage and apply reviewed changes.
+[Locker Desktop 0.2.9](desktop-operations.md) can enroll nodes over SSH, deploy a project, change the roster and inspect individual replicas. The CLI walkthrough below uses manual ticket delivery.
 
 Start with this three-node walkthrough. [Phase 6.2](membership.md) adds live expansion, removal and rebalancing to any fleet running matching builds.
 
@@ -12,24 +12,24 @@ For named HTTP routes, automatic TLS, request limits and weighted releases, see 
 
 [Relay](../examples/relay/locker.toml) runs a web service and an API across three Linux machines. Each web request resolves `api` inside the container and calls `http://api:8000/`. The response identifies both machines. When a replica moves, the service name stays the same.
 
-Use the operator CLI bundled with [Desktop 0.2.8](desktop-install.md) or the matching portable Linux archive. The standalone CLI channel at 0.2.2 predates native fleets.
+Use the operator CLI bundled with [Desktop 0.2.9](desktop-install.md) or the matching portable Linux archive. The standalone CLI channel at 0.2.2 predates native fleets.
 
 ## 1. Prepare three nodes and an operator
 
 Use three distinct [Linux hosts](install.md#linux) and ordinary user accounts. All three machines vote, run replicas and provide ingress. They need stable peer IPs, mutually reachable TCP ports, durable local state and either access to the image registry or preloaded images. The operator needs the CLI and connectivity to the three peer ports. The operator can run on Windows or Linux. Neither OpenSSH nor Docker participates in this workflow.
 
-Download the [Linux x64 archive](https://github.com/afj176/locker/releases/download/v0.2.8/locker-node-0.2.8-linux-x86_64.tgz) and [signature](https://github.com/afj176/locker/releases/download/v0.2.8/locker-node-0.2.8-linux-x86_64.tgz.sig), or the [Linux ARM64 archive](https://github.com/afj176/locker/releases/download/v0.2.8/locker-node-0.2.8-linux-aarch64.tgz) and [signature](https://github.com/afj176/locker/releases/download/v0.2.8/locker-node-0.2.8-linux-aarch64.tgz.sig). The archives contain the CLI, Linux runtime, image and project tools and networking helper. They run without a graphical session. Use a trusted checkout to check the [release public key](releases.md#verification-and-trust). Run the following from the checkout with the archive and its signature in your Downloads directory.
+Download the [Linux x64 archive](https://github.com/afj176/locker/releases/download/v0.2.9/locker-node-0.2.9-linux-x86_64.tgz) and [signature](https://github.com/afj176/locker/releases/download/v0.2.9/locker-node-0.2.9-linux-x86_64.tgz.sig), or the [Linux ARM64 archive](https://github.com/afj176/locker/releases/download/v0.2.9/locker-node-0.2.9-linux-aarch64.tgz) and [signature](https://github.com/afj176/locker/releases/download/v0.2.9/locker-node-0.2.9-linux-aarch64.tgz.sig). The archives contain the CLI, Linux runtime, image and project tools and networking helper. They run without a graphical session. Use a trusted checkout to check the [release public key](releases.md#verification-and-trust). Run the following from the checkout with the archive and its signature in your Downloads directory.
 
 ```sh
 set -eu
-file="$HOME/Downloads/locker-node-0.2.8-linux-$(uname -m).tgz"
-dest="$HOME/locker-node-0.2.8"
+file="$HOME/Downloads/locker-node-0.2.9-linux-$(uname -m).tgz"
+dest="$HOME/locker-node-0.2.9"
 mkdir "$dest"
 openssl rsa -RSAPublicKey_in -inform DER -in packaging/release-public.der -pubout -out "$dest/locker-public.pem"
 openssl dgst -sha256 -verify "$dest/locker-public.pem" -signature "$file.sig" \
   -sigopt rsa_padding_mode:pss -sigopt rsa_pss_saltlen:32 "$file"
 tar -xzf "$file" -C "$dest"
-test "$("$dest/locker" --version)" = "locker 0.2.8"
+test "$("$dest/locker" --version)" = "locker 0.2.9"
 "$dest/locker" run --builtin true
 export PATH="$dest:$PATH"
 ```
@@ -119,7 +119,7 @@ Run `locker down` to commit an empty workload. The node processes, identities, j
 - **Discovery.** Service names map to private virtual addresses in the workload's hosts file. A bridge routes declared container TCP ports to the node's service router. The router uses reported readiness to select a local replica or a mutually authenticated connection to another node. No external DNS server is required. This covers the declared TCP publications. There is no general overlay network, UDP discovery or cross-project DNS.
 - **Rollout.** The controller follows startup waves. Each candidate passes port readiness and configured health checks before promotion. Earlier replicas stay available for rollback. A later failure can roll back an already promoted candidate. The original generation drains existing connections for up to ten seconds. Requests can still fail during detection, especially when the only copy of a service disappears.
 
-[Phase 6.3](storage.md) introduced single-writer volumes and automatic checkpoints. [Phase 6.7](storage-engine.md) covers current capacity limits, block replication, automatic maintenance and recovery. Certificate rotation, remote log streaming, bind mounts and distributed builds remain open. The original [SSH mode](cluster.md) remains available when `cluster.peers` is absent.
+[Phase 6.3](storage.md) introduced single-writer volumes and automatic checkpoints. [Phase 6.7](storage-engine.md) covers current capacity limits, block replication, automatic maintenance and recovery. Desktop can [read recent logs and open a shell](desktop-operations.md#read-logs-and-open-a-shell) on a ready replica. Certificate rotation, bind mounts and distributed builds remain open. The original [SSH mode](cluster.md) remains available when `cluster.peers` is absent.
 
 ## Verification
 

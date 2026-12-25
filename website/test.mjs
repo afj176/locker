@@ -28,8 +28,11 @@ test('Remotes has searchable setup guidance and signed node packages matching De
   const desktop=docs.find(p=>p.path==='docs/desktop/')
   assert.ok(desktop.content.includes('operator.locker-id') && desktop.content.includes('openssh'))
   const clusters=docs.find(p=>p.path==='docs/clusters/')
-  for(const word of ['verified copies','preview placement','roll back','remotes']) assert.ok(clusters.content.includes(word),word)
+  for(const word of ['verified copies','preview placement','roll back','remotes','create cluster','preview removal','deploy project','start nodes','terminal']) assert.ok(clusters.content.includes(word),word)
   const page=load('docs/clusters/index.html')
+  assert.ok(page.includes("docs/desktop-operations.md"))
+  assert.ok(desktop.content.includes('import cluster') && desktop.content.includes('compose'))
+  assert.ok(!page.includes('Review locker.toml') && !page.includes('Add cluster'))
   for(const cpu of ['aarch64','x86_64']) for(const ext of ['.tgz','.tgz.sig']){
     assert.ok(page.includes('/download/v'+desktopVersion+'/locker-node-'+desktopVersion+'-linux-'+cpu+ext+'"'))
   }

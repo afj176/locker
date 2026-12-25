@@ -15,6 +15,7 @@
   <script defer src="app.js"></script>
   <script defer src="library.js"></script>
   <script defer src="remote.js"></script>
+  <script defer src="provision.js"></script>
   <script defer src="tools.js"></script>
   <script defer src="graphs.js"></script>
   <script defer src="filters.js"></script>
@@ -109,6 +110,8 @@
         <label class="filter"><select id="filter" aria-label="Filter by service"><option value="">All services</option></select><i data-icon="caret-down"></i></label>
         <label class="filter" hidden><select id="target" aria-label="Target container"></select><i data-icon="caret-down"></i></label>
         <div class="tools">
+          <strong id="remote-target" hidden></strong>
+          <button data-act="stopwatch" hidden aria-label="Close remote tools" title="Close remote tools">×</button>
           <button data-act="search" title="Search and filter logs (Ctrl+F)" aria-label="Search and filter logs"><i data-icon="magnifying-glass"></i></button>
           <button data-act="pause" title="Pause logs" aria-label="Pause logs"><i data-icon="pause"></i></button>
           <button id="shell" hidden>Open shell</button>

@@ -28,7 +28,7 @@ fn identifier(name: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'_' | b'-'))
 }
 
-fn run(alias: &str, args: &[&str]) -> Result<Vec<u8>> {
+fn command(alias: &str) -> Result<Command> {
     validate_alias(alias)?;
     let mut ssh = Command::new("ssh");
     #[cfg(windows)]
@@ -50,6 +50,8 @@ fn run(alias: &str, args: &[&str]) -> Result<Vec<u8>> {
         "-oBatchMode=yes",
         "-oStrictHostKeyChecking=yes",
         "-oConnectTimeout=5",
+        "-oServerAliveInterval=5",
+        "-oServerAliveCountMax=2",
         "-oClearAllForwardings=yes",
         "-oControlPath=none",
         "-oPermitLocalCommand=no",
@@ -59,13 +61,23 @@ fn run(alias: &str, args: &[&str]) -> Result<Vec<u8>> {
         alias,
         r#"unset LOCKER_FLEET_IDENTITY; LOCKER_NO_UPDATE=1 exec "$HOME/.local/bin/locker""#,
     ]);
-    ssh.args(args);
-    let mut child = ssh
-        .stdin(Stdio::null())
+    Ok(ssh)
+}
+
+fn run(alias: &str, args: &[&str]) -> Result<Vec<u8>> {
+    exchange(alias, args, vec![], 12)
+}
+
+fn exchange(alias: &str, args: &[&str], body: Vec<u8>, seconds: u64) -> Result<Vec<u8>> {
+    let mut child = command(alias)?
+        .args(args)
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .context("Install the OpenSSH client to connect a remote host")?;
+    let mut stdin = child.stdin.take().unwrap();
+    let writer = thread::spawn(move || std::io::Write::write_all(&mut stdin, &body));
     let reader = |stream: Box<dyn Read + Send>, limit: u64| {
         thread::spawn(move || {
             let mut buf = Vec::new();
@@ -81,7 +93,7 @@ fn run(alias: &str, args: &[&str]) -> Result<Vec<u8>> {
         if let Some(status) = child.try_wait()? {
             break status;
         }
-        if start.elapsed() > Duration::from_secs(12) {
+        if start.elapsed() > Duration::from_secs(seconds) {
             let _ = child.kill();
             let _ = child.wait();
             bail!("SSH timed out. Check the remote state before retrying.")
@@ -100,6 +112,9 @@ fn run(alias: &str, args: &[&str]) -> Result<Vec<u8>> {
             .take(700)
             .collect::<String>()
     );
+    writer
+        .join()
+        .map_err(|_| anyhow::anyhow!("SSH request failed"))??;
     stdout
         .join()
         .map_err(|_| anyhow::anyhow!("SSH response stream failed"))?
@@ -177,9 +192,106 @@ pub(super) fn control(alias: &str, view: &Value, req: &Request) -> Result<Value>
     Ok(Value::Null)
 }
 
+pub(super) fn retire(alias: &str, pin: &str, name: &str, id: u64) -> Result<()> {
+    let data: Value = serde_json::from_slice(&exchange(
+        alias,
+        &["node", "retire"],
+        serde_json::to_vec(&(pin, name, id))?,
+        12,
+    )?)?;
+    ensure!(
+        data["retired"] == name && data["serial"] == id,
+        "Unexpected retirement reply"
+    );
+    Ok(())
+}
+
+pub(super) fn provision(
+    alias: &str,
+    ticket: Vec<u8>,
+    name: &str,
+    address: &str,
+    serial: u64,
+) -> Result<()> {
+    let data: Value =
+        serde_json::from_slice(&exchange(alias, &["node", "provision"], ticket, 20)?)?;
+    ensure!(
+        data["started"] == name && data["address"] == address && data["serial"] == serial,
+        "Unexpected node response"
+    );
+    Ok(())
+}
+
+pub(super) fn deploy(alias: &str, bytes: Vec<u8>, review: Option<&str>) -> Result<Value> {
+    let mut args = vec!["local", "receive"];
+    let expect;
+    if let Some(token) = review {
+        ensure!(
+            token.len() == 43
+                && token
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b)),
+            "Invalid remote review"
+        );
+        expect = format!("--expect={token}");
+        args.push(&expect);
+    }
+    Ok(serde_json::from_slice(&exchange(
+        alias,
+        &args,
+        bytes,
+        if review.is_some() { 240 } else { 30 },
+    )?)?)
+}
+
+pub(super) fn logs(alias: &str, view: &Value, project: &str, name: &str) -> Result<Value> {
+    let old = selected(view, project, name)?;
+    let data: Value = serde_json::from_slice(&run(alias, &["inspect", "-p", project, "--logs"])?)?;
+    ensure!(data["project"] == project, "Wrong project");
+    let row = data["instances"]
+        .as_array()
+        .and_then(|v| v.iter().find(|s| s["name"] == name))
+        .context("Instance unavailable")?;
+    ensure!(
+        row["tools"] == old["tools"] && row["pid"] == old["pid"],
+        "Instance changed. Refresh and reopen."
+    );
+    Ok(
+        json!({"launch":row["tools"],"log":row["log"],"log_end":row["log_end"],"log_error":row["log_error"]}),
+    )
+}
+
+pub(super) fn terminal(
+    alias: &str,
+    view: &Value,
+    project: &str,
+    name: &str,
+    launch: &str,
+) -> Result<Command> {
+    let item = selected(view, project, name)?;
+    ensure!(
+        item["tools"] == launch
+            && launch
+                .strip_prefix("desk-")
+                .is_some_and(|id| id.len() == 24 && id.bytes().all(|b| b.is_ascii_alphanumeric())),
+        "Refresh the running instance first"
+    );
+    let mut cmd = command(alias)?;
+    cmd.args(["local", "tools", project, name, launch]);
+    Ok(cmd)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn refuses_untrusted_operands_before_spawning_ssh() {
+        let v = json!({"instances":[{"project":"ok","name":"web","tools":"desk-not valid"}]});
+        assert!(terminal("demo", &v, "ok", "web", "desk-not valid").is_err());
+        assert!(terminal("demo", &v, "bad", "web", "desk-not valid").is_err());
+        assert!(deploy("demo", vec![], Some("-bad")).is_err());
+    }
+
     #[test]
     fn accepts_only_single_aliases_and_scoped_targets() {
         assert!(validate_alias("qa-node.1").is_ok());

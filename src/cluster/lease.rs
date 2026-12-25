@@ -53,6 +53,8 @@ impl Endpoint {
 }
 
 pub(super) struct Lease {
+    #[cfg(target_os = "linux")]
+    pub console: Option<tempfile::TempDir>,
     pub node: String,
     pub endpoint: Arc<Endpoint>,
     child: Child,
@@ -189,12 +191,22 @@ impl Lease {
         );
         let mut wire = (payload.len() as u32).to_le_bytes().to_vec();
         wire.extend(payload);
+        // The node owns this private directory. Nothing from the workload or
+        // the operator supplies an on-host path.
+        let console = native
+            .then(|| {
+                tempfile::Builder::new()
+                    .prefix("locker-io-")
+                    .tempdir_in("/tmp")
+            })
+            .transpose()?;
         let mut program = if native {
             let links = serde_json::to_vec(&discovery)?;
             wire.extend((links.len() as u32).to_le_bytes());
             wire.extend(links);
             let mut local = Command::new(std::env::current_exe()?.with_file_name("locker-project"));
             local
+                .env("LOCKER_LEASE_CONSOLE", console.as_ref().unwrap().path())
                 .env_remove("LOCKER_VOLUME_SOCKET")
                 .env_remove("LOCKER_STANDBY");
             if warm {
@@ -312,6 +324,8 @@ impl Lease {
         Ok(Prepared {
             gate: warm.then_some(gate),
             lease: Self {
+                #[cfg(target_os = "linux")]
+                console,
                 node: node.into(),
                 endpoint,
                 child,

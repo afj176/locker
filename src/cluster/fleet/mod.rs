@@ -52,7 +52,7 @@ fn digest(bytes: &[u8]) -> String {
 #[derive(clap::Subcommand)]
 pub(crate) enum Fleet {
     /// Read the operator dashboard or review and submit a guarded change as JSON
-    Console(console::Options),
+    Console(Box<console::Options>),
     /// Inspect live replica traffic and autoscaling decisions
     Traffic {
         #[arg(short = 'f', long)]
@@ -109,6 +109,11 @@ pub(crate) enum Fleet {
 }
 #[derive(clap::Subcommand)]
 pub(crate) enum Node {
+    /// Install a ticket from standard input and start its persistent Linux voter
+    Provision,
+    /// Release the listener of one already-removed Desktop-managed incarnation
+    #[command(hide = true)]
+    Retire,
     /// Install a provisioned identity into an empty state directory
     Join {
         #[arg(long)]
@@ -135,6 +140,18 @@ fn runtime() -> Result<tokio::runtime::Runtime> {
 
 pub(crate) fn node(op: Node) -> Result<u8> {
     match op {
+        Node::Retire => {
+            #[cfg(target_os = "linux")]
+            return identity::retire_managed();
+            #[cfg(not(target_os = "linux"))]
+            bail!("Native worker nodes require Linux");
+        }
+        Node::Provision => {
+            #[cfg(target_os = "linux")]
+            return identity::start_managed();
+            #[cfg(not(target_os = "linux"))]
+            bail!("Native worker nodes require Linux");
+        }
         Node::Join { ticket, state } => identity::join(&ticket, &state)?,
         Node::Serve { state, bind } => {
             ensure!(
@@ -166,7 +183,20 @@ pub(crate) fn node(op: Node) -> Result<u8> {
                 eprintln!("Locker / {}   node {}   {addr}", t.id.project, t.id.name);
                 tokio::spawn(wire::serve(listener, t.clone(), shared.clone(), tx));
                 tokio::spawn(worker::run(t.clone(), shared.clone()));
-                quorum::run(t, &state, shared, rx, out).await
+                if !state.join("desktop-managed").is_file() {
+                    return quorum::run(t, &state, shared, rx, out).await;
+                }
+                let run = quorum::run(t, &state, shared, rx, out);
+                tokio::pin!(run);
+                loop {
+                    if let Ok(result) = tokio::time::timeout(Duration::from_secs(1), &mut run).await
+                    {
+                        return result;
+                    }
+                    if state.join("retired").is_file() {
+                        return Ok(());
+                    }
+                }
             })?;
         }
     }
@@ -180,7 +210,7 @@ pub(crate) fn fleet(op: Fleet) -> Result<u8> {
         _ => None,
     };
     let (file, name, out) = match op {
-        Fleet::Console(options) => return console::run(options),
+        Fleet::Console(options) => return console::run(*options),
         Fleet::Traffic {
             file,
             project,

@@ -47,7 +47,9 @@ function showTool() {
   const log = toolView === 'logs', shell = toolView === 'terminal';
   for (const b of all('[data-tool]')) b.setAttribute('aria-pressed',String(b.dataset.tool === toolView));
   $('[data-act=pause]').hidden = $('[data-act=search]').hidden = $('#filter').parentElement.hidden = !log;
-  picker.parentElement.hidden = log || !picker.options.length;
+  const watching = page==='remotes';
+  picker.parentElement.hidden = log || !picker.options.length || watching;
+  if(watching) $('#filter').parentElement.hidden = true;
   $('#filters').hidden = !log || !filtersOpen || collapsed;
   lines.hidden = !log || collapsed;
   const available = !!(target?.pid && target.tools);
@@ -127,7 +129,8 @@ async function openTerminal() {
   };
   // Keep input ordered across startup, resize and multi-line pastes.
   // The native IPC limit is 8192 bytes including JSON escapes.
-  const ready = request('terminal',address());
+  const ready = page==='remotes' ?
+    request('remoteterm',{index:remote.index, revision:target.tools}) : request('terminal',address());
   let writes = ready.then(revision=>{
     t.revision = revision;
     if (terminal !== t) return request('termclose',{revision}).catch(()=>{});

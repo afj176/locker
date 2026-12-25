@@ -172,9 +172,13 @@ function drawer() {
   logs.classList.toggle('collapsed', collapsed);
   logs.classList.toggle('max', expanded);
   $('#workspace').hidden = !!page || expanded;
-  logs.hidden = !!page;
+  const watching = page==='remotes' && !!remote.watch;
+  logs.hidden = !!page && !watching;
+  $('#remote-target').hidden = $('[data-act=stopwatch]').hidden = !watching;
+  $('[data-tool=files]').hidden = watching;
+  if (watching) $('#remote-target').textContent = $('#remote-target').title = remote.watch.label;
   $('#catalog').hidden = !page || page === 'remotes';
-  $('#remotes').hidden = page !== 'remotes';
+  $('#remotes').hidden = page !== 'remotes' || expanded;
   $('#runtime-label').textContent = page === 'remotes' ? 'Remote' : 'Local runtime';
   $('#toggle').setAttribute('aria-expanded', String(!collapsed));
   $('#toggle').innerHTML = icon(collapsed ? 'caret-up' : 'caret-down');
@@ -230,7 +234,7 @@ function ingest(data) {
     }
     if (s.log == null) continue;
     const tail = logged.get(s.name);
-    const recreated = tail && s.pid && s.pid !== tail.pid && !s.restarts && !plan.steps.flat().find(r=>r.name === s.name)?.rolling;
+    const recreated = tail && s.pid && s.pid !== tail.pid && !s.restarts && !plan?.steps.flat().find(r=>r.name === s.name)?.rolling;
     const offset = recreated ? 0 : tail?.end ?? 0;
     logged.set(s.name, {end:s.log_end, pid:s.pid ?? tail?.pid});
     if (offset === s.log_end) continue;
@@ -389,7 +393,7 @@ async function perform(message, work) {
   notice(message);
   try {
     await work(token);
-    notice();
+    if(!operationError)notice();
   } catch (e) {
     operationError = true;
     showError(e);
@@ -406,6 +410,7 @@ async function openProjects(token, op, index) {
     paths = next.paths;
     inventory = undefined;
   }
+  if(page==='remotes')stopWatch();
   page = next.remote ? 'remotes' : next.overview ? 'projects' : '';
   plan = preview = live = undefined;
   if (detached) plan = {project:next,steps:[]};
@@ -457,7 +462,7 @@ document.addEventListener('click', event => {
     drawer();
     if (op === 'search' && filtersOpen) $('#search').focus();
     renderLogs(true);
-    if (!page && !paused && !collapsed) poll();
+    if ((!page || page==='remotes' && remote.watch) && !paused && !collapsed) poll();
     return;
   }
   if (working) return;
@@ -481,7 +486,7 @@ document.addEventListener('keydown', e => {
   const op = ({o:'pick',l:'toggle',f:'search'})[e.key.toLowerCase()];
   if (page && page!=='remotes' && op==='search') {e.preventDefault(); $('#find').focus(); return}
   if (!page && op==='search' && !$('#filters').hidden) {e.preventDefault(); $('#search').focus(); $('#search').select(); return}
-  if (op && (op==='pick' || !page)) {e.preventDefault(); $('[data-act="'+op+'"]').click()}
+  if (op && (op==='pick' || !page || page==='remotes' && remote.watch)) {e.preventDefault(); $('[data-act="'+op+'"]').click()}
 });
 document.addEventListener('visibilitychange', () => document.hidden ? clearTimeout(timer) : poll());
 icons();

@@ -1,0 +1,13 @@
+[cluster.nodes]
+atlas=3
+birch=3
+cedar=3
+[cluster.peers]
+atlas="127.0.0.1:28671"
+birch="127.0.0.1:28672"
+cedar="127.0.0.1:28673"
+[worker]
+image="alpine:3.22"
+replicas=4
+rolling=true
+command=["sh","-c","echo hello-remote-76; exec sleep 1600"]

@@ -1,6 +1,7 @@
 //! One guest round trip, regardless of the number of open projects.
 //! Resolve Desktop's saved paths on the host. Never transfer files or env
 //! values to the guest just to display the project list.
+mod transfer;
 use super::{PROJECT, launch, linux_command, load_project};
 use anyhow::{Context, Result, ensure};
 use clap::Subcommand;
@@ -9,6 +10,13 @@ use std::path::PathBuf;
 
 #[derive(Subcommand)]
 pub enum Command {
+    #[command(hide = true)]
+    Pack { file: PathBuf },
+    #[command(hide = true)]
+    Receive {
+        #[arg(long)]
+        expect: Option<String>,
+    },
     // Desktop retains only the revision internally, so an env_file edit
     // invalidates the review without disclosing the environment to the UI.
     #[command(hide = true)]
@@ -54,6 +62,8 @@ pub enum Command {
 
 pub fn run(command: Command) -> Result<u8> {
     let args = match command {
+        Command::Pack { file } => return transfer::pack(&file),
+        Command::Receive { expect } => return transfer::receive(expect),
         Command::Tools {
             project,
             instance,

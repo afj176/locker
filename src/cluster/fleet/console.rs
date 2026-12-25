@@ -7,6 +7,29 @@ use state::Data;
 
 #[derive(clap::Args)]
 pub(crate) struct Options {
+    /// Check a new project before issuing credentials
+    #[arg(long, conflicts_with_all=["identity_info","file","scale","storage","cancel","add_node","remove_node","ticket","task"])]
+    setup: Option<PathBuf>,
+    #[arg(long,requires_all=["setup","expect"])]
+    out: Option<PathBuf>,
+    #[arg(long, requires = "pin", hide = true)]
+    ticket: Option<String>,
+    #[arg(long, requires = "ticket", hide = true)]
+    serial: Option<u64>,
+    #[arg(long,requires_all=["pin","node"],allow_hyphen_values=true,hide=true)]
+    task: Option<String>,
+    #[arg(long, requires = "task", hide = true)]
+    node: Option<String>,
+    #[arg(long, requires = "task", allow_hyphen_values = true, hide = true)]
+    shell: Option<String>,
+    #[arg(long,requires_all=["address","slots"],conflicts_with_all=["file","scale","remove_node","storage","cancel"])]
+    add_node: Option<String>,
+    #[arg(long, requires = "add_node")]
+    address: Option<std::net::SocketAddr>,
+    #[arg(long,requires="add_node",value_parser=clap::value_parser!(u16).range(1..=64))]
+    slots: Option<u16>,
+    #[arg(long,conflicts_with_all=["file","scale","storage","cancel"])]
+    remove_node: Option<String>,
     /// Identify an operator file locally without contacting peers
     #[arg(long, conflicts_with_all=["storage","file","scale","cancel","expect"])]
     identity_info: bool,
@@ -35,13 +58,51 @@ pub(crate) struct Options {
 #[derive(Serialize, Deserialize)]
 pub(super) enum Proposal {
     Deploy(Box<Deployment>),
-    Scale { service: String, replicas: u16 },
+    Scale {
+        service: String,
+        replicas: u16,
+    },
+    Member {
+        name: String,
+        add: Option<(std::net::SocketAddr, u16)>,
+    },
 }
 
 impl Proposal {
     pub fn resolve(self, s: &Data) -> Result<Box<Deployment>> {
         match self {
             Self::Deploy(d) => Ok(d),
+            Self::Member { name, add } => {
+                let old = &s
+                    .world
+                    .active
+                    .as_ref()
+                    .context("Deploy a project first")?
+                    .deployment;
+                let mut cluster = old.cluster.clone();
+                if let Some((addr, slots)) = add {
+                    ensure!(
+                        !cluster.nodes.contains_key(&name),
+                        "Node already configured"
+                    );
+                    cluster.peers.insert(name.clone(), addr);
+                    cluster.nodes.insert(name, slots);
+                } else {
+                    ensure!(cluster.nodes.remove(&name).is_some(), "Unknown node");
+                    cluster.peers.remove(&name);
+                    cluster.capacity.remove(&name);
+                    cluster.storage_nodes.remove(&name);
+                }
+                cluster.validate(&old.bundle.project)?;
+                Ok(Box::new(Deployment {
+                    cluster,
+                    bundle: Bundle {
+                        project: scaling::resize(&old.bundle.project, &BTreeMap::new())?,
+                        files: old.bundle.files.clone(),
+                        bind_root: old.bundle.bind_root.clone(),
+                    },
+                }))
+            }
             Self::Scale { service, replicas } => {
                 let old = &s
                     .world
@@ -131,7 +192,7 @@ pub(super) fn snapshot(s: &Data, roster: &Roster, t: &Transport, problem: Option
             "voter"
         };
         let config = desired.map(|r| &r.deployment.cluster);
-        nodes.push(json!({"name":name,"address":p.addr,"online":h.is_some(),"role":role,
+        nodes.push(json!({"name":name,"serial":p.id,"address":p.addr,"online":h.is_some(),"role":role,
             "leader":name==&t.id.name,"budget":h.map(|v|v.budget),"applied":h.map(|v|v.applied),
             "slots":config.and_then(|c|c.nodes.get(name)), "limits":config.and_then(|c|c.capacity.get(name)),
             "pressure":h.is_some_and(|v|v.budget.pressure),"integrity_alert":h.is_some_and(|v|v.storage.last_error.is_some())}));
@@ -157,7 +218,7 @@ pub(super) fn snapshot(s: &Data, roster: &Roster, t: &Transport, problem: Option
             };
             tasks.push(
                 json!({"service":task.slot.service,"number":task.slot.number,
-                "node":task.node,"ready":s.ready(task),"step":step}),
+                "node":task.node,"key":task.key,"ready":s.ready(task),"step":step}),
             );
         }
     }
@@ -191,7 +252,9 @@ async fn run_connected(t: &Transport, options: Options) -> Result<Value> {
     let mut leader = None;
     let project = &t.id.project;
     if options.identity_info {
-        return Ok(json!({"version":1,"project":project,"pin":t.operator_pin()}));
+        return Ok(
+            json!({"version":1,"project":project,"pin":t.operator_pin(),"peers":t.directory().addresses(),"serials":t.directory().members.iter().map(|(n,p)|(n,p.id)).collect::<BTreeMap<_,_>>()}),
+        );
     }
     if let Some(expect) = options.cancel {
         ensure!(
@@ -223,6 +286,16 @@ async fn run_connected(t: &Transport, options: Options) -> Result<Value> {
         cluster.chaos = None;
         cluster.availability = None;
         Proposal::Deploy(Box::new(Deployment { bundle, cluster }))
+    } else if let Some(name) = options.add_node {
+        Proposal::Member {
+            name,
+            add: Some((
+                options.address.context("Enter a peer address")?,
+                options.slots.context("Enter slot count")?,
+            )),
+        }
+    } else if let Some(name) = options.remove_node {
+        Proposal::Member { name, add: None }
     } else if let Some(service) = options.scale {
         Proposal::Scale {
             service,
@@ -279,13 +352,13 @@ async fn run_connected(t: &Transport, options: Options) -> Result<Value> {
         ..
     } = &mut req
     {
-        if let Proposal::Deploy(d) = change {
+        if matches!(change, Proposal::Deploy(_) | Proposal::Member { .. }) {
             query(t, &Request::Status, &mut leader).await?;
             ensure!(
                 review["epoch"] == t.directory().epoch,
                 "Membership changed. Review again."
             );
-            *additions = t.invite(&d.cluster)?;
+            *additions = t.invite_peers(&serde_json::from_value(review["peers"].clone())?)?;
         }
         *expect = Some(token);
     }
@@ -297,6 +370,30 @@ async fn run_connected(t: &Transport, options: Options) -> Result<Value> {
 }
 
 pub(super) fn run(options: Options) -> Result<u8> {
+    if let Some(file) = options.setup {
+        ensure!(
+            file.extension()
+                .is_some_and(|v| v.eq_ignore_ascii_case("toml")),
+            "Select a native locker.toml"
+        );
+        let (bundle, spec, _) = crate::bundle_project(&file, None, None, true)?;
+        let spec = spec.context("Select a project with [cluster.nodes] and [cluster.peers]")?;
+        ensure!(!spec.peers.is_empty(), "Add [cluster.peers] first");
+        schedule::place(&bundle.project, &spec, None, &Placement::new())?;
+        let review = digest(&serde_json::to_vec(&(&bundle, &spec))?);
+        if let Some(out) = options.out {
+            ensure!(
+                options.expect.as_ref() == Some(&review),
+                "Project changed. Preview setup again."
+            );
+            identity::create(&out, bundle.project.name(), &spec)?;
+        }
+        println!(
+            "{}",
+            json!({"version":1,"project":bundle.project.name(),"peers":spec.peers,"slots":spec.nodes,"review":review})
+        );
+        return Ok(0);
+    }
     let file =
         credentials().context("Select an operator.locker-id or set LOCKER_FLEET_IDENTITY")?;
     let t = Transport::load(&file, true)?;
@@ -307,6 +404,24 @@ pub(super) fn run(options: Options) -> Result<u8> {
             .is_none_or(|pin| pin == t.operator_pin()),
         "Operator identity changed. Reconnect the fleet."
     );
-    println!("{}", runtime()?.block_on(run_connected(&t, options))?);
+    if let Some(name) = options.ticket {
+        use std::io::Write;
+        std::io::stdout()
+            .write_all(&t.ticket(&name, options.serial.context("Missing ticket serial")?)?)?;
+    } else if let Some(key) = options.task {
+        if let Some(data) = runtime()?.block_on(wire::replica_tools(
+            &t,
+            &options.node.context("Missing node")?,
+            &key,
+            options.shell,
+        ))? {
+            println!(
+                "{}",
+                json!({"version":1,"project":t.id.project,"tools":data})
+            );
+        }
+    } else {
+        println!("{}", runtime()?.block_on(run_connected(&t, options))?);
+    }
     Ok(0)
 }

@@ -1,6 +1,8 @@
-# Desktop Remotes · Phase 7.5
+# Desktop Remotes · Phase 7.6
 
-Use [Locker Desktop 0.2.8](https://locker.wiki/#downloads) and [matching Linux nodes](native-fleet.md#1-prepare-three-nodes-and-an-operator). Each Desktop installer includes the operator CLI. The separate CLI-only channel remains on 0.2.2 for local projects.
+To set up a new cluster or deploy a project, start with [Create clusters, deploy and inspect](desktop-operations.md).
+
+Use [Locker Desktop 0.2.9](https://locker.wiki/#downloads) and [matching Linux nodes](native-fleet.md#1-prepare-three-nodes-and-an-operator). Each Desktop installer includes the operator CLI. The separate CLI-only channel remains on 0.2.2 for local projects.
 
 ![Three voting nodes in the Remotes view of a sample cluster](../website/assets/remotes.webp)
 
@@ -8,18 +10,18 @@ Choose **Remotes** in the sidebar. Select a saved connection to start monitoring
 
 ## Connect a Linux machine
 
-1. Install Locker for a regular Linux user. For a fresh headless host, [verify and unpack the matching archive](native-fleet.md#1-prepare-three-nodes-and-an-operator), create `~/.local/bin` if needed and link the extracted executable with `ln -s "$dest/locker" "$HOME/.local/bin/locker"`. Keep an existing launcher in place if one is already installed. Confirm that `~/.local/bin/locker local list` works there.
+1. Install Locker for a regular Linux user. [Verify and unpack the matching archive](native-fleet.md#1-prepare-three-nodes-and-an-operator), then [configure the SSH account](desktop-operations.md#prepare-the-machines). Check that `~/.local/bin/locker --version` prints `locker 0.2.9` and `~/.local/bin/locker local list` succeeds.
 2. Configure a dedicated alias in your OpenSSH config. Set the hostname, user, key and optional port there. Verify the server's host key independently and ensure that batch authentication works. Keep the alias free of custom commands. The SSH client must be available to Desktop. An absolute `LOCKER_SSH_CONFIG` path selects a separate client config.
 3. Choose **Add machine**, enter the alias, then **Save machine → Open**. Desktop uses strict known-host checks, disables agent and port forwarding, and never asks for a password or private key.
 4. Inspect projects, instances, state, memory and task counts. The header shows image and volume counts. Choose **Stop**, **Start** or **Restart** on one instance. Confirm the machine, project and service. Desktop checks the inventory again before sending the command. This is a preflight check. Another operator can still change the target between that check and execution.
 
-SSH controls are for existing local supervisors on that host. The older [SSH fleet manager](cluster.md), remote shells, remote container files and remote log streaming remain outside this view.
+Use **Deploy project** to preview a native or Compose deployment. Choose **Logs** on a running instance to filter its output or open **Terminal**. The older [SSH fleet manager](cluster.md) and remote file browsing remain outside this view.
 
 ## Connect an enrolled cluster
 
-Use the [native fleet walkthrough](native-fleet.md) to issue private identities and run at least three voting nodes. Complete enrollment on the machines with the CLI. Keep `operator.locker-id` in a private, writable directory on your computer. Each operator has administrative access to the enrolled project.
+Create a cluster in [Desktop](desktop-operations.md#create-a-native-cluster) or use the [native fleet walkthrough](native-fleet.md) to enroll at least three voting nodes with the CLI. Keep `operator.locker-id` in a private, writable directory on your computer. Each operator has administrative access to the enrolled project.
 
-Choose **Add cluster**, select that operator file, and open the saved cluster. You can also pass its path as the sole Desktop launch argument. The bridge stores the path, project and public fingerprint in the local profile. The CLI reads the private key and contacts the fleet directly over mutual TLS. It maintains a peer cache beside the operator file. Reconnect explicitly if the credential changes.
+Choose **Import cluster**, select the operator file and open the saved cluster. You can also pass its path as the sole Desktop launch argument. The bridge stores the path, project and public fingerprint in the local profile. The CLI reads the private key and contacts the fleet directly over mutual TLS. It maintains a peer cache beside the operator file. Reconnect explicitly if the credential changes.
 
 | View | What to check |
 | --- | --- |
@@ -34,9 +36,9 @@ Only the open target is polled. Storage verification runs on the Storage tab. Th
 
 **Scale a running service.** On **Services**, choose **Scale**, set a target between 1 and 64 and select **Preview placement**. Check additions, moves and removals before **Apply changes**. The leader validates available resources, placement labels, slots and total replica limits. Scaling uses the committed workload. It leaves your local file untouched. Update the file to retain that count on the next file deployment. Single-writer volumes stay at one replica. Change automatic scaling bounds in `locker.toml`.
 
-**Roll out a file.** Choose **Review locker.toml** and select a trusted native project with `cluster.peers`. Its project directory name must match the operator's enrolled project. Review sends the resolved bundle, including environment and declared files, to the elected manager. The view lists affected replicas, images, placements and membership changes. The CLI reads the bundle again before applying. The leader checks the reviewed workload, placement, operator, membership epoch, term and deployment revision. If any change, review again. Allow extra capacity for overlapping generations.
+**Roll out a file.** Choose **Deploy project** and select a trusted native project with `cluster.peers`. Its project directory name must match the operator's enrolled project. Review sends the resolved bundle, including environment and declared files, to the elected manager. The view lists affected replicas, images, placements and membership changes. The CLI reads the bundle again before applying. The leader checks the reviewed workload, placement, operator, membership epoch, term and deployment revision. If any change, review again. Allow extra capacity for overlapping generations.
 
-**Change machines.** Edit the roster and matching capacity entries in the file. Review invitations, drains and removals. On apply, the operator writes new private tickets beside its identity. Deliver each ticket to its named node through a trusted channel, then run the [join procedure](membership.md) there. Desktop follows membership progress. Use the CLI for enrollment and for revising a pending membership operation.
+**Change machines.** [Invite or remove a node](desktop-operations.md#grow-or-shrink) from **Nodes**, or change the roster and matching capacity entries in the project file. Review invitations, drains and removals. On apply, the operator writes new private tickets beside its identity. Choose **Start nodes** to send tickets over SSH or use the [manual join procedure](membership.md). Mirror live membership changes in `locker.toml` before the next file deployment.
 
 **Watch or cancel.** Submission means the leader accepted a proposal. Follow **Rollout** through promotion and verify the ready counts. An unconfirmed submission needs a fresh status check. A failed health check rolls the release back. During an eligible rollout choose **Roll back** to restore the previous active service revision. If a promotion won the race, review the updated progress again. Initial deployments and membership transitions have no manual rollback button. To revert a completed release, review and apply the previous file.
 

@@ -22,6 +22,9 @@ const PUSH: u8 = 6;
 const GET: u8 = 7;
 const VERIFY: u8 = 8;
 const RETRY_DISK: u8 = 9;
+const TOOLS: u8 = 10;
+mod tools;
+pub(super) use tools::operator as replica_tools;
 const LIMIT: usize = 24 * 1024 * 1024;
 const DEADLINE: Duration = Duration::from_secs(6);
 
@@ -322,6 +325,10 @@ async fn incoming(
                     return Ok(());
                 }
                 send(&mut stream, kind, &serde_json::to_vec(&response)?).await?;
+            }
+            #[cfg(target_os = "linux")]
+            TOOLS if name == "operator" => {
+                return tools::serve(&t, &shared, stream, &data).await;
             }
             API if name == "operator" => {
                 let (response, rx) = oneshot::channel();

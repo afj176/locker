@@ -1,0 +1,3 @@
+[worker]
+image = "alpine:3.22"
+command = ["sh", "-c", "echo hello-remote-76-updated; exec sleep 1600"]

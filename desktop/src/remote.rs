@@ -2,8 +2,13 @@
 //! All control arguments and review tokens stay on the Rust side of the bridge.
 use super::*;
 use serde::Serialize;
-use std::ffi::OsString;
+use std::{collections::BTreeMap, ffi::OsString};
 
+#[path = "operations.rs"]
+mod operations;
+#[cfg(test)]
+#[path = "remote_test.rs"]
+mod remote_test;
 #[path = "ssh.rs"]
 mod ssh;
 
@@ -13,6 +18,8 @@ enum Profile {
         project: String,
         identity: PathBuf,
         pin: String,
+        #[serde(default)]
+        managed: BTreeMap<String, (String, u64)>,
     },
     Host {
         alias: String,
@@ -49,6 +56,11 @@ pub(super) struct Connections {
     list_id: u64,
     current: Option<Snapshot>,
     review: Option<Pending>,
+    setup: Option<(u64, PathBuf, String)>,
+    upload: Option<operations::Upload>,
+    delivery: Option<(u64, usize, Value)>,
+    tool: Option<operations::Tool>,
+    retry_cleanup: Option<std::time::Instant>,
 }
 struct Snapshot {
     index: usize,
@@ -115,6 +127,11 @@ impl Connections {
     fn list(&mut self, id: u64) -> Value {
         self.current = None;
         self.review = None;
+        self.setup = None;
+        self.upload = None;
+        self.delivery = None;
+        self.tool = None;
+        self.retry_cleanup = None;
         self.list_id = id;
         json!({"revision":id,"profiles":self.profiles.iter().map(Profile::summary).collect::<Vec<_>>()})
     }
@@ -142,8 +159,22 @@ impl Connections {
             .as_str()
             .context("Missing operator fingerprint")?
             .to_owned();
+        let managed = self
+            .profiles
+            .iter()
+            .find_map(|p| match p {
+                Profile::Fleet {
+                    identity,
+                    managed,
+                    pin: old,
+                    ..
+                } if identity == &path && old == &pin => Some(managed.clone()),
+                _ => None,
+            })
+            .unwrap_or_default();
         self.register(
             Profile::Fleet {
+                managed,
                 project,
                 identity: path,
                 pin,
@@ -157,6 +188,19 @@ impl Connections {
         cli.env("LOCKER_NO_UPDATE", "1");
         match req.op {
             Remotes => return Ok(self.list(req.id)),
+            Setupfleet => {
+                self.setup = None;
+                let Some(file) = rfd::FileDialog::new()
+                    .set_title("Create a native Locker cluster")
+                    .add_filter("Locker project", &["toml"])
+                    .pick_file()
+                else {
+                    return Ok(Value::Null);
+                };
+                return self.setup(cli, file, req.id);
+            }
+            Createfleet => return self.create(cli, req),
+            Nodelist | Provision => return self.delivery(cli, req),
             Addfleet => {
                 let Some(file) = rfd::FileDialog::new()
                     .set_title("Connect a native Locker cluster")
@@ -183,6 +227,7 @@ impl Connections {
             );
             self.review = None;
             self.current = None;
+            self.upload = None;
             if matches!(req.op, Forgetremote) {
                 let mut next = self.profiles.clone();
                 next.remove(index);
@@ -207,6 +252,9 @@ impl Connections {
                 }
                 Profile::Host { alias } => ssh::inventory(alias)?,
             };
+            if matches!(profile, Profile::Fleet { .. }) {
+                self.cleanup(index, &mut data)?;
+            }
             self.current = Some(Snapshot {
                 index,
                 revision: req.id,
@@ -217,9 +265,17 @@ impl Connections {
                     item["tools"].take();
                 }
             }
+            if let Some(tasks) = data["tasks"].as_array_mut() {
+                for task in tasks {
+                    task["key"].take();
+                }
+            }
             data["revision_id"] = req.id.into();
             data["cancel"] = data["cancel"].is_string().into();
             return Ok(data);
+        }
+        if matches!(req.op, Submithost) {
+            return self.submit_host(cli, req);
         }
         if matches!(req.op, Submitfleet) {
             let pending = self.review.take().context("Review the change first")?;
@@ -236,7 +292,20 @@ impl Connections {
             .as_ref()
             .filter(|s| s.index == index && req.revision == Some(s.revision))
             .context("Remote state changed. Refresh before continuing.")?;
+        if matches!(req.op, Remotelogs) {
+            return self.logs(cli, req);
+        }
         if let Profile::Host { alias } = profile {
+            if matches!(req.op, Reviewhost) {
+                let Some(file) = rfd::FileDialog::new()
+                    .set_title("Preview a standalone deployment")
+                    .add_filter("Locker or Compose project", &["toml", "yml", "yaml"])
+                    .pick_file()
+                else {
+                    return Ok(Value::Null);
+                };
+                return self.host_preview(cli, index, file, req.id);
+            }
             ensure!(matches!(req.op, Hostservice), "Select a native cluster");
             let view = &self.current.take().unwrap().data;
             return ssh::control(alias, view, &req);
@@ -244,6 +313,44 @@ impl Connections {
         profile.bind(&mut cli)?;
         self.review = None;
         let args: Vec<OsString> = match req.op {
+            Reviewnode => {
+                ensure!(
+                    current.data["pending"] == false && current.data["phase"] != "idle",
+                    "Deploy the project and wait for any changes to finish first."
+                );
+                let name = req.instance.context("Choose a node")?;
+                ensure!(
+                    name.len() <= 63
+                        && !name.is_empty()
+                        && !name.starts_with(['-', '_'])
+                        && name.bytes().all(|c| c.is_ascii_lowercase()
+                            || c.is_ascii_digit()
+                            || b"_-".contains(&c)),
+                    "Enter a valid node name"
+                );
+                let nodes = current.data["nodes"].as_array().context("Missing roster")?;
+                let exists = nodes.iter().any(|n| n["name"] == name);
+                if let Some(address) = req.value {
+                    let addr: std::net::SocketAddr =
+                        address.parse().context("Use an IP address and port")?;
+                    let slots = req.replicas.context("Enter slots")?;
+                    ensure!(
+                        !exists && (1..=64).contains(&slots),
+                        "Use a new name and 1–64 slots"
+                    );
+                    vec![
+                        "--add-node".into(),
+                        name.into(),
+                        "--address".into(),
+                        addr.to_string().into(),
+                        "--slots".into(),
+                        slots.to_string().into(),
+                    ]
+                } else {
+                    ensure!(exists && nodes.len() > 3, "Keep at least three voters");
+                    vec!["--remove-node".into(), name.into()]
+                }
+            }
             Reviewscale => {
                 let service = req.instance.context("Choose a service")?;
                 let count = req.replicas.context("Enter a replica count")?;
@@ -354,6 +461,13 @@ mod tests {
             json!({"id":14,"op":"cancelrollout","index":1,"revision":13}),
             json!({"id":14,"op":"forgetremote","index":1,"revision":12}),
             json!({"id":14,"op":"addfleet","path":"/tmp/key.locker-id"}),
+            json!({"id":14,"op":"remotelogs","index":1,"revision":13}),
+            json!({"id":14,"op":"remotelogs","index":0,"revision":12}),
+            json!({"id":14,"op":"createfleet","revision":13}),
+            json!({"id":14,"op":"provision","index":0,"value":"host","instance":"other","revision":13}),
+            json!({"id":14,"op":"reviewnode","index":1,"revision":13}),
+            json!({"id":14,"op":"submithost","index":0,"revision":13}),
+            json!({"id":14,"op":"reviewhost","index":1,"revision":13}),
         ] {
             assert!(send(&mut c, Path::new(""), msg).is_err())
         }

@@ -54,11 +54,18 @@ impl Roster {
             .collect()
     }
     pub fn check_target(&self, spec: &Cluster) -> Result<()> {
+        self.check_peers(&spec.peers)
+    }
+    pub fn check_peers(&self, peers: &BTreeMap<String, SocketAddr>) -> Result<()> {
         ensure!(
-            !spec.peers.is_empty(),
+            !peers.is_empty(),
             "native deployment requires cluster.peers"
         );
-        for (n, addr) in &spec.peers {
+        for (n, addr) in peers {
+            ensure!(
+                locker_core::valid_name(n) && n != "operator",
+                "Invalid peer name"
+            );
             if let Some(p) = self.members.get(n) {
                 ensure!(
                     p.addr == *addr,

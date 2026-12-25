@@ -3,7 +3,7 @@
 // failures but revoke its controls until a fresh snapshot arrives.
 const remote = {list:null, index:null, view:'nodes', data:null, stale:false, intent:null, submitted:null};
 const remoteProfile = () => remote.list?.profiles[remote.index];
-const remoteDelay = () => remote.stale ? 10000 : remote.submitted || remote.data?.pending ? 1000 :
+const remoteDelay = () => remote.stale ? 10000 : remote.watch && !paused && !collapsed ? Math.max(interval,1500) : remote.submitted || remote.data?.pending ? 1000 :
   remoteProfile()?.kind==='host' || remote.view==='storage' ? Math.max(5000,interval) : Math.max(2000,interval);
 const remoteBtn = (op,label,attrs='') => `<button data-act="${op}" ${attrs}>${label}</button>`;
 const remoteCell = (value,sub) => `<b title="${escapeHTML(value)}">${escapeHTML(value)}</b>${sub==null?'':`<small title="${escapeHTML(sub)}">${escapeHTML(sub)}</small>`}`;
@@ -23,25 +23,27 @@ function remoteList() {
   const profiles=remote.list?.profiles || [];
   if (!profiles.length) return `<div class="remote-empty"><img src="assets/mail.webp" alt=""><div>
     <h2>Where’s your crew?</h2>
-    <p>Choose an operator file for an enrolled Locker cluster, or an SSH alias for a Linux machine running Locker.</p>
+    <p>Create a cluster from locker.toml, import an existing operator file or add a Linux machine by SSH alias.</p>
     <p>Only the connection you open is polled.</p></div></div>`;
-  return remoteTable([['Connection',34],['Type',21],['Access',21],['',24]],profiles.map((p,i)=>[
+  return remoteTable([['Connection',30],['Type',18],['Access',18],['',34]],profiles.map((p,i)=>[
     remoteCell(p.name,p.kind==='host'?'Standalone machine':'Operator · '+p.fingerprint),
     p.kind==='host'?'Linux host':'Cluster',p.kind==='host'?'OpenSSH':'Mutual TLS',
-    remoteBtn('forgetremote','Forget',`data-index="${i}"`)+remoteBtn('connectremote','Open',`data-index="${i}"`)
+    (p.kind==='fleet'?remoteBtn('nodelist','Start nodes',`data-index="${i}"`):'')+remoteBtn('forgetremote','Forget',`data-index="${i}"`)+remoteBtn('connectremote','Open',`data-index="${i}"`)
   ]))+remoteNote('Forgetting a connection keeps the credentials, remote projects and data intact.');
 }
 function remoteNodes(d) {
   const offline=d.nodes.filter(n=>!n.online).length;
   return remoteBand(`${remoteState(d.live_voters+' of '+d.voters+' voters online',offline?'amber':'')}
-    <span>Majority ${Math.floor(d.voters/2)+1}</span><span>Term ${d.term}</span><span>Commit ${d.commit}</span>`,offline>0)+
+    <span>Majority ${Math.floor(d.voters/2)+1}</span><span>Term ${d.term}</span><span>Commit ${d.commit}</span>
+    ${remoteBtn('nodelist','Start nodes',`class="btn" data-index="${remote.index}" ${remote.stale?'disabled':''}`)}
+    ${remoteBtn('newnode','Add node',`class="btn" ${!d.services.length||d.pending||remote.stale||remote.submitted||d.nodes.length>=32?'disabled':''}`)}`,offline>0)+
     remoteTable([['Machine',28],['Role',18],['Placements',17],['CPU',15],['Free memory',22]],d.nodes.map((n,i)=>{
       const assigned=d.tasks.filter(t=>t.node===n.name).length;
       const state=!n.online?'Offline':n.pressure?'Disk pressure':n.integrity_alert?'Integrity alert':n.address;
       return [`<button class="node" data-act="nodeinfo" data-index="${i}">${dot(n.online?n.pressure||n.integrity_alert?'amber':'':'bad')}${escapeHTML(n.name)}</button><small>${escapeHTML(state)}</small>`,
         n.leader?'Leader':cap(escapeHTML(n.role)),assigned+' / '+(n.slots??'—'),
         n.budget?+(n.budget.cpu/1000).toFixed(2)+' cores':'—',remoteSize(n.budget?.free)];
-    }))+remoteNote('Select a machine to inspect its capacity, disk space and assigned replicas. Placements use the target revision.');
+    }))+remoteNote('Select a node to inspect or remove it. After inviting a new node, choose Start nodes to deliver its private ticket.');
 }
 function remoteServices(d) {
   if(!d.services.length) return remoteNote('No services deployed. Review a locker.toml to place the first replicas.');
@@ -54,7 +56,10 @@ function remoteServices(d) {
     return [remoteCell(s.name,s.image),remoteState(s.ready+' / '+s.replicas,s.ready===s.replicas?'':'amber'),
       `<span class="target-nodes" title="${esc(nodes)}">${esc(nodes)}</span>`,esc(mode),
       s.stateful||s.autoscale?'—':remoteBtn('scale','Scale',`data-index="${i}" ${d.pending||remote.stale||remote.submitted?'disabled':''}`)];
-  }))+remoteNote('Scale changes the live replica count. Update locker.toml to keep it on the next deployment. Adjust automatic bounds in the file.');
+  }))+'<h2>Replicas</h2>'+remoteTable([['Instance',30],['Node',24],['State',20],['',26]],d.tasks.map((task,i)=>[
+    remoteCell(task.service+'-'+task.number),escapeHTML(task.node),remoteState(task.ready?'Ready':'Waiting',task.ready?'':'amber'),
+    remoteBtn('watch','Logs &amp; terminal',`data-index="${i}" ${remote.stale||!task.ready?'disabled':''}`)
+  ]))+remoteNote('Scale changes the live replica count. Update locker.toml to keep it on the next deployment. Adjust automatic bounds in the file.');
 }
 function remoteStorage(d) {
   const storage=d.storage;
@@ -81,7 +86,7 @@ function remoteRollout(d) {
     `<span>Revision ${d.revision}</span>`;
   return remoteBand(`${remoteState(cap(d.phase),d.pending?'amber':d.error?'bad':'')}${progress}
     ${d.cancel?remoteBtn('cancelrollout','Roll back',`class="btn" ${remote.stale?'disabled':''}`):''}`,!!d.error)+
-    (d.phase==='joining'?remoteNote('Waiting for new nodes. Deliver each private ticket from the operator folder and run locker node join and locker node serve there.'):'')+
+    (d.phase==='joining'?remoteNote('Waiting for new nodes. Open Nodes → Start nodes to deliver the private tickets over SSH.'):'')+
     (d.tasks.length?remoteTable([['Replica',34],['Placement',24],['Step',21],['Readiness',21]],d.tasks.map(t=>[
       remoteCell(t.service+'-'+t.number),escapeHTML(t.node),escapeHTML(cap(t.step)),remoteState(t.ready?'Ready':'Pending',t.ready?'':'amber')
     ])):remoteNote('Review a cluster file to start a deployment.'))+
@@ -91,12 +96,12 @@ function remoteHost(d) {
   const actions=d.instances.map((s,i)=>[
     remoteCell(s.name,s.project+' · '+s.image),remoteState(cap(s.state),stateColor(s.state)),
     remoteBytes(s.memory_bytes),escapeHTML(s.tasks??'—'),
-    (s.state==='stopped'?['start']:['restart','stop']).map(action=>remoteBtn('hostaction',cap(action),`data-index="${i}" data-choice="${action}" ${remote.stale?'disabled':''}`)).join('')
+    remoteBtn('watch','Logs',`data-index="${i}" title="View logs and terminal" ${remote.stale?'disabled':''}`)+(s.state==='stopped'?['start']:['restart','stop']).map(action=>remoteBtn('hostaction',cap(action),`data-index="${i}" data-choice="${action}" ${remote.stale?'disabled':''}`)).join('')
   ]);
   const busy=d.projects.filter(p=>p.legacy||p.unavailable).map(p=>p.name);
   return remoteBand(`<span>${remoteCount(d.projects.length,'project')}</span><span>${remoteCount(d.instances.length,'instance')}</span><span>${remoteCount(d.images,'image')}</span><span>${remoteCount(d.volumes,'volume')}</span>`)+
     (busy.length?remoteNote('Unavailable or older supervisors · '+busy.join(', ')):'')+
-    (actions.length?remoteTable([['Instance',28],['State',21],['Memory',18],['Tasks',10],['',23]],actions):remoteNote('No visible service instances on this host.'));
+    (actions.length?remoteTable([['Instance',26],['State',17],['Memory',15],['Tasks',10],['',32]],actions):remoteNote('No visible service instances on this host.'));
 }
 
 function renderRemote() {
@@ -108,9 +113,9 @@ function renderRemote() {
     (host?'Linux machine · SSH':'Cluster · '+p.fingerprint+(d?' · Leader '+d.leader:''))+
     (remote.stale?' · Disconnected':d?' · '+new Date(remote.updated).toLocaleTimeString():' · Connecting…');
   const set=(el,html)=>{if(el.source!==html){el.innerHTML=html;el.source=html;}};
-  set(actions,!p?remoteBtn('newhost','Add machine','class="btn"')+remoteBtn('addfleet','Add cluster','class="primary btn"'):
+  set(actions,!p?remoteBtn('newhost','Add machine','class="btn"')+remoteBtn('addfleet','Import cluster','class="btn"')+remoteBtn('setupfleet','Create cluster','class="primary btn"'):
     remoteBtn('refreshremote',icon('arrow-clockwise'),'title="Refresh remote" aria-label="Refresh remote"')+
-    (host?'':remoteBtn('reviewfleet','Review locker.toml',`class="btn" ${!d||remote.stale||d.pending||remote.submitted?'disabled':''}`)));
+    (remoteBtn(host?'choosehost':'reviewfleet','Deploy project',`class="primary btn" ${!d||remote.stale||d.pending||remote.submitted?'disabled':''}`)));
   set(tabs,p&&!host&&d?[['nodes','fleet'],['services','cube'],['storage','database'],['rollout','pulse']].map(([name,img])=>
     remoteBtn('remoteview',icon(img)+cap(name)+(name==='rollout' && d.pending?dot('amber'):''),
       `data-choice="${name}" aria-pressed="${remote.view===name}"`)).join(''):'');
@@ -118,13 +123,14 @@ function renderRemote() {
   let html=!p?remoteList():!d?remoteNote(remote.stale?'Unable to connect. Check the machine or cluster, then refresh.':'Contacting '+p.name+'…'):
     (remote.stale?banner('Disconnected. Showing the last reading. Changes are disabled.'):'')+
     (remote.submitted?remoteBand('Waiting for the leader to confirm the change…'):'')+
-    (d.error?banner(d.error):'')+(d.problem?banner(d.problem):'')+
+    (d.cleanup?banner(d.cleanup):'')+(d.error?banner(d.error):'')+(d.problem?banner(d.problem):'')+
     (host?remoteHost(d):({nodes:remoteNodes,services:remoteServices,storage:remoteStorage,rollout:remoteRollout})[remote.view](d));
   set(content,html);
   connection(!p?'Select one':remote.stale?'Offline':!d?'Checking…':'Connected',!p||!d?'muted':remote.stale?'amber':'');
   icons();
 }
 async function openRemotes(token,list) {
+  stopWatch();
   const saved=list || await request('remotes');
   if(token!==generation)return;
   Object.assign(remote,{list:saved,index:null,view:'nodes',data:null,intent:null,stale:false,submitted:null});
@@ -140,6 +146,8 @@ async function pollRemote(token) {
     remote.data=result;
     remote.updated=Date.now();
     remote.stale=false;
+    if(remote.watch)await refreshWatch(token);
+    if(token!==generation)return;
     if(remote.submitted && (result.deployment===remote.submitted ||
       remote.submitted==='rollback'&&!result.pending)) remote.submitted=null;
     if(remote.submitted && Date.now()-remote.sentAt>15000){
@@ -151,6 +159,7 @@ async function pollRemote(token) {
     renderRemote();
   } catch(e) {
     if(token!==generation)return;
+    stopWatch();
     remote.stale=true;
     renderRemote();
     throw e;
@@ -158,16 +167,18 @@ async function pollRemote(token) {
 }
 function remoteDetails(op,i) {
   const d=remote.data, esc=escapeHTML;
-  const details=(title,items)=>dialog(title,items.map(([label,value])=>
-    `<div class="item"><b>${esc(label)}</b><small>${esc(value??'—')}</small></div>`).join(''));
+  const details=(title,items,action,label)=>dialog(title,items.map(([label,value])=>
+    `<div class="item"><b>${esc(label)}</b><small>${esc(value??'—')}</small></div>`).join(''),action,label);
   if(op==='nodeinfo'){
     const n=d.nodes[i], b=n.budget, limits=n.limits;
+    const removable=d.nodes.length>3 && d.services.length && !d.pending && !remote.stale && !remote.submitted;
+    remote.intent={index:remote.index,revision:d.revision_id,instance:n.name};
     return details(n.name,[
       ['Peer',n.address+' · '+n.role+(n.leader?' · leader':'')],['Last applied',n.applied],
       ['CPU capacity',remoteSize(b?.cpu,' mCPU')],['Free / total memory',remoteSize(b?.free)+' / '+remoteSize(b?.ram)],
       ['Disk free',remoteSize(b?.disk_mib)],['Placement limits',limits?[remoteSize(limits.cpu_millis,' mCPU'),remoteSize(limits.memory_mb),...(limits.labels||[])].join(' · '):'Reported capacity'],
       ['Assigned replicas',d.tasks.filter(t=>t.node===n.name).map(t=>t.service+'-'+t.number).join(', ')||'None']
-    ]);
+    ],removable?'reviewremove':null,'Preview removal');
   }
   const [name,n]=Object.entries(d.storage.nodes)[i], m=n.metrics;
   return details(name+' storage',!m?[['Status','Offline']]:[
@@ -183,7 +194,7 @@ function reviewRemote(plan){
   const membership=Object.entries(plan.membership);
   const changes=membership.map(([name,action])=>`<div class="item"><b>${esc(cap(action))} · ${esc(name)}</b><small>${esc(plan.peers[name])}</small></div>`)
     .concat(list.map(t=>`<div class="item"><b>${esc(cap(t.action))} · ${esc(t.service)}-${t.number}</b><small>${esc(t.node)}${t.action==='remove'?'': ' · '+esc(plan.services[t.service]?.image)}</small></div>`));
-  const caution=membership.length?'<p>Membership changes can drain machines. New private join tickets are created beside the operator file.</p>':'';
+  const caution=membership.length?'<p>New invitations require Start nodes. Removal drains replicas and revokes membership. Desktop stops managed voters over SSH after removal. Update locker.toml to keep this roster on the next deployment.</p>':'';
   const loss=list.some(t=>['remove','roll','restart','move'].includes(t.action))?
     '<p>Replacing or removing a replica discards its writable layer. A volume writer may pause while it changes hands.</p>':'';
   remote.intent={index:remote.index,revision:plan.revision_id};
@@ -200,6 +211,7 @@ function remoteAction(button,op) {
   const i=Number(button.dataset.index), choice=button.dataset.choice;
   const p=remoteProfile(), d=remote.data, esc=escapeHTML;
   const target={index:remote.index,revision:d?.revision_id};
+  if(provisionOps.has(op))return provisionAction(op,i,target);
   if(op==='connections' || (op==='retry'&&!p))return perform('',t=>openRemotes(t));
   if(op==='newhost'){
     dialog('Add a machine',`<p>Enter a trusted SSH alias for a Linux host with Locker installed. Configure the key and verify the host in OpenSSH first.</p>
@@ -219,6 +231,7 @@ function remoteAction(button,op) {
     });
   }
   if(op==='connectremote'||op==='remoteview'){
+    if(op==='connectremote')stopWatch();
     if(op==='connectremote') Object.assign(remote,{index:i,data:null,stale:false,view:'nodes',submitted:null});
     else remote.view=choice;
     $('#remote-content').scrollTop=0;

@@ -1,3 +1,9 @@
+#remote-target{color:#a4f5d2;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-width:clamp(8rem,28vw,36rem);font-size:.9rem}
+#logs [data-act=stopwatch]{font-size:1.35rem}
+#remote-content .remote-band .btn+.btn{margin-left:0}
+#remote-actions{flex-wrap:wrap;justify-content:flex-end}
+#content .remote-input{overflow-wrap:anywhere}
+#content .remote-input input{max-width:54%;flex-shrink:0}
 #remotes{display:flex;flex-direction:column;min-height:0;flex:1;padding:0 var(--pad)}
 #remotes header{padding-block:1.28rem}
 #remotes h1{font-size:2.8rem}
@@ -40,7 +46,10 @@
   #remote-content td button{padding-inline:.27rem}
   #remote-tabs{gap:.82rem}
   #remote-tabs button{font-size:1rem}
-  #remote-actions{gap:.46rem}
+  #remote-actions{gap:.46rem;flex-shrink:0}
+  #remote-summary{max-width:16rem}
+  #remote-content .remote-band{column-gap:.72rem}
+  #remote-content .remote-band .btn{padding-inline:.6rem}
   #remote-actions .btn{padding-inline:.6rem}
   #remotes h1{font-size:2.35rem}
   #remote-summary{font-size:.88rem}

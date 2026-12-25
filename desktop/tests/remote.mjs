@@ -4,10 +4,11 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 
 const script=readFileSync(new URL('../ui/remote.js',import.meta.url),'utf8');
+const provision=readFileSync(new URL('../ui/provision.js',import.meta.url),'utf8');
 const app=readFileSync(new URL('../ui/app.js',import.meta.url),'utf8');
 function harness(){
   const globals={stateColor:()=>'',dialog:(...args)=>{globals.review=args}};
-  runInNewContext(app.slice(0,app.indexOf('function icons()'))+script+
+  runInNewContext(app.slice(0,app.indexOf('function icons()'))+script+provision+
     '\nglobalThis.state=remote;',globals);
   globals.state.list={profiles:[{name:'sample',kind:'fleet',fingerprint:'abc'}]};
   globals.state.index=0;
@@ -57,4 +58,41 @@ test('render remote labels as text and gate rollback on leader eligibility',()=>
   assert.match(h.remoteRollout({...d,cancel:true}),/data-act="cancelrollout"/);
   h.state.stale=true;
   assert.match(h.remoteRollout({...d,cancel:true}),/data-act="cancelrollout"[^>]*disabled/);
+});
+
+test('show a replica target only while ready and connected',()=>{
+  const h=harness();
+  h.state.data.tasks[1].ready=false;
+  let list=h.remoteServices(h.state.data);
+  assert.match(list,/data-act="watch" data-index="0" >/);
+  assert.match(list,/data-act="watch" data-index="1" disabled/);
+  h.state.stale=true;
+  list=h.remoteServices(h.state.data);
+  assert.equal(list.match(/data-act="watch"[^>]*disabled/g).length,2);
+});
+
+test('membership control preserves the minimum three nodes and rejects stale edits',()=>{
+  const h=harness(), d=h.state.data;
+  d.nodes=['a','b','c'].map(name=>({name,address:'127.0.0.1:7441',role:'voter',online:true}));
+  h.remoteDetails('nodeinfo',0);
+  assert.equal(h.review[2],null);
+  d.nodes.push({...d.nodes[0],name:'d'});
+  h.remoteDetails('nodeinfo',3);
+  assert.equal(h.review[2],'reviewremove');
+  assert.equal(h.state.intent.instance,'d');
+  d.pending=true;
+  h.remoteDetails('nodeinfo',3);
+  assert.equal(h.review[2],null);
+  assert.match(h.remoteNodes(d),/data-act="newnode"[^>]*disabled/);
+});
+
+test('machine preview escapes remote text and withholds apply for blocked changes',()=>{
+  const h=harness();
+  const plan={project:'sample',revision_id:41,changes:[{action:'replace',service:'<script>',replicas:1,reasons:['<danger>']}],blockers:['<busy>']};
+  h.reviewMachine(plan);
+  assert.equal(h.review[2],null);
+  assert.doesNotMatch(h.review[1],/<script>|<danger>|<busy>/);
+  h.reviewMachine({...plan,blockers:[]});
+  assert.equal(h.review[2],'submithost');
+  assert.equal(h.state.intent.revision,41);
 });

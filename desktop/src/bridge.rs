@@ -19,6 +19,15 @@ use terminal::Terminal;
 enum Op {
     Remotes,
     Addfleet,
+    Setupfleet,
+    Createfleet,
+    Nodelist,
+    Provision,
+    Reviewnode,
+    Reviewhost,
+    Submithost,
+    Remotelogs,
+    Remoteterm,
     Addhost,
     Forgetremote,
     Remoteview,
@@ -303,8 +312,45 @@ impl Bridge {
     fn dispatch(&mut self, req: Request) -> Result<Value> {
         use Op::*;
         match req.op {
-            Remotes | Addfleet | Addhost | Forgetremote | Remoteview | Reviewscale
-            | Reviewfleet | Submitfleet | Cancelrollout | Hostservice => {
+            Termread | Termwrite | Termclose => {
+                let session = self
+                    .terminal
+                    .as_ref()
+                    .filter(|t| Some(t.id) == req.revision)
+                    .context("Terminal disconnected")?;
+                if matches!(req.op, Termread) {
+                    let output = session.read();
+                    if output["done"] == true {
+                        self.terminal = None;
+                    }
+                    return Ok(output);
+                }
+                if matches!(req.op, Termclose) {
+                    self.terminal = None;
+                } else if let Some(data) = req.value {
+                    session.send(json!(data))?;
+                } else {
+                    session.send(json!({"rows":req.rows.context("Missing rows")?,"cols":req.cols.context("Missing columns")?}))?;
+                }
+                return Ok(Value::Null);
+            }
+            Remoteterm => {
+                let (command, launch) = self
+                    .remote
+                    .shell(&req, self.command(&["fleet", "console"]))?;
+                self.terminal = Some(terminal::Terminal::start(command, req.id, launch)?);
+                return Ok(json!(req.id));
+            }
+            Setupfleet | Createfleet | Nodelist | Provision | Reviewnode | Reviewhost
+            | Submithost | Remotelogs | Remotes | Addfleet | Addhost | Forgetremote
+            | Remoteview | Reviewscale | Reviewfleet | Submitfleet | Cancelrollout
+            | Hostservice => {
+                if matches!(
+                    req.op,
+                    Remotes | Forgetremote | Addfleet | Addhost | Setupfleet | Nodelist
+                ) {
+                    self.terminal = None;
+                }
                 let remote_cli = self.command(&["fleet", "console"]);
                 return self.remote.dispatch(req, remote_cli);
             }
@@ -460,27 +506,6 @@ impl Bridge {
                     launch,
                 )?);
                 return Ok(json!(req.id));
-            }
-            Termread | Termwrite | Termclose => {
-                let session = self
-                    .terminal
-                    .as_ref()
-                    .filter(|t| Some(t.id) == req.revision)
-                    .context("Terminal disconnected")?;
-                if matches!(req.op, Termread) {
-                    let output = session.read();
-                    if output["done"] == true {
-                        self.terminal = None;
-                    }
-                    return Ok(output);
-                }
-                if matches!(req.op, Termclose) {
-                    self.terminal = None;
-                } else if let Some(data) = req.value {
-                    session.send(json!(data))?;
-                } else {
-                    session.send(json!({"rows":req.rows.context("Missing rows")?,"cols":req.cols.context("Missing columns")?}))?;
-                }
             }
             Inspect => {
                 let data = self.inspect(&name, req.logs)?;

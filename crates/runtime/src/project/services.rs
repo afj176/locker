@@ -38,6 +38,18 @@ pub(super) struct Slot {
     exit: Option<std::process::ExitStatus>,
 }
 
+fn log_path(name: &str, console: Option<&Path>) -> std::path::PathBuf {
+    console
+        .map(|dir| dir.join("output.log"))
+        .unwrap_or_else(|| format!("{name}.log").into())
+}
+
+fn lease_console() -> Option<std::path::PathBuf> {
+    std::env::var_os("LOCKER_LEASE_CONSOLE")
+        .map(std::path::PathBuf::from)
+        .filter(|_| !Path::new("control").exists())
+}
+
 impl Slot {
     pub(super) fn ready(&mut self) -> bool {
         self.backend.admitted()
@@ -79,20 +91,22 @@ impl Slot {
 
     fn launch(&mut self, d: &Desired, name: &str, restarting: bool) -> Result<()> {
         let spec = &d.project.services()[name];
+        let local = Path::new("control").exists();
+        let console = lease_console();
         let log = File::options()
             .write(true)
             .create(true)
             .append(restarting || spec.pooled())
             .truncate(!restarting && !spec.pooled())
-            .open(format!("{name}.log"))?;
+            .open(log_path(name, console.as_deref()))?;
         let mut cmd = Command::new(locker_images::sibling("locker-runtime-v1")?);
-        // Only a local supervisor owns a control socket. A fresh private
-        // directory per launch also separates overlapping rolling replicas.
-        self.tools = if Path::new("control").exists() {
+        // Each launch has a private tools socket. A native worker owns
+        // the parent directory for the lifetime of its lease.
+        self.tools = if local || console.is_some() {
             let dir = tempfile::Builder::new()
                 .prefix("desk-")
                 .rand_bytes(24)
-                .tempdir_in(std::env::current_dir()?)?;
+                .tempdir_in(console.unwrap_or(std::env::current_dir()?))?;
             cmd.arg("--tools").current_dir(dir.path());
             Some(dir)
         } else {
@@ -628,7 +642,7 @@ impl Supervisor {
                     bail!(
                         "{name} exited ({}): {}",
                         slot.exit.unwrap(),
-                        tail(Path::new(&format!("{name}.log")))?
+                        tail(&log_path(name, lease_console().as_deref()))?
                     );
                 }
                 ensure!(
