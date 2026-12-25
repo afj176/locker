@@ -9,6 +9,10 @@ const dist = new URL('./dist/', import.meta.url)
 const load = path => readFileSync(new URL(path,dist),'utf8')
 const docs = JSON.parse(load('search.json'))
 const pages = ['', ...docs.map(p=>p.path)]
+test('the Pages build preserves the custom domain', () => {
+  assert.equal(load('CNAME').trim(), 'locker.wiki')
+  assert.ok(statSync(new URL('.nojekyll',dist)).isFile())
+})
 test('all local links, snippets, search results and assets work on a project subpath', () => {
   assert.equal(new Set(pages).size,12)
   for (const page of pages) {

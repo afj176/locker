@@ -80,6 +80,7 @@ function render(page) {
 render()
 pages.forEach(render)
 write('search.json', JSON.stringify(catalog))
+write('CNAME','locker.wiki')
 write('.nojekyll','')
 cpSync(join(base,'assets'),join(out,'assets'),{recursive:true})
 for (const file of ['site.js','style.css']) write(file,readFileSync(join(base,'src',file)))
