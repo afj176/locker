@@ -165,6 +165,9 @@ pub(super) struct Transport {
 }
 
 impl Transport {
+    pub fn operator_pin(&self) -> &str {
+        &self.id.pins["operator"]
+    }
     pub fn load(path: &Path, operator: bool) -> Result<Arc<Self>> {
         let gateway = if operator {
             std::env::var("LOCKER_FLEET_GATEWAY")

@@ -37,10 +37,17 @@ try {
         "$digest  $name"
     }
     [IO.File]::WriteAllText("$stage\SHA256SUMS-desktop",($sums -join [char]10)+[char]10)
+    # Nodes use the same Linux payload as the bundled CLI. Keep them manual
+    # and separate from the two automatic update manifests.
+    foreach ($arch in 'x86_64','aarch64') {
+        $file="$stage\locker-node-$version-linux-$arch.tgz"
+        Copy-Item -LiteralPath "$root\target\package\$arch\linux.tgz" -Destination $file
+        [IO.File]::WriteAllBytes("$file.sig",$rsa.SignData([IO.File]::ReadAllBytes($file),$alg,$pss))
+    }
     $bytes=[Text.Encoding]::UTF8.GetBytes(($manifest|ConvertTo-Json -Depth 6 -Compress))
     $envelope=[ordered]@{payload=[Convert]::ToBase64String($bytes); signature=[Convert]::ToBase64String($rsa.SignData($bytes,$alg,$pss))}
     [IO.File]::WriteAllText("$stage\$metadata",($envelope|ConvertTo-Json -Compress))
-    & "$root\scripts\verify-desktop.ps1" -Directory $stage
+    & "$root\scripts\verify-desktop.ps1" -Directory $stage -IncludeNodes
     New-Item -ItemType Directory -Force -Path "$channel\download","$channel\latest\download" |Out-Null
     [IO.Directory]::Move($stage,$dest)
     Copy-Item -LiteralPath "$dest\$metadata" -Destination "$channel\latest\download\$metadata.new"

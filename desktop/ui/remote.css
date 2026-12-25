@@ -1,0 +1,48 @@
+#remotes{display:flex;flex-direction:column;min-height:0;flex:1;padding:0 var(--pad)}
+#remotes header{padding-block:1.28rem}
+#remotes h1{font-size:2.8rem}
+#connections{font-size:.9rem;font-weight:700;color:var(--green);padding:0 0 .3rem}
+#connections:before{content:"←";font-family:system-ui}
+#remote-summary{font-size:.96rem;margin-top:.34rem;color:#406054;line-height:1.4}
+#remote-content{overflow:auto;min-height:0;flex:1;scrollbar-width:thin;padding-bottom:1rem}
+#remote-content td{height:4rem;font-size:1rem;overflow:hidden;text-overflow:ellipsis}
+#remote-content th{font-size:.85rem;padding-top:.95rem}
+#remote-content td:last-child{text-align:right}
+#remote-content table th:last-child{text-align:right;padding-right:.2rem}
+#remote-content td button{font-weight:700;color:var(--green);padding:.4rem .52rem}
+#remote-content td button.danger{color:#a44022}
+#remote-content td small{display:block;color:#48635c;overflow:hidden;text-overflow:ellipsis;margin-top:.17rem;font-size:.86rem}
+#remote-content .state{gap:.45rem}
+.target-nodes{display:block;white-space:normal;overflow-wrap:anywhere;max-height:3.8em;overflow:auto;scrollbar-width:thin}
+#remote-content .state .dot{margin-right:.05rem}
+#remote-tabs:empty{display:none}
+#remote-tabs{display:flex;border-bottom:1px solid var(--rule);gap:1.4rem}
+#remote-tabs button{position:relative;border-radius:0;font-weight:580;font-size:1.09rem;padding:.75rem .28rem;gap:.45rem}
+#remote-tabs [aria-pressed=true]{font-weight:850;color:var(--green)}
+#remote-tabs [aria-pressed=true]:after{content:"";position:absolute;bottom:-.13rem;inset-inline:0;height:.24rem;background:var(--green);border-radius:.3rem}
+.remote-band{display:flex;align-items:center;flex-wrap:wrap;gap:.6rem 1.5rem;font-size:.96rem;padding:.85rem 1rem;margin:1rem 0 .15rem;background:#e8f6e8;color:#244f42;border-radius:.6rem}
+.remote-band.warn{background:#fff0d3;color:#713719;overflow-wrap:anywhere}
+.remote-band .btn{font-size:.94rem;margin-left:auto;min-height:2.15rem;border-width:1px}
+.remote-band progress{width:7rem;height:.55rem;accent-color:var(--green)}
+#remote-content h2{font:750 1.27rem var(--round);margin-top:1.45rem}
+.remote-empty{display:flex;align-items:center;gap:2rem;margin:2.2rem auto 1.5rem;padding:2rem;max-width:40rem;background:var(--panel);border-radius:1.15rem}
+.remote-empty img{width:25%;height:auto}
+.remote-empty p{margin-top:.55rem;line-height:1.52;color:#33584e;font-size:1rem}
+#remote-content .remote-empty h2{font-size:1.6rem;margin:0}
+#content .remote-input{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+#content .remote-input input{min-width:0;width:60%;background:white;border:1px solid var(--rule);border-radius:.4rem;padding:.55rem .7rem}
+#content .remote-input input[type=number]{width:6rem}
+#content .remote-diff{max-height:40vh;overflow:auto;font-size:.96rem}
+#remote-content .note{padding-top:.85rem}
+@media(max-width:960px){
+  #remote-content td,#remote-actions .btn{font-size:.94rem}
+  #remote-content th{font-size:.76rem}
+  #remote-content td button{padding-inline:.27rem}
+  #remote-tabs{gap:.82rem}
+  #remote-tabs button{font-size:1rem}
+  #remote-actions{gap:.46rem}
+  #remote-actions .btn{padding-inline:.6rem}
+  #remotes h1{font-size:2.35rem}
+  #remote-summary{font-size:.88rem}
+  .remote-band{gap:.5rem .9rem}
+}

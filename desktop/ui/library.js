@@ -30,6 +30,7 @@ async function openPage(token, next) {
   expanded = false;
   drawer();
   renderProjects();
+  if (page==='remotes') return openRemotes(token);
   $('#catalog-title').textContent = cap(page);
   $('#add').hidden = !addLabels[page];
   $('#add').textContent = addLabels[page] || '';

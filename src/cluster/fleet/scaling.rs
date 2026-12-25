@@ -4,7 +4,7 @@ use super::*;
 use locker_core::{Autoscale, Workload};
 use state::{Change, Data, Revision};
 
-fn resize(project: &Project, sizes: &BTreeMap<String, u16>) -> Result<Project> {
+pub(super) fn resize(project: &Project, sizes: &BTreeMap<String, u16>) -> Result<Project> {
     let mut services = project.workload().services.clone();
     for (name, n) in sizes {
         services

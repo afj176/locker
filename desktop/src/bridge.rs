@@ -1,5 +1,7 @@
 //! Only the OS picker and launch arguments add host paths. Terminal input
 //! and file paths are scoped to a specific inspected guest launch.
+#[path = "remote.rs"]
+mod remote;
 #[path = "terminal.rs"]
 mod terminal;
 use anyhow::{Context, Result, bail, ensure};
@@ -15,6 +17,16 @@ use terminal::Terminal;
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Op {
+    Remotes,
+    Addfleet,
+    Addhost,
+    Forgetremote,
+    Remoteview,
+    Reviewscale,
+    Reviewfleet,
+    Submitfleet,
+    Cancelrollout,
+    Hostservice,
     Init,
     Pick,
     Select,
@@ -61,6 +73,7 @@ struct Request {
     instance: Option<String>,
     launch: Option<String>,
     rows: Option<u16>,
+    replicas: Option<u16>,
     cols: Option<u16>,
     port: Option<u16>,
     #[serde(default)]
@@ -76,6 +89,7 @@ struct Review {
 }
 
 pub struct Bridge {
+    remote: remote::Connections,
     cli: PathBuf,
     history: PathBuf,
     paths: Vec<PathBuf>,
@@ -117,6 +131,7 @@ impl Bridge {
         paths.retain(|p| supported(p));
         paths.truncate(16);
         let mut bridge = Self {
+            remote: remote::Connections::load(data)?,
             cli,
             history,
             paths,
@@ -132,7 +147,12 @@ impl Bridge {
             .filter(|a| !a.to_string_lossy().starts_with("-psn_"))
             .map(|arg| cwd.join(arg))
             .collect::<Vec<_>>();
-        if !files.is_empty() {
+        if let [file] = files.as_slice()
+            && remote::operator_path(file)
+        {
+            let cli = bridge.command(&["fleet", "console"]);
+            bridge.remote.enroll(file.clone(), cli, 0)?;
+        } else if !files.is_empty() {
             bridge.remember(files)?;
         }
         Ok(bridge)
@@ -166,6 +186,8 @@ impl Bridge {
 
     fn command(&self, args: &[&str]) -> Command {
         let mut command = Command::new(&self.cli);
+        // Ambient operator credentials must never redirect a local project.
+        command.env_remove("LOCKER_FLEET_IDENTITY");
         command.current_dir(self.cli.parent().unwrap()).args(args);
         #[cfg(windows)]
         {
@@ -281,6 +303,11 @@ impl Bridge {
     fn dispatch(&mut self, req: Request) -> Result<Value> {
         use Op::*;
         match req.op {
+            Remotes | Addfleet | Addhost | Forgetremote | Remoteview | Reviewscale
+            | Reviewfleet | Submitfleet | Cancelrollout | Hostservice => {
+                let remote_cli = self.command(&["fleet", "console"]);
+                return self.remote.dispatch(req, remote_cli);
+            }
             Updates | Upgrade | Automatic | Manual => {
                 let status = || -> Result<Value> {
                     let data: Value =
@@ -340,12 +367,14 @@ impl Bridge {
                 );
             }
             Init => {
-                let single = env::args_os()
+                let args = env::args_os()
                     .skip(1)
                     .filter(|arg| !arg.to_string_lossy().starts_with("-psn_"))
-                    .count()
-                    == 1;
-                return Ok(json!({"paths":self.paths, "overview":!single && self.paths.len()!=1}));
+                    .collect::<Vec<_>>();
+                let remote = matches!(args.as_slice(),[file] if remote::operator_path(&env::current_dir()?.join(file)));
+                return Ok(
+                    json!({"paths":self.paths, "overview":args.len()!=1 && self.paths.len()!=1,"remote":remote}),
+                );
             }
             Catalog => {
                 let mut args = vec!["local", "list"];
@@ -703,6 +732,7 @@ mod tests {
     }
     fn blank() -> Bridge {
         Bridge {
+            remote: Default::default(),
             cli: PathBuf::new(),
             history: PathBuf::new(),
             paths: vec![],

@@ -33,6 +33,10 @@ page(0, 'desktop','Locker Desktop','Get Locker Desktop',
   <p>On Linux, use a glibc desktop with GTK 3, WebKitGTK 4.1 and unprivileged user namespaces. On macOS, first launch needs Apple virtualization and a download for the private Linux guest. ${source('docs/desktop-install.md','Full setup guide')}</p>
   <h2>Open projects</h2><p>Choose <strong>Open project</strong> and select one or more <code>locker.toml</code> or <a href="../compose/">Docker Compose</a> files. Review the proposed changes and choose <strong>Start project</strong> when ready. Opening a file leaves services untouched.</p>
   <p><strong>Projects</strong> shows saved files and active local supervisors. Switch between projects to view services, logs and resource usage. Files with the same project name control the same supervisor. Give independent projects different names.</p>
+  <h2 id="remotes">Remote machines and clusters</h2>
+  <p>Open <strong>Remotes</strong> to connect to a Linux machine or an enrolled Locker cluster. Desktop refreshes only the connection you open. Choosing <strong>Forget</strong> removes the saved connection and leaves the remote services running.</p>
+  <p>For one machine, configure a trusted OpenSSH alias and verify its host key. The remote user needs Locker at <code>~/.local/bin/locker</code>. Choose <strong>Add machine</strong>, enter the alias, then select <strong>Save machine → Open</strong>. Check the project and instance before you start, stop or restart a service.</p>
+  <p>For a cluster, choose <strong>Add cluster</strong> and select your private <code>operator.locker-id</code> file. Open the saved connection to see node capacity, scale services, check replicated storage and follow a rollout. <a href="../clusters/#remotes">Set up a cluster and review changes</a>.</p>
   <h2>Container tools</h2>
   <p>Select a running project. The bottom panel has three tabs. Choose a container beside the tabs, then drag the top edge to resize the panel or expand it to fill the workspace.</p>
   <p><strong>Terminal</strong> runs <code>/bin/sh</code> inside the selected container. Commands can change the workload and its mounted data. Changing projects or containers disconnects the shell. Images without a shell can still use Files.</p>
@@ -46,7 +50,7 @@ page(0, 'desktop','Locker Desktop','Get Locker Desktop',
   <p><strong>Networks</strong> shows members, addresses and aliases. Pause a private bridge to test how services handle an interruption. Resume it before applying changes. Older supervisors may need a project restart to report networks. ${source('docs/desktop.md#manage-the-local-runtime','Workspace guide')}</p>
   <h2>Close, reopen and quit</h2><p>Closing the window keeps Locker in the system tray or Mac menu bar. Select <strong>Open Locker</strong> to restore it. If no tray is available, look for the minimized window. Choose <strong>Quit Locker</strong> in Settings or the tray menu to leave the app. Your projects keep running.</p>
   <h2>Updates</h2><p>Leave <strong>Settings → Daily updates</strong> on to receive signed releases from GitHub. Desktop checks when due on launch or while running in the tray. Use <strong>Update now</strong> for an immediate check. After an upgrade, choose <strong>Quit Locker</strong> and reopen the app to load the new version. Locker removes unused application versions and keeps your workloads and volumes.</p>
-  <p>Prefer the command line? <a href="../installation/">Install the CLI</a>.</p>`,'downloads app macos windows linux tray updates installer system requirements terminal shell file explorer resources graphs logs filters')
+  <p>Prefer the command line? <a href="../installation/">Install the CLI</a>.</p>`,'downloads app macos windows linux tray updates installer system requirements terminal shell file explorer resources graphs logs filters remotes ssh machines operator')
 page(0, 'installation','Install the CLI','Install the CLI',
   'Already using <a href="../desktop/">Locker Desktop</a>? The CLI is included. For a standalone installation, choose your terminal below.',
   `<h2>Windows PowerShell</h2>
@@ -112,12 +116,27 @@ volumes = ["records:/data"]`,'toml')}
   <h2>Mount a local directory</h2><p>For local development, create a directory such as <code>public</code> beside your file. Mount it read-only with <code>volumes = ["./public:/srv:ro"]</code>. Changes in the directory appear directly in the service.</p>
   <p>Keep backups separately. Removing the runtime guest can delete its volumes. ${source('docs/projects.md','Project storage and limits')}</p>`,'persistent data bind mount storage redis')
 page(1,'clusters','Clusters','Scale a service',
-  'The signed release runs multiple replicas on one host. Each worker gets its own writable layer and shares a published address.',
+  'Run several replicas on one machine or use Desktop to place services across a native Locker cluster.',
   `<h2>Share one port</h2>${snippet(sample+'\nreplicas = 3\nrolling = true','toml')}
   <p>Run <code>locker up</code>, then <code>locker ps</code>. Change the count to four and run <code>locker preview</code> to see the scaling plan. Apply it with <code>locker up</code>.</p>
   <h2>Roll out changes</h2><p>Locker checks replacement workers before retiring old ones. Add a health check that tests application readiness. Leave enough capacity for both versions to overlap. Replicas accept read-only mounts. Keep shared writes in a separate service.</p>
   <p>${source('docs/replicas.md','Replica configuration and recovery')}</p>
-  <h2>Across machines</h2><p>Multi-machine fleets, manager failover and distributed storage are under development. The signed v0.2.2 installers cover single-host projects. Check the <a href="${repo}/releases">release notes</a> before planning a fleet.</p>`,'fleet nodes load balancing rolling updates replicas scaling')
+  <h2 id="remotes">Across machines with Remotes</h2>
+  <p>Use <a href="../desktop/#remotes">Locker Desktop ${desktopVersion}</a> and its bundled CLI on the operator machine. Enroll at least three Linux nodes with matching versions. The standalone CLI channel remains on 0.2.2 for local projects.</p>
+  <p>Download the signed node archive and signature for each server. These portable packages run headless and update separately from Desktop.</p>
+  ${[['x86_64','Linux x64'],['aarch64','Linux ARM64']].map(([cpu,label])=>{
+    const url=`${repo}/releases/download/v${desktopVersion}/locker-node-${desktopVersion}-linux-${cpu}.tgz`
+    return `<p><a href="${url}">${label} node archive</a> · <a href="${url}.sig">Signature</a></p>`
+  }).join('')}
+  <p>${source('docs/native-fleet.md#1-prepare-three-nodes-and-an-operator','Verify and enroll the nodes')} using the bundled CLI. Keep the operator file private. In Desktop choose <strong>Remotes → Add cluster</strong>, select <code>operator.locker-id</code> and open the connection.</p>
+  <img class="remote-example" loading="lazy" src="../../assets/remotes.webp" width="2120" height="1272" alt="The Nodes view of a sample Locker cluster with three online voters and their assigned replicas.">
+  <h2>Check placement and health</h2>
+  <p><strong>Nodes</strong> shows the elected leader, voting majority, placements and available resources. Select a machine to inspect its capacity and assigned replicas. If a connection drops, Desktop marks the last reading as disconnected and disables changes until it reconnects.</p>
+  <p><strong>Storage</strong> compares verified copies with the number required. Check the writer, warm standbys, snapshots and free disk space. Select a node to see integrity checks and repair progress.</p>
+  <h2>Scale or update a cluster</h2>
+  <p>In <strong>Services</strong>, choose <strong>Scale</strong> for a stateless service and enter the new count. Choose <strong>Preview placement</strong> to check which replicas will move, start or stop. Applying changes the live count. Edit <code>locker.toml</code> to keep it on the next deployment. Adjust autoscaling bounds in the file. Volume writers stay at one replica.</p>
+  <p>To deploy from a file, choose <strong>Review locker.toml</strong>. Use a trusted file in a directory named for the enrolled project. The preview sends the resolved workload and its files to the leader. Review the placements and membership changes, then choose <strong>Apply changes</strong>.</p>
+  <p>Follow <strong>Rollout</strong> until all replicas are ready. During an eligible update, <strong>Roll back</strong> restores the previous service revision. Volume writers can briefly restart and keep the latest data. Replaced containers lose their writable layers. ${source('docs/desktop-remotes.md','Remotes guide')}</p>`,'remotes cluster nodes fleet operator failover replicated storage rollback load balancing rolling updates replicas scaling')
 page(2,'manifest','locker.toml','The Locker file',
   'Each top-level service table names a process to run. Use an image or describe a build. All paths are relative to the project directory.',
   `${snippet(sample+'\nmemory_mb = 128\ncpus = 0.5\npids = 64\nrestart = "unless-stopped"','toml')}

@@ -1,6 +1,8 @@
-# Locker Desktop · Phase 7.4
+# Locker Desktop · Phase 7.5
 
-[Locker Desktop 0.2.7](desktop-install.md) adds an interactive terminal, a read-only file explorer, resource graphs and advanced log filters to the local workspace. [Explore the container tools](#container-tools).
+[Locker Desktop 0.2.8](desktop-install.md) adds [Remotes](desktop-remotes.md) for standalone Linux machines and native Locker clusters. Inspect nodes, scale services, monitor distributed storage and follow rolling updates. Use the bundled operator CLI and matching Linux nodes.
+
+The local workspace includes an interactive terminal, a read-only file explorer, resource graphs and advanced log filters. [Explore the container tools](#container-tools).
 
 Open `locker.toml` and Docker Compose projects together. Desktop uses Locker’s own CLI, image store, network and supervisor. Opening a file reads the plan and current state. Starting a project requires a separate review and confirmation. You can switch projects or close the window while services keep running.
 
@@ -93,7 +95,7 @@ Inspect returns version 1 JSON with the project, active state, instance names, l
 
 Older supervisors can keep running after the guest tools are updated. Desktop flags them and labels live state unknown. When downtime is acceptable, use **Stop project**, review the current file and start again. Confirm the file and named volumes first. Desktop never restarts an older project just to enable inspection.
 
-The preview targets local projects. Use the CLI for cluster operations. See [Desktop distribution](desktop-install.md) for platform requirements and testing status.
+Use **Remotes** for [remote machines and clusters](desktop-remotes.md). The local project, resource and container tool views stay scoped to the local runtime. See [Desktop distribution](desktop-install.md) for platform requirements and testing status.
 
 ## Verify
 
@@ -101,7 +103,7 @@ The preview targets local projects. Use the CLI for cluster operations. See [Des
 ./scripts/desktop.ps1 -BuildOnly
 cargo test --locked --release -p locker-core
 cargo test --manifest-path desktop/Cargo.toml --locked --release
-node --test desktop/tests/samples.mjs
+node --test desktop/tests/samples.mjs desktop/tests/remote.mjs
 cargo clippy --manifest-path desktop/Cargo.toml --locked --release --all-targets -- -D warnings
 ```
 

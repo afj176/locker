@@ -129,6 +129,8 @@ aside nav [aria-current]{color:#06351e;background:#c0f1d7;box-shadow:inset .26em
 .docs .copy{color:#335847}
 .docs .copy:hover{color:#009350}
 .docs .body p{margin:.85em 0;max-width:65ch}
+.docs .body .remote-example{display:block;width:100%;height:auto;border:1px solid var(--rule);border-radius:.7em;margin:1.5em 0}
+.docs .body h2[id]{scroll-margin-top:5rem}
 .docs .body .step p{margin:.55em 0 1em}
 .docs .body>p:first-child{margin-top:1.3em}
 .docs .body dt{font:700 .9em var(--mono);color:#254331;margin-top:1.08em}
@@ -231,6 +233,7 @@ dialog input:focus-visible{outline:0}
 .get{display:grid;grid-template-columns:40% 55%;gap:5%;align-items:center;border-top:2px solid var(--ink);padding:calc(var(--unit)*3.5) .4em calc(var(--unit)*3.8) 0;scroll-margin-top:1em}
 .get h2{font:700 calc(var(--unit)*3.76)/1.08 Fredoka,Nunito,sans-serif;letter-spacing:-.01em}
 .get p{font-size:.9em;line-height:1.42;margin:.7em 0 .85em}
+.get p a{color:var(--green);font-weight:700;text-decoration:underline;text-underline-offset:.15em}
 .links{display:flex;gap:1.5em;font-size:.77em;margin:1.4em 0 0;font-weight:700}
 .links a{text-decoration:underline;text-underline-offset:.2em}
 .frame{border:2px solid var(--ink);border-radius:.68em;overflow:hidden;box-shadow:.3em .36em 0 #91e6bd;background:#e3f6e6}

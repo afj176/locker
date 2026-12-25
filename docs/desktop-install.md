@@ -1,10 +1,10 @@
-# Install Locker Desktop · Phase 7.4
+# Install Locker Desktop · Phase 7.5
 
-Locker Desktop manages local `locker.toml` and Docker Compose projects, images, named volumes and networks. Each installer includes the app, the CLI and Locker’s own runtime. The window uses the system webview. You can close it while services continue to run.
+Locker Desktop manages local projects, [remote Linux machines and native clusters](desktop-remotes.md). Each installer includes the app, the CLI and Locker’s own runtime. The window uses the system webview. You can close it while services continue to run.
 
-**[Download Desktop 0.2.7](https://locker.wiki/#downloads)**
+**[Download Desktop 0.2.8](https://locker.wiki/#downloads)**
 
-[Windows x64](https://github.com/afj176/locker/releases/download/v0.2.7/locker-desktop-windows-x86_64.exe) · [Mac Apple silicon](https://github.com/afj176/locker/releases/download/v0.2.7/locker-desktop-macos-aarch64.run) · [Mac Intel](https://github.com/afj176/locker/releases/download/v0.2.7/locker-desktop-macos-x86_64.run) · [Linux x64](https://github.com/afj176/locker/releases/download/v0.2.7/locker-desktop-linux-x86_64.run) · [Linux ARM64](https://github.com/afj176/locker/releases/download/v0.2.7/locker-desktop-linux-aarch64.run)
+[Windows x64](https://github.com/afj176/locker/releases/download/v0.2.8/locker-desktop-windows-x86_64.exe) · [Mac Apple silicon](https://github.com/afj176/locker/releases/download/v0.2.8/locker-desktop-macos-aarch64.run) · [Mac Intel](https://github.com/afj176/locker/releases/download/v0.2.8/locker-desktop-macos-x86_64.run) · [Linux x64](https://github.com/afj176/locker/releases/download/v0.2.8/locker-desktop-linux-x86_64.run) · [Linux ARM64](https://github.com/afj176/locker/releases/download/v0.2.8/locker-desktop-linux-aarch64.run)
 
 ## Install and open
 
@@ -20,7 +20,9 @@ Use a trusted copy of the installer for your CPU. [Verify the signature](#verify
 
 Choose **Open project** to select one or more `.toml`, `.yaml` or `.yml` files. Review the plan before starting services. See [using Desktop](desktop.md) for projects, logs and local resources.
 
-For [Terminal and Files](desktop.md#container-tools), start a project with the 0.2.7 supervisor. Upgrading Desktop keeps existing projects running. If an older project needs these tools, save any changes in its writable layers before using **Stop project** and starting it again from its file. Named volumes survive.
+For [Terminal and Files](desktop.md#container-tools), start a project with a supervisor running version 0.2.7 or later. Upgrading Desktop keeps existing projects running. If an older project needs these tools, save any changes in its writable layers before using **Stop project** and starting it again from its file. Named volumes survive.
+
+For a native fleet, install the [matching node archives](native-fleet.md#1-prepare-three-nodes-and-an-operator) on the Linux servers. Updating Desktop updates the local operator. Node upgrades are manual.
 
 - **Windows** uses WebView2 and a dedicated `Locker-Runtime` WSL2 distribution. Setup checks for WebView2 and can download the Microsoft bootstrapper, verifying the publisher before launch. Enabling WSL2 may require administrator approval and a restart. Repeat setup after a restart. Development builds use a separate distribution named `Locker`. A recent file can appear in both windows even though each distribution has its own projects and volumes.
 - **Linux** needs a glibc desktop, GTK 3, WebKitGTK 4.1, working graphics drivers and unprivileged user namespaces. Debian 12 is the build baseline. On Debian 12, install missing webview libraries with `sudo apt install libgtk-3-0 libwebkit2gtk-4.1-0`. Run the installer without sudo. The launcher is `~/.local/bin/locker-desktop`.
@@ -56,16 +58,16 @@ Locker signs each complete installer and the Desktop release manifest with its e
 
 These preview builds have Locker signatures. Windows publisher signing and Apple Developer ID signing and notarization are pending. Your operating system may show an unknown-publisher warning or prevent launch. Follow your device’s security policy.
 
-From a trusted checkout, PowerShell 7.4 or later can check the entire version directory, including all five signatures, the manifest and the checksum file.
+From a trusted checkout, PowerShell 7.4 or later can check the entire version directory, including all five installers, the manifest and the checksum file. Add `-IncludeNodes` to check the two portable Linux archives and their detached signatures too.
 
 ```powershell
-.\scripts\verify-desktop.ps1 -Directory .\target\desktop-channel\download\v0.2.7
+.\scripts\verify-desktop.ps1 -Directory .\target\desktop-channel\download\v0.2.8
 ```
 
 For a single installer on Unix, use OpenSSL with the [trusted public key and fingerprint](releases.md#verification-and-trust). Set `file` to the package for your machine, with its matching `.sig` beside it. Expect `Verified OK`. The standalone check authenticates the bytes. Use the CLI for freshness and downgrade checks.
 
 ```sh
-file=target/desktop-channel/download/v0.2.7/locker-desktop-linux-x86_64.run
+file=target/desktop-channel/download/v0.2.8/locker-desktop-linux-x86_64.run
 openssl rsa -RSAPublicKey_in -inform DER -in packaging/release-public.der -pubout -out locker-public.pem
 openssl dgst -sha256 -verify locker-public.pem -signature "$file.sig" \
   -sigopt rsa_padding_mode:pss -sigopt rsa_pss_saltlen:32 "$file"
@@ -79,7 +81,7 @@ On the [Windows packaging workstation](install.md#build-the-packages), install t
 rustup target add x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu
 .\scripts\package-desktop.ps1
 .\scripts\sign-desktop.ps1
-.\scripts\verify-desktop.ps1 -Directory .\target\desktop-channel\download\v0.2.7
+.\scripts\verify-desktop.ps1 -Directory .\target\desktop-channel\download\v0.2.8 -IncludeNodes
 ```
 
 The build cross-links against Debian 12 libraries and Apple framework declarations. It checks CPU types, webview imports, bundles and guest payloads. `-ReuseRuntime` skips an already completed matching CLI build. `-ReuseDesktop` also skips rebuilding the four Unix GUI binaries. Only use these flags with matching, reviewed outputs. The signing step checks the existing Windows CNG key against the repository key, verifies the staged set and advances the local feed. It never uploads artifacts.

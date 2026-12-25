@@ -549,20 +549,18 @@ fn discover(dir: &Path) -> Option<PathBuf> {
     .find(|p| p.is_file())
 }
 
-fn update(
+fn bundle_project(
     file: &Path,
-    target: Target,
-    pull: Pull,
+    name: Option<&str>,
     env_file: Option<&Path>,
-    preview: Option<bool>,
-    no_cache: bool,
-) -> Result<u8> {
+    validate: bool,
+) -> Result<(Bundle, Option<locker_core::Cluster>, PathBuf)> {
     let full = file
         .canonicalize()
         .with_context(|| format!("opening {}", file.display()))?;
     let dir = full.parent().context("missing project directory")?;
-    let (project, cluster) = load_project(file, target.project.as_deref(), env_file)?;
-    if preview.is_none() {
+    let (project, cluster) = load_project(file, name, env_file)?;
+    if validate {
         project.validate_execution()?;
     }
     let mut files = BTreeMap::new();
@@ -610,6 +608,20 @@ fn update(
         files,
     };
     bundle.validate()?;
+    Ok((bundle, cluster, dir.to_owned()))
+}
+
+fn update(
+    file: &Path,
+    target: Target,
+    pull: Pull,
+    env_file: Option<&Path>,
+    preview: Option<bool>,
+    no_cache: bool,
+) -> Result<u8> {
+    let (bundle, cluster, dir) =
+        bundle_project(file, target.project.as_deref(), env_file, preview.is_none())?;
+    let dir = dir.as_path();
     if let Some(spec) = cluster {
         ensure!(
             !no_cache && matches!(pull, Pull::Missing),

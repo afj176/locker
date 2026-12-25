@@ -447,7 +447,51 @@ impl Group {
         let roster = self.t.directory();
         ensure!(roster.majority(&s), "no live majority");
         let w = &s.world;
+        let mut review = None;
+        let req = match req {
+            Request::Dashboard => {
+                return Ok(Reply::Dashboard {
+                    roster: (*roster).clone(),
+                    data: console::snapshot(&s, &roster, &self.t, self.problem.as_deref()),
+                });
+            }
+            Request::CancelRollout { expect } => {
+                ensure!(
+                    console::cancel_token(&s, &roster, self.t.operator_pin()).as_ref()
+                        == Some(&expect),
+                    "Rollout changed. Check progress before rolling back."
+                );
+                drop(s);
+                self.propose(Change::Rollback("Rolled back by operator".into()))?;
+                return Ok(Reply::Accepted);
+            }
+            Request::Operate {
+                id,
+                change,
+                expect,
+                additions,
+            } => {
+                if expect.is_some() && w.id == id {
+                    return Ok(Reply::Accepted);
+                }
+                ensure!(w.goal.is_none(), "Waiting for membership changes to finish");
+                let deployment = change.resolve(&s)?;
+                let preview = expect.is_none().then_some(true);
+                review = Some(expect);
+                Request::Apply {
+                    id,
+                    deployment,
+                    preview,
+                    epoch: roster.epoch,
+                    additions,
+                }
+            }
+            other => other,
+        };
         match req {
+            Request::Dashboard | Request::CancelRollout { .. } | Request::Operate { .. } => {
+                unreachable!()
+            }
             Request::Certificate => Ok(Reply::Certificate(Box::new(w.ledger.cert.clone()))),
             Request::Coordinate(_) => bail!("gateway request needs the leader"),
             Request::Traffic { json } => Ok(Reply::Text(scaling::report(&s, json)?)),
@@ -594,6 +638,33 @@ impl Group {
                         _ => "create",
                     }
                 });
+                if let Some(expect) = review {
+                    let token = console::token(&s, &roster, self.t.operator_pin(), &d, &rows)?;
+                    if let Some(expected) = expect {
+                        ensure!(
+                            token == expected,
+                            "Placement or deployment changed. Review again."
+                        );
+                    } else {
+                        let removed:Vec<_>=keep.iter().filter(|(slot,_)|!placement.contains_key(*slot))
+                            .map(|(slot,node)|serde_json::json!({"service":slot.service,"number":slot.number,"node":node,"action":"remove"})).collect();
+                        let changed = !actions.is_empty()
+                            || placement != keep
+                            || match &w.active {
+                                None => true,
+                                Some(old) => {
+                                    serde_json::to_vec(&*d)?
+                                        != serde_json::to_vec(&*old.deployment)?
+                                }
+                            };
+                        let services: BTreeMap<_,_>=d.bundle.project.workload().services.iter()
+                            .map(|(name,s)|(name,serde_json::json!({"image":s.image,"replicas":s.replicas,"stateful":!s.volumes.is_empty()}))).collect();
+                        let doc = serde_json::json!({"version":1,"project":self.t.id.project,"review":token,
+                            "epoch":roster.epoch,"revision":w.index,"changed":changed,"replicas":rows,"removed":removed,
+                            "membership":actions,"peers":d.cluster.peers,"services":services,"storage":d.cluster.storage});
+                        return Ok(Reply::Text(doc.to_string()));
+                    }
+                }
                 if let Some(json) = preview {
                     let mut text = report(&self.t.id.project, &rows, json)?;
                     if json {

@@ -1,6 +1,6 @@
 #Requires -Version 7.4
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Directory)
+param([Parameter(Mandatory)][string]$Directory,[switch]$IncludeNodes)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $Directory=(Resolve-Path -LiteralPath $Directory).Path
@@ -28,4 +28,13 @@ try {
             !$rsa.VerifyData($data,[IO.File]::ReadAllBytes("$Directory\$name.sig"),$alg,$pss)) {throw "Invalid installer signature or content for $name"}
     }
     Write-Host "Verified all five Locker Desktop $($release.version) installers and update metadata."
+    if ($IncludeNodes) {
+        foreach ($arch in 'x86_64','aarch64') {
+            $file="$Directory\locker-node-$($release.version)-linux-$arch.tgz"
+            if (!$rsa.VerifyData([IO.File]::ReadAllBytes($file),[IO.File]::ReadAllBytes("$file.sig"),$alg,$pss)) {
+                throw "Invalid Linux node archive signature for $arch"
+            }
+        }
+        Write-Host "Verified both matching Linux node archive signatures."
+    }
 } finally { $rsa.Dispose() }

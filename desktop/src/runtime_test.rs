@@ -235,6 +235,7 @@ fn sandbox(prefix: &str) -> Result<Sandbox> {
     let dir = env::temp_dir().join(&name);
     fs::create_dir(&dir)?;
     let bridge = Bridge {
+        remote: Default::default(),
         cli,
         history: dir.join("unused"),
         paths: vec![],

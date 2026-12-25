@@ -47,6 +47,12 @@ for arch in base.CPUS:
         payload = base.payload(raw)
         if os=='linux':
             base.check_linux(payload,arch)
+            node = (root/'target/package'/arch/'linux.tgz').read_bytes()
+            require(node == base.payload((base.DIST/f'locker-linux-{arch}.run').read_bytes()),'node archive mismatch')
+            with tarfile.open(fileobj=BytesIO(node),mode='r:gz') as headless, \
+                 tarfile.open(fileobj=BytesIO(payload),mode='r:gz') as bundled:
+                for binary in ('locker','locker-project','locker-images','locker-runtime-v1'):
+                    require(member(headless,binary)==member(bundled,binary),'node binary differs from Desktop: '+binary)
         with tarfile.open(fileobj=BytesIO(payload),mode='r:gz') as archive:
             entry = 'locker-desktop' if os=='linux' else 'Locker Desktop.app/Contents/MacOS/locker-desktop'
             require(archive.getmember('./'+entry).mode & 0o111, 'nonexecutable app')

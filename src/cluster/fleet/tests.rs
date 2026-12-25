@@ -4,6 +4,96 @@ use state::{Change, World};
 
 const RELAY: &str = include_str!("../../../examples/relay/locker.toml");
 
+#[test]
+fn console_review_is_bound_to_workload_assignment_term_and_operator() {
+    let mut s = state::Data::default();
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("keys");
+    let d = deployment(RELAY);
+    identity::create(&dir, "relay", &d.cluster).unwrap();
+    let t = Transport::load(&dir.join("atlas.locker-ticket"), false).unwrap();
+    let roster = t.directory();
+    let plan = schedule::place(&d.bundle.project, &d.cluster, None, &Placement::new()).unwrap();
+    let mut changes = rows(&d.bundle.project, &plan, |_, _| "keep");
+    let token = |s: &state::Data, d: &Deployment, rows: &[Row], pin: &str| {
+        console::token(s, &roster, pin, d, rows).unwrap()
+    };
+    let original = token(&s, &d, &changes, "first");
+    s.world.applied += 1;
+    assert_eq!(original, token(&s, &d, &changes, "first"));
+    assert_ne!(original, token(&s, &d, &changes, "second"));
+    assert_ne!(
+        original,
+        token(
+            &s,
+            &deployment(&RELAY.replace("blue", "green")),
+            &changes,
+            "first"
+        )
+    );
+    s.term += 1;
+    assert_ne!(original, token(&s, &d, &changes, "first"));
+    s.term -= 1;
+    changes[0].node.push('x');
+    assert_ne!(original, token(&s, &d, &changes, "first"));
+    s.world.apply(begin(RELAY, "initial")).unwrap();
+    assert!(console::cancel_token(&s, &roster, "first").is_none());
+    while s.world.next.is_some() {
+        s.world.apply(Change::Promote).unwrap();
+    }
+    let scale = |service: &str, replicas| {
+        console::Proposal::Scale {
+            service: service.into(),
+            replicas,
+        }
+        .resolve(&s)
+    };
+    assert!(scale("missing", 3).is_err());
+    assert!(scale("web", 0).is_err());
+    assert!(scale("web", 2).is_err());
+    let scaled = scale("web", 3).unwrap();
+    assert_eq!(scaled.bundle.project.workload().services["web"].replicas, 3);
+    assert_eq!(
+        scaled.bundle.project.workload().services["api"],
+        d.bundle.project.workload().services["api"]
+    );
+    s.world
+        .apply(begin(&RELAY.replace("blue", "green"), "rolling"))
+        .unwrap();
+    let snap = console::snapshot(&s, &roster, &t, None);
+    assert_eq!(snap["phase"], "rolling");
+    assert_eq!(snap["nodes"].as_array().unwrap().len(), 3);
+    assert_eq!(snap["tasks"][0]["step"], "checking");
+    assert!(snap["cancel"].is_string());
+    for secret in [
+        "blue",
+        "green",
+        "RELEASE",
+        "/tmp/index.html",
+        "command",
+        "private_key",
+    ] {
+        assert!(!snap.to_string().contains(secret));
+    }
+    s.world.index += 1;
+    assert_ne!(
+        snap["cancel"],
+        console::cancel_token(&s, &roster, t.operator_pin()).unwrap()
+    );
+    s.world.draining = true;
+    assert!(console::cancel_token(&s, &roster, t.operator_pin()).is_none());
+}
+
+#[test]
+fn console_accepts_url_safe_review_tokens_starting_with_dash() {
+    use clap::Parser;
+    for arg in ["--pin", "--expect", "--cancel"] {
+        assert!(
+            crate::Cli::try_parse_from(["locker", "fleet", "console", arg, "-3-example"]).is_ok()
+        );
+    }
+}
+
 pub(super) fn deployment(text: &str) -> Deployment {
     let (project, cluster) = Project::parse_document("relay", text).unwrap();
     Deployment {

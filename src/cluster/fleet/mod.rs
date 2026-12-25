@@ -4,6 +4,7 @@ mod blocks;
 #[cfg(target_os = "linux")]
 mod chaos;
 mod checkpoint;
+mod console;
 mod coordination;
 mod depot;
 mod detector;
@@ -50,6 +51,8 @@ fn digest(bytes: &[u8]) -> String {
 
 #[derive(clap::Subcommand)]
 pub(crate) enum Fleet {
+    /// Read the operator dashboard or review and submit a guarded change as JSON
+    Console(console::Options),
     /// Inspect live replica traffic and autoscaling decisions
     Traffic {
         #[arg(short = 'f', long)]
@@ -177,6 +180,7 @@ pub(crate) fn fleet(op: Fleet) -> Result<u8> {
         _ => None,
     };
     let (file, name, out) = match op {
+        Fleet::Console(options) => return console::run(options),
         Fleet::Traffic {
             file,
             project,
@@ -296,6 +300,16 @@ pub(crate) fn fleet(op: Fleet) -> Result<u8> {
 
 #[derive(Serialize, Deserialize)]
 enum Request {
+    Dashboard,
+    Operate {
+        id: String,
+        change: console::Proposal,
+        expect: Option<String>,
+        additions: membership::Additions,
+    },
+    CancelRollout {
+        expect: String,
+    },
     Coordinate(coordination::Action),
     Certificate,
     Traffic {
@@ -326,6 +340,10 @@ enum Request {
 }
 #[derive(Serialize, Deserialize)]
 enum Reply {
+    Dashboard {
+        roster: membership::Roster,
+        data: serde_json::Value,
+    },
     Granted(bool),
     Certificate(Box<coordination::Certificate>),
     Manifest(Box<locker_core::storage::Tree>),
@@ -424,7 +442,7 @@ async fn contact(t: &Transport, req: &Request, preferred: &mut Option<String>) -
                 Ok(Reply::Error(s)) if s == "no live majority" => last = s,
                 Ok(Reply::Error(s)) => bail!(s),
                 Ok(r) => {
-                    if let Reply::Status { roster, .. } = &r {
+                    if let Reply::Status { roster, .. } | Reply::Dashboard { roster, .. } = &r {
                         t.install(roster.clone())?;
                     }
                     *preferred = Some(n.clone());

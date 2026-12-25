@@ -8,11 +8,13 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="assets/xterm.css">
   <link rel="stylesheet" href="tools.css">
+  <link rel="stylesheet" href="remote.css">
   <script defer src="assets/xterm.js"></script>
   <script defer src="assets/addon-fit.js"></script>
   <script defer src="samples.js"></script>
   <script defer src="app.js"></script>
   <script defer src="library.js"></script>
+  <script defer src="remote.js"></script>
   <script defer src="tools.js"></script>
   <script defer src="graphs.js"></script>
   <script defer src="filters.js"></script>
@@ -21,23 +23,36 @@
   <aside>
     <img class="wordmark" src="assets/locker.svg" alt="Locker">
     <button id="open" class="btn" title="Open locker.toml or Compose YAML (Ctrl+O)" data-act="pick"><i data-icon="folder-open"></i>Open project</button>
-    <nav id="library" aria-label="Local workspace">
+    <nav id="library" aria-label="Workspace">
       <button data-page="projects"><i data-icon="folder"></i>Projects</button>
       <button data-page="images"><i data-icon="cube"></i>Images</button>
       <button data-page="volumes"><i data-icon="database"></i>Volumes</button>
       <button data-page="networks"><i data-icon="network"></i>Networks</button>
+      <button data-page="remotes"><i data-icon="fleet"></i>Remotes</button>
     </nav>
     <h2>Recent</h2>
     <nav id="recent" aria-label="Recent projects"></nav>
     <footer>
       <div class="runtime">
         <img src="assets/mail.webp" alt="Pip carrying a letter">
-        <div>Local runtime<small id="connection">Checking…</small></div>
+        <div><span id="runtime-label">Local runtime</span><small id="connection">Checking…</small></div>
       </div>
       <button data-act="settings"><i data-icon="gear-six"></i> Settings</button>
     </footer>
   </aside>
   <main>
+    <section id="remotes" aria-label="Remote machines and clusters" hidden>
+      <header>
+        <div class="title">
+          <button id="connections" data-act="connections">All remotes</button>
+          <h1 id="remote-name"></h1>
+          <p id="remote-summary"></p>
+        </div>
+        <div class="actions" id="remote-actions"></div>
+      </header>
+      <div id="remote-tabs" role="group" aria-label="Remote views"></div>
+      <div id="remote-content"></div>
+    </section>
     <section id="catalog" hidden>
       <header>
         <div class="title">

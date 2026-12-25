@@ -23,6 +23,17 @@ test('the homepage leads with Locker and the handbook covers container tools', (
     assert.ok(desktop.content.includes(phrase), phrase)
   }
 })
+test('Remotes has searchable setup guidance and signed node packages matching Desktop', () => {
+  assert.ok(load('index.html').includes('./docs/clusters/#remotes'))
+  const desktop=docs.find(p=>p.path==='docs/desktop/')
+  assert.ok(desktop.content.includes('operator.locker-id') && desktop.content.includes('openssh'))
+  const clusters=docs.find(p=>p.path==='docs/clusters/')
+  for(const word of ['verified copies','preview placement','roll back','remotes']) assert.ok(clusters.content.includes(word),word)
+  const page=load('docs/clusters/index.html')
+  for(const cpu of ['aarch64','x86_64']) for(const ext of ['.tgz','.tgz.sig']){
+    assert.ok(page.includes('/download/v'+desktopVersion+'/locker-node-'+desktopVersion+'-linux-'+cpu+ext+'"'))
+  }
+})
 test('all local links, snippets, search results and assets work on a project subpath', () => {
   assert.equal(new Set(pages).size,13)
   for (const page of pages) {

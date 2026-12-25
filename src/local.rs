@@ -66,7 +66,10 @@ pub fn run(command: Command) -> Result<u8> {
         }
         Command::Review { file } => {
             let (p, cluster) = load_project(&file, None, None)?;
-            ensure!(cluster.is_none(), "Use the CLI to manage cluster projects");
+            ensure!(
+                cluster.is_none(),
+                "Open Remotes to connect with an operator identity and review a native cluster file. SSH fleet projects use the CLI."
+            );
             let hash =
                 ring::digest::digest(&ring::digest::SHA256, &serde_json::to_vec(p.workload())?);
             println!(

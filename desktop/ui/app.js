@@ -173,7 +173,9 @@ function drawer() {
   logs.classList.toggle('max', expanded);
   $('#workspace').hidden = !!page || expanded;
   logs.hidden = !!page;
-  $('#catalog').hidden = !page;
+  $('#catalog').hidden = !page || page === 'remotes';
+  $('#remotes').hidden = page !== 'remotes';
+  $('#runtime-label').textContent = page === 'remotes' ? 'Remote' : 'Local runtime';
   $('#toggle').setAttribute('aria-expanded', String(!collapsed));
   $('#toggle').innerHTML = icon(collapsed ? 'caret-up' : 'caret-down');
   showTool();
@@ -334,7 +336,8 @@ function settings() {
 
 function schedule() {
   clearTimeout(timer);
-  const delay = !page && live?.active && !live.legacy ? interval : Math.max(interval, 8000);
+  const delay = page==='remotes' ? remoteDelay() :
+    !page && live?.active && !live.legacy ? interval : Math.max(interval, 8000);
   if (!document.hidden && !working) timer = setTimeout(poll, delay);
 }
 async function sync(token, refresh, review = false) {
@@ -363,7 +366,8 @@ async function poll() {
   polling = true;
   const token = generation;
   try {
-    if (page) await readCatalog(token);
+    if (page==='remotes') await pollRemote(token);
+    else if (page) await readCatalog(token);
     else await sync(token, !plan || !detached && Date.now() - lastRefresh > 12000);
   } catch (e) {
     if (token === generation) showError(e);
@@ -373,7 +377,7 @@ async function poll() {
   }
 }
 function showError(e) {
-  connection(page ? 'Check runtime' : 'Check project','amber');
+  connection(page==='remotes' ? 'Check remote' : page ? 'Check runtime' : 'Check project','amber');
   notice(e.message,true);
 }
 async function perform(message, work) {
@@ -402,7 +406,7 @@ async function openProjects(token, op, index) {
     paths = next.paths;
     inventory = undefined;
   }
-  page = next.overview ? 'projects' : '';
+  page = next.remote ? 'remotes' : next.overview ? 'projects' : '';
   plan = preview = live = undefined;
   if (detached) plan = {project:next,steps:[]};
   view = 'services';
@@ -460,6 +464,7 @@ document.addEventListener('click', event => {
   if (op === 'down') return dialog('Stop '+plan.project+'?', '<p>All services will stop and their ports will be released. Writable layers will be discarded. Named volumes are kept.</p>', 'confirm', 'Stop project');
   if (modal.open) modal.close();
   if (['pick','select','forget','attach'].includes(op)) return perform('', t => openProjects(t,op,Number(b.dataset.index || 0)));
+  if (page==='remotes' && !b.dataset.page) return remoteAction(b,op);
   if (b.dataset.page || page) return libraryAction(b,op);
   if (op === 'retry') return perform('Checking project…', t => sync(t,true));
   if (op === 'review') return perform('Checking changes…', async t => {await sync(t,true,true); reviewChanges()});
@@ -474,7 +479,7 @@ document.addEventListener('keydown', e => {
   if (!page && e.key === 'Escape' && !$('#filters').hidden) $('[data-act=search]').click();
   if (!(e.ctrlKey || e.metaKey)) return;
   const op = ({o:'pick',l:'toggle',f:'search'})[e.key.toLowerCase()];
-  if (page && op==='search') {e.preventDefault(); $('#find').focus(); return}
+  if (page && page!=='remotes' && op==='search') {e.preventDefault(); $('#find').focus(); return}
   if (!page && op==='search' && !$('#filters').hidden) {e.preventDefault(); $('#search').focus(); $('#search').select(); return}
   if (op && (op==='pick' || !page)) {e.preventDefault(); $('[data-act="'+op+'"]').click()}
 });
