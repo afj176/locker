@@ -88,6 +88,9 @@ for arch in base.CPUS:
             check_gui(member(archive,entry), arch, os=='macos')
             if os=='macos':
                 prefix='Locker Desktop.app/Contents/'
+                require(struct.unpack_from('<II',member(archive,'locker')) == (0xfeedfacf,base.CPUS[arch][1]), 'wrong Mac CLI CPU')
+                for executable in ('locker', entry):
+                    require(archive.getmember('./'+executable).mode & 0o111 == 0o111, 'missing Mac execute bits')
                 info=plistlib.loads(member(archive,prefix+'Info.plist'))
                 require(info['CFBundleVersion']==version and info['CFBundleExecutable']=='locker-desktop','bundle info')
                 require(member(archive,prefix+'Resources/Locker.icns').startswith(b'icns'),'missing icon')

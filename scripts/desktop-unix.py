@@ -57,9 +57,14 @@ def build(os_name, cpu, target):
     gui = (repo/'desktop/target'/f'{cpu}-{target}/release/locker-desktop').read_bytes()
     extras = app_files(gui) if os_name=='macos' else {
         'locker-desktop':gui, 'peek.png':png, 'desktop-licenses.txt':licenses}
+    signed_cli = None
     if os_name == 'macos' and len(sys.argv) > 2:
         # Optional previously notarized application. Preserve its sealed contents exactly.
         signed = Path(sys.argv[2])/cpu/'Locker Desktop.app'
+        signed_cli = (signed.parent/'locker').read_bytes()
+        for seal in ('Contents/_CodeSignature/CodeResources', 'Contents/CodeResources'):
+            if not (signed/seal).is_file():
+                raise ValueError('missing Mac app resource seal or stapled ticket')
         for path, data in extras.items():
             if path.endswith('/MacOS/locker-desktop'):
                 continue
@@ -70,7 +75,13 @@ def build(os_name, cpu, target):
     with tarfile.open(fileobj=BytesIO(archive),mode='r:gz') as original, \
          tarfile.open(fileobj=payload,mode='w:gz',format=tarfile.GNU_FORMAT) as out:
         for item in original:
+            if signed_cli is not None and item.name == './locker':
+                add(out, 'locker', signed_cli, 0o755)
+                signed_cli = None
+                continue
             out.addfile(item,original.extractfile(item) if item.isfile() else None)
+        if signed_cli is not None:
+            raise ValueError('missing Mac CLI entry in original package')
         for path, blob in extras.items():
             add(out,path,blob,0o755 if path.endswith('locker-desktop') else 0o644)
     if b'desktop=0\n' not in header:

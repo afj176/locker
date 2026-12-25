@@ -20,21 +20,30 @@ for cpu in x86_64 aarch64; do
     tail -n "+$line" "$setup" > "$dest/payload.tgz"
     actual=$(shasum -a 256 "$dest/payload.tgz" | awk '{ print $1 }')
     [ "$expected" = "$actual" ] || { echo "Payload checksum mismatch" >&2; exit 1; }
-    # Extract only the app from a trusted package built for this version.
-    tar -xzf "$dest/payload.tgz" -C "$dest" './Locker Desktop.app/*'
+    # Only the two native Mac executables need Developer ID signing.
+    tar -xzf "$dest/payload.tgz" -C "$dest" './Locker Desktop.app/*' ./locker
     rm "$dest/payload.tgz"
     app="$dest/Locker Desktop.app"
     arch=$cpu
     if [ "$cpu" = aarch64 ]; then arch=arm64; fi
     lipo -verify_arch "$arch" "$app/Contents/MacOS/locker-desktop"
+    lipo -verify_arch "$arch" "$dest/locker"
+    # The private umask strips execute bits required by Apple's distribution check.
+    chmod 755 "$app/Contents/MacOS/locker-desktop" "$dest/locker"
+    codesign --force --timestamp --options runtime --identifier wiki.locker.cli --sign "$DEVELOPER_ID_APPLICATION" "$dest/locker"
+    codesign --verify --strict --verbose=2 "$dest/locker"
     codesign --force --timestamp --options runtime --sign "$DEVELOPER_ID_APPLICATION" "$app"
     codesign --verify --deep --strict --verbose=2 "$app"
-    ditto -c -k --keepParent "$app" "$dest/Locker.zip"
-    xcrun notarytool submit "$dest/Locker.zip" --keychain-profile "$NOTARY_PROFILE" --wait
+    # Submit the CLI with the app. Only the app can carry a stapled ticket.
+    archive="$out/Locker-$cpu.zip"
+    ditto -c -k --norsrc --keepParent "$dest" "$archive"
+    xcrun notarytool submit "$archive" --keychain-profile "$NOTARY_PROFILE" --wait
     xcrun stapler staple "$app"
     xcrun stapler validate "$app"
     codesign --verify --deep --strict --verbose=2 "$app"
+    codesign --verify --strict --check-notarization --verbose=2 "$dest/locker"
+    if command -v syspolicy_check >/dev/null; then syspolicy_check distribution "$app"; fi
     spctl --assess --type execute --verbose=2 "$app"
-    rm "$dest/Locker.zip"
+    rm "$archive"
 done
 echo "Return both architecture directories to the release builder for -SignedMacApps."
