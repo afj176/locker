@@ -24,9 +24,12 @@ test('the homepage leads with Locker and the handbook covers container tools', (
   }
 })
 test('Remotes has searchable setup guidance and signed node packages matching Desktop', () => {
-  assert.ok(load('index.html').includes('./docs/desktop/#recovery'))
+  assert.ok(load('index.html').includes('./docs/desktop/#traffic'))
   const desktop=docs.find(p=>p.path==='docs/desktop/')
   assert.ok(desktop.content.includes('operator.locker-id') && desktop.content.includes('openssh'))
+  assert.ok(load('docs/desktop/index.html').includes('id="traffic"'))
+  assert.ok(load('docs/desktop/index.html').includes('id="recovery"'))
+  for (const phrase of ['canary','least connections','stop here','shared tls']) assert.ok(desktop.content.includes(phrase),phrase)
   const clusters=docs.find(p=>p.path==='docs/clusters/')
   for(const word of ['verified copies','preview placement','roll back','remotes','create cluster','preview removal','deploy project','start nodes','terminal']) assert.ok(clusters.content.includes(word),word)
   for (const phrase of ['daily updates','start at boot','install locker','roll back','safety snapshot','scheduled backups','named volumes']) assert.ok(desktop.content.includes(phrase),phrase)

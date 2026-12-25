@@ -6,13 +6,13 @@
 
 [Locker Desktop](https://locker.wiki/) runs containers on your machine with Locker’s own lightweight runtime. See what will change before you start your project. Use `locker.toml` or bring a Docker Compose file. The Rust CLI is included.
 
-## Download Locker Desktop 0.2.11
+## Download Locker Desktop 0.2.12
 
-[Windows x64](https://github.com/afj176/locker/releases/download/v0.2.11/locker-desktop-windows-x86_64.exe) · [Mac Apple silicon](https://github.com/afj176/locker/releases/download/v0.2.11/locker-desktop-macos-aarch64.run) · [Mac Intel](https://github.com/afj176/locker/releases/download/v0.2.11/locker-desktop-macos-x86_64.run) · [Linux x64](https://github.com/afj176/locker/releases/download/v0.2.11/locker-desktop-linux-x86_64.run) · [Linux ARM64](https://github.com/afj176/locker/releases/download/v0.2.11/locker-desktop-linux-aarch64.run)
+[Windows x64](https://github.com/afj176/locker/releases/download/v0.2.12/locker-desktop-windows-x86_64.exe) · [Mac Apple silicon](https://github.com/afj176/locker/releases/download/v0.2.12/locker-desktop-macos-aarch64.run) · [Mac Intel](https://github.com/afj176/locker/releases/download/v0.2.12/locker-desktop-macos-x86_64.run) · [Linux x64](https://github.com/afj176/locker/releases/download/v0.2.12/locker-desktop-linux-x86_64.run) · [Linux ARM64](https://github.com/afj176/locker/releases/download/v0.2.12/locker-desktop-linux-aarch64.run)
 
 [Setup and signatures](docs/desktop-install.md) · [Using Desktop](docs/desktop.md) · [GitHub releases](https://github.com/afj176/locker/releases)
 
-**New in 0.2.11** · [Recover a remote volume](docs/desktop-storage.md) from Desktop. Take snapshots, schedule backups to your computer, verify a recovery point and restore a stopped project.
+**New in 0.2.12** · [Manage traffic](docs/desktop-traffic.md) in Desktop. Send a share of requests to a canary, adjust per-client limits and rotate shared TLS certificates. Desktop also checks idle backup schedules less often.
 
 Each download includes the app, CLI and runtime. Windows uses WSL2, Linux runs directly on the host and macOS uses a private Lima guest. These preview builds are signed with Locker’s release key. Windows publisher signing, Apple notarization and native testing on Macs and Linux ARM64 desktops remain open.
 
@@ -351,5 +351,5 @@ Platform-native code signing, Mac hardware testing and independent-host storage 
 | 7.6 · Public preview | [Create and operate clusters](docs/desktop-operations.md) | Provision nodes, deploy to a machine or cluster, follow remote logs and open container terminals |
 | 7.7 · Public preview | [Remote runtime maintenance](docs/desktop-maintenance.md) | Install signed Linux packages, schedule updates, roll voters one at a time, restore a release and start at boot |
 | 7.8 · Public preview | [Volume recovery in Desktop](docs/desktop-storage.md) | Manage distributed volumes, schedule verified backups, restore snapshots and check replica health on remote targets |
-| 7.9 · Development | [Desktop traffic controls](docs/desktop-traffic.md) | Serve routes, inspect domains and demand, rotate shared TLS, and adjust balancing, rate limits and canaries |
-| 7.10 · Development | [Desktop readiness and open work](docs/desktop-readiness.md) | Reduce idle schedule scans, recover from gateway conflicts, stop a listener offline and validate five Desktop builds |
+| 7.9 · Public preview | [Desktop traffic controls](docs/desktop-traffic.md) | Serve routes, inspect domains and demand, rotate shared TLS, and adjust balancing, rate limits and canaries |
+| 7.10 · Public preview | [Desktop readiness and open work](docs/desktop-readiness.md) | Reduce idle schedule scans, recover from gateway conflicts, stop a listener offline and validate five Desktop builds |

@@ -1,6 +1,6 @@
 # Desktop traffic controls · Phase 7.9
 
-Use matching development builds on the operator and Linux voters. Open **Remotes → Open → Traffic** on a Locker cluster. The tab reads the active routing policy and replica counters together from the elected leader. The public 0.2.11 release covers volume recovery and predates this view.
+Use Desktop 0.2.12 and [upgrade every Linux voter](desktop-maintenance.md) to 0.2.12 before using Traffic. Open **Remotes → Open → Traffic** on a Locker cluster. The tab reads the active routing policy and replica counters together from the elected leader.
 
 ## Bring up a gateway
 

@@ -12,7 +12,7 @@ Three cluster follow-ups remain open. Add global services that run once on each 
 
 ## Phase 7 status
 
-[Volume recovery](desktop-storage.md) shipped in Desktop 0.2.11. [7.9, traffic controls](desktop-traffic.md), and [7.10, scheduler and release checks](desktop-readiness.md), are in development. No additional numbered Desktop milestones are scheduled. The [open work](desktop-readiness.md#open-work) lists three Desktop follow-ups and the three cluster follow-ups, with acceptance criteria.
+Desktop 0.2.12 adds [traffic controls](desktop-traffic.md), a quieter idle scheduler and [release checks](desktop-readiness.md) to the [volume recovery tools](desktop-storage.md) shipped in 0.2.11. No additional numbered Desktop milestones are scheduled. The [open work](desktop-readiness.md#open-work) lists two Desktop and three cluster follow-ups.
 
 ## The native workflow
 

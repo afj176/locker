@@ -1,6 +1,6 @@
 # Desktop readiness · Phase 7.10
 
-[Desktop 0.2.11](https://github.com/afj176/locker/releases/tag/v0.2.11) is the public preview. It ships [7.8 volume recovery](desktop-storage.md). [7.9 traffic controls](desktop-traffic.md) and 7.10 are development work. The development build still reports 0.2.11. Use matching builds of Desktop, the CLI and all voters from the same checkout when trying Traffic.
+[Desktop 0.2.12](https://github.com/afj176/locker/releases/tag/v0.2.12) combines [7.9 traffic controls](desktop-traffic.md) and 7.10. Use the bundled CLI and update all voters before opening Traffic.
 
 ## What changed
 
@@ -27,6 +27,7 @@ The readiness run passed 123 workspace tests, 15 Desktop tests and 25 JavaScript
 | Area | Result | Scope |
 | --- | --- | --- |
 | Released 7.8 | Windows updated automatically from 0.2.10 to 0.2.11. The worker retained its process ID. A Debian 12 x64 test upgraded, rejected tampering and downgrade, and kept a volume marker on uninstall. | Windows x64 and a disposable WSL2 filesystem on one computer. |
+| Rolling upgrade | Three voters started on 0.2.11. The operator could read the cluster during sequential replacements. Traffic was unavailable with an older leader and worked after all three upgrades. The old operator still read the dashboard. | Loopback WSL2. A replica briefly reported pending during leader restart. This drill did not measure request continuity. |
 | Traffic | 20 baseline responses from blue, then 15 blue and 5 green at 25%, then 20 blue after rollback. One request passed and four returned HTTP 429 under the limit. The HTTPS client verified a new certificate after rotation. | Three voter processes in one guest and one local Desktop gateway. Local certificate authority. |
 | Recovery | An occupied HTTP port produced a diagnostic. The same operator retried successfully once the port was available. A stale stop request was rejected and the connection list could stop the gateway without contacting the leader. | Loopback on the development host. |
 | Idle scheduling | A full scan every 60 seconds instead of every five seconds means 1 instead of 12 scans per idle minute. Two runs with 32 synthetic profiles measured median full scans of 1.64 and 4.18 ms. Each run timed 21 scans. | Filesystem microbenchmark. This measures schedule work only. Total app CPU, battery use and visible monitoring refreshes were outside the benchmark. |
@@ -34,15 +35,14 @@ The readiness run passed 123 workspace tests, 15 Desktop tests and 25 JavaScript
 
 ## Open work
 
-Three Desktop follow-ups and three cluster follow-ups remain. These are proposed work items with acceptance criteria. No further numbered phase is scheduled.
+Two Desktop follow-ups and three cluster follow-ups remain. These are proposed work items with acceptance criteria. No further numbered phase is scheduled.
 
 | Order | Work | Completion test |
 | --- | --- | --- |
-| D1 | Prepare a combined 7.9 and 7.10 preview | Give the release a distinct version. Build fresh packages, verify the signed manifest and every payload, exercise the 0.2.11 upgrade in a staged channel with a running workload, and check mixed-version behavior before and after rolling the voters. Confirm the site and update feed agree after publication. |
 | D2 | Run the native platform matrix | On Intel Mac, Apple silicon and Linux ARM64, install from scratch, launch, open and apply a project, close to the tray or menu bar, reopen, update and uninstall with preserved data. Repeat on Windows and Linux x64 for the release candidate. Record OS versions and results for each build. |
 | D3 | Add OS publisher trust when credentials are available | Sign and timestamp the Windows binaries, verify the publisher on a clean account, then sign, notarize and staple the Mac app on a credentialed Mac. Check Gatekeeper and the Locker manifest independently. |
 | C1 | Support a global service in `locker.toml` | Preview and run exactly one replica per eligible node. Test join, drain, failure, rejoin, constraint changes and a rolling update without duplicates. |
 | C2 | Exercise public DNS and ACME | On a dedicated test hostname, verify staging issuance, shared certificate delivery, renewal and gateway failover from an external client. Keep the documentation domain separate. |
 | C3 | Repeat the physical storage and failure drills when machines are available | Use at least three independently powered Linux hosts and disks. Compare throughput and p50/p95/p99 write latency at rest and during rebuilds. Record failover gaps, confirm acknowledged writes survive, and check replica convergence after partition repair. |
 
-D1 can start on the current host. Run D2 when the other platforms are available. D3 depends on publisher credentials. C1 is the next cluster change that can be developed locally. C2 and C3 require a separate test endpoint and independent machines respectively.
+Run D2 when the other platforms are available. D3 depends on publisher credentials. C1 is the next cluster change that can be developed locally. C2 and C3 require a separate test endpoint and independent machines respectively.

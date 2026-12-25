@@ -1,6 +1,6 @@
 # Phase 7.7 · Maintain remote Locker installations
 
-[Locker Desktop 0.2.11](desktop-install.md) can install signed Linux packages over SSH, keep them up to date, roll back a release and start managed workloads when a machine reboots. Open **Remotes → Runtime** to review each connection.
+[Locker Desktop 0.2.12](desktop-install.md) can install signed Linux packages over SSH, keep them up to date, roll back a release and start managed workloads when a machine reboots. Open **Remotes → Runtime** to review each connection.
 
 ## Install from Desktop
 

@@ -44,7 +44,7 @@ export function examples(compact = false) {
       `<div class="step"><span>01</span><div><h2>Create a <code>${file}</code> file</h2>${snippet(text, id)}</div></div>`]
   ), 'Project format', compact)
 }
-export const desktopVersion = '0.2.11'
+export const desktopVersion = '0.2.12'
 const platforms = [
   ['windows', 'Windows', [['x86_64','x64']]],
   ['macos', 'macOS', [['aarch64','Apple silicon'],['x86_64','Intel']]],
@@ -76,7 +76,7 @@ export function home() {
       <section class="get" id="downloads">
         <div class="get-copy">
           <h2>Get Locker Desktop</h2>
-          <p>New in ${desktopVersion} · <a href="./docs/desktop/#recovery">Protect your remote volumes</a>. Take snapshots, schedule backups and restore a project from a verified copy.</p>
+          <p>New in ${desktopVersion} · <a href="./docs/desktop/#traffic">Manage cluster traffic</a>. Send a few requests to a new version, check the response and adjust the split.</p>
           ${downloads()}
           <div class="links"><a href="./docs/desktop/">Setup guide ${icon('arrow-right')}</a><a href="./docs/installation/">Prefer the CLI?</a></div>
         </div>
