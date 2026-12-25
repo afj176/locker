@@ -7,7 +7,7 @@ on:
       stage:
         description: Rehearse only. Signing requires environment approvals.
         type: choice
-        options: [build, connections, windows, platform, signed]
+        options: [build, connections, windows, apple-migration, platform, signed]
         default: build
         required: true
 env:
@@ -47,7 +47,7 @@ jobs:
     if: >-
       github.ref == 'refs/heads/main' &&
       ((github.event_name == 'push' && vars.DESKTOP_RELEASES_ENABLED == 'true') ||
-       (github.event_name == 'workflow_dispatch' && (inputs.stage == 'platform' || inputs.stage == 'signed')))
+       (github.event_name == 'workflow_dispatch' && (inputs.stage == 'apple-migration' || inputs.stage == 'platform' || inputs.stage == 'signed')))
     runs-on: macos-latest
     environment: apple-signing
     steps:
@@ -64,7 +64,12 @@ jobs:
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
           DEVELOPER_ID_APPLICATION: ${{ vars.DEVELOPER_ID_APPLICATION }}
+      - name: Verify both apps and CLIs after keychain cleanup
+        run: bash scripts/ci/audit-apple.sh
+        env:
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
       - uses: &upload actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push' || inputs.stage == 'platform' || inputs.stage == 'signed'
         with:
           name: notarized
           path: signed/
@@ -77,7 +82,7 @@ jobs:
     if: >-
       !cancelled() && github.repository == 'afj176/locker' && github.ref == 'refs/heads/main' &&
       needs.plan.result == 'success' && needs.build.result == 'success' &&
-      (needs.apple.result == 'success' ||
+      ((needs.apple.result == 'success' && (github.event_name == 'push' || inputs.stage == 'platform' || inputs.stage == 'signed')) ||
        (github.event_name == 'workflow_dispatch' && inputs.stage == 'windows' && needs.apple.result == 'skipped'))
     runs-on: windows-2025
     environment: windows-signing
@@ -237,6 +242,23 @@ jobs:
         run: |
           . ./scripts/ci/vault.ps1
           Test-LockerVaultConnection $env:KEY_ID
+
+  migration:
+    needs: apple
+    if: >-
+      github.repository == 'afj176/locker' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' && inputs.stage == 'apple-migration' &&
+      needs.apple.result == 'success'
+    runs-on: windows-2025
+    environment: locker-signing
+    permissions: *oidc
+    steps:
+      - *checkout
+      - *login
+      - name: Exercise the pinned update key with inert files and expired metadata
+        env:
+          KEY_ID: ${{ vars.LOCKER_VAULT_KEY_ID }}
+        run: ./scripts/ci/test-cloud-migration.ps1 -KeyId $env:KEY_ID
 
   upgrade:
     needs: [plan, locker]
