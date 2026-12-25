@@ -1,0 +1,281 @@
+name: Release Locker Desktop
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: Rehearse only. Signing requires environment approvals.
+        type: choice
+        options: [build, connections, windows, platform, signed]
+        default: build
+        required: true
+env:
+  PYTHONUTF8: '1'
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    if: github.repository == 'afj176/locker' && github.ref == 'refs/heads/main' && inputs.stage != 'connections'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      version: ${{ steps.request.outputs.version }}
+      previous: ${{ steps.request.outputs.previous }}
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REHEARSAL: ${{ inputs.stage }}
+        run: python3 scripts/ci/release.py plan
+  build:
+    needs: plan
+    if: needs.plan.outputs.version != ''
+    uses: ./.github/workflows/build-desktop.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+
+  apple:
+    needs: build
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'push' && vars.DESKTOP_RELEASES_ENABLED == 'true') ||
+       (github.event_name == 'workflow_dispatch' && (inputs.stage == 'platform' || inputs.stage == 'signed')))
+    runs-on: macos-latest
+    environment: apple-signing
+    steps:
+      - *checkout
+      - uses: &download actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac-inputs
+          path: unsigned
+      - run: bash scripts/ci/apple.sh
+        env:
+          APPLE_P12_BASE64: ${{ secrets.APPLE_P12_BASE64 }}
+          APPLE_P12_PASSWORD: ${{ secrets.APPLE_P12_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          DEVELOPER_ID_APPLICATION: ${{ vars.DEVELOPER_ID_APPLICATION }}
+      - uses: &upload actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: notarized
+          path: signed/
+          if-no-files-found: error
+          retention-days: 2
+
+  windows:
+    needs: [plan, build, apple]
+    # Only the Windows-only rehearsal can proceed without a successful Apple job.
+    if: >-
+      !cancelled() && github.repository == 'afj176/locker' && github.ref == 'refs/heads/main' &&
+      needs.plan.result == 'success' && needs.build.result == 'success' &&
+      (needs.apple.result == 'success' ||
+       (github.event_name == 'workflow_dispatch' && inputs.stage == 'windows' && needs.apple.result == 'skipped'))
+    runs-on: windows-2025
+    environment: windows-signing
+    permissions: &oidc
+      contents: read
+      id-token: write
+    env: &version
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - *checkout
+      - uses: *download
+        with:
+          name: staging
+      - uses: *download
+        if: needs.apple.result == 'success'
+        with:
+          name: notarized
+          path: signed
+      - run: python scripts/ci/release.py stamp $env:VERSION
+      - &login
+        uses: Azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - uses: &sign Azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.SIGNING_PROFILE }}
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          cache-dependencies: false
+          files: |-
+            ${{ github.workspace }}\target\desktop-stage\locker-desktop.exe
+            ${{ github.workspace }}\target\x86_64-pc-windows-msvc\release\locker.exe
+      - if: needs.apple.result == 'success'
+        run: ./scripts/package-desktop.ps1 -RepackSignedWindows -SignedMacApps signed
+      - if: github.event_name == 'workflow_dispatch' && inputs.stage == 'windows'
+        run: ./scripts/package-desktop.ps1 -RepackSignedWindows -WindowsRehearsal
+      - uses: *sign
+        with:
+          endpoint: ${{ vars.SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.SIGNING_PROFILE }}
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          cache-dependencies: false
+          files: '${{ github.workspace }}\target\desktop-dist\locker-desktop-windows-x86_64.exe'
+      - run: |
+          ./scripts/ci/authenticode.ps1 -Files @(
+            'target/desktop-dist/locker-desktop-windows-x86_64.exe',
+            'target/desktop-stage/locker-desktop.exe',
+            'target/x86_64-pc-windows-msvc/release/locker.exe'
+          )
+          if ($env:WINDOWS_TEST -eq 'true') {
+            python scripts/check-desktop.py $env:VERSION --windows-only
+          } else {
+            python scripts/check-desktop.py $env:VERSION
+          }
+        env:
+          WINDOWS_TEST: ${{ github.event_name == 'workflow_dispatch' && inputs.stage == 'windows' }}
+      - name: Record Windows test hashes only
+        if: github.event_name == 'workflow_dispatch' && inputs.stage == 'windows'
+        run: |
+          "### Windows signing rehearsal" >> $env:GITHUB_STEP_SUMMARY
+          "Source $env:GITHUB_SHA · version $env:VERSION · Authenticode and timestamps verified" >> $env:GITHUB_STEP_SUMMARY
+          foreach ($path in 'target/desktop-dist/locker-desktop-windows-x86_64.exe',
+              'target/desktop-stage/locker-desktop.exe','target/x86_64-pc-windows-msvc/release/locker.exe') {
+            "- $(Split-Path -Leaf $path) SHA-256 $((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash)" >> $env:GITHUB_STEP_SUMMARY
+          }
+      - uses: *upload
+        if: needs.apple.result == 'success' && inputs.stage != 'windows'
+        with:
+          name: installers
+          if-no-files-found: error
+          retention-days: 2
+          path: |
+            target/desktop-dist/*.run
+            target/desktop-dist/*.exe
+            target/desktop-stage/locker-desktop.exe
+            target/x86_64-pc-windows-msvc/release/locker.exe
+            target/package/*/linux.tgz
+            target/package/x86_64/windows.tgz
+            target/dist/locker-linux-*.run
+            target/desktop-licenses.txt
+
+  locker:
+    needs: [plan, windows]
+    if: github.event_name == 'push' || inputs.stage == 'signed'
+    runs-on: windows-2025
+    environment: locker-signing
+    permissions: *oidc
+    env: *version
+    steps:
+      - *checkout
+      - uses: *download
+        with:
+          name: installers
+          path: target
+      - run: python scripts/ci/check-pins.py
+      - *login
+      - env:
+          KEY_ID: ${{ vars.LOCKER_VAULT_KEY_ID }}
+        run: |
+          if (!$env:KEY_ID) { throw 'Missing Key Vault key version' }
+          ./scripts/sign-desktop.ps1 -VaultKeyId $env:KEY_ID -ExpectedVersion $env:VERSION
+          ./scripts/verify-desktop.ps1 -Directory "target/desktop-channel/download/v$env:VERSION" -IncludeNodes
+      - uses: *upload
+        with:
+          name: verified
+          path: target/desktop-channel/download/v${{ env.VERSION }}/
+          if-no-files-found: error
+          retention-days: 7
+
+  # On demand only. These jobs never consume artifacts or accept a message to sign.
+  windows-connection:
+    if: &connections >-
+      github.repository == 'afj176/locker' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' && inputs.stage == 'connections'
+    runs-on: windows-2025
+    environment: windows-signing
+    permissions: *oidc
+    steps:
+      # The identity has no subscription access until a profile is active.
+      - uses: Azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Check federated login without making a signing request
+        env:
+          CLIENT: ${{ vars.AZURE_CLIENT_ID }}
+          TENANT: ${{ vars.AZURE_TENANT_ID }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference=$true
+          $context=az account show -o json | ConvertFrom-Json
+          if (!$env:CLIENT -or $context.user.type -ne 'servicePrincipal' -or
+              $context.user.name -ne $env:CLIENT -or $context.tenantId -ne $env:TENANT) {
+              throw 'Unexpected Windows identity'
+          }
+          Write-Host 'Windows GitHub OIDC authentication passed. Certificate access is tested in platform mode.'
+
+  vault-connection:
+    if: *connections
+    runs-on: windows-2025
+    environment: locker-signing
+    permissions: *oidc
+    steps:
+      - *checkout
+      - *login
+      - name: Verify a fresh random challenge against the public key in main
+        env:
+          KEY_ID: ${{ vars.LOCKER_VAULT_KEY_ID }}
+        run: |
+          . ./scripts/ci/vault.ps1
+          Test-LockerVaultConnection $env:KEY_ID
+
+  upgrade:
+    needs: [plan, locker]
+    # The transition assets are only public after the first CNG release.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    env: *version
+    steps:
+      - *checkout
+      - uses: *download
+        with:
+          name: verified
+          path: target/verified
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends libgtk-3-0t64 libwebkit2gtk-4.1-0
+          bash scripts/ci/test-upgrade.sh
+
+  publish:
+    needs: [plan, locker, upgrade]
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      vars.DESKTOP_RELEASES_ENABLED == 'true' && needs.plan.outputs.previous != ''
+    runs-on: windows-2025
+    environment: github-releases
+    concurrency: locker-desktop-publish
+    permissions:
+      contents: write
+      pages: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      PREVIOUS: ${{ needs.plan.outputs.previous }}
+      ALLOW_PUBLISH: ${{ vars.DESKTOP_RELEASES_ENABLED }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: *download
+        with:
+          name: verified
+          path: target/publish
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./scripts/ci/publish.ps1

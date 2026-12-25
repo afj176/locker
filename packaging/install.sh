@@ -101,6 +101,11 @@ Categories=Development;System;
 ENTRY
     fi
     if [ '@OS@' = macos ]; then
+        # Keep the release directory private. Apple checks all three execute bits.
+        chmod 755 "$tmp/release/locker"
+        if [ "$desktop" = 1 ]; then
+            chmod 755 "$tmp/release/Locker Desktop.app/Contents/MacOS/locker-desktop"
+        fi
         cpu=$(uname -m)
         url="https://github.com/lima-vm/lima/releases/download/v2.3.2/lima-2.3.2-Darwin-$cpu.tar.gz"
         echo "Fetching Lima for the private Linux guest..."

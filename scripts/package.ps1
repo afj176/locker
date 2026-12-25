@@ -1,7 +1,9 @@
 #Requires -Version 7.4
 # Release builder only. End users need none of Cargo, Zig, or PowerShell 7.
 [CmdletBinding()]
-param()
+param([ValidateSet('Local','Prepare','Finish','Compile','Assemble')][string] $BundleStage='Local',
+      [ValidateSet('x86_64-unknown-linux-musl','aarch64-unknown-linux-musl','x86_64-pc-windows-msvc','aarch64-apple-darwin','x86_64-apple-darwin')][string]$BuildTarget)
+if (($BundleStage -eq 'Compile') -ne [bool]$BuildTarget) {throw 'Compile requires one build target'}
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $root = Split-Path -Parent $PSScriptRoot
@@ -32,6 +34,10 @@ function New-LockerBundle([string] $arch) {
     foreach ($file in 'packaging\bundle.sh','scripts\bootstrap.sh','packaging\locker.yaml','examples\welcome\locker.toml') {
         $content = (Get-Content -LiteralPath $file -Raw).Replace([string][char]13,'')
         [IO.File]::WriteAllText("$stage\$(Split-Path -Leaf $file)",$content)
+    }
+    if ($BundleStage -in 'Prepare','Assemble') {
+        tar.exe -cf "$stage\input.tar" -C $stage alpine.tgz mac-cli bundle.sh bootstrap.sh locker.yaml locker.toml -C "$root\target\$arch-unknown-linux-musl\release" locker locker-project locker-runtime locker-images
+        return
     }
     $builder = @'
 set -eu
@@ -69,24 +75,43 @@ try {
     $env:LOCKER_VERSION = ((cargo metadata --format-version=1 --no-deps --locked | ConvertFrom-Json).packages | Where-Object name -eq 'locker').version
     if ($env:LOCKER_VERSION -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected a stable package version' }
     $env:LOCKER_WSL_DISTRO = 'Locker-Runtime'
+    if ($BundleStage -eq 'Assemble') {
+        foreach ($arch in 'x86_64','aarch64') { New-LockerBundle $arch }
+        return
+    }
     . ./scripts/cross-linux.ps1
     # libc declares libiconv even though these binaries use no iconv functions.
     # An empty archive permits the link and keeps missing symbols fatal.
     New-Item -ItemType Directory -Force -Path "$root\target\tools\darwin" | Out-Null
     & $env:LOCKER_ZIG ar rcs "$root\target\tools\darwin\libiconv.a"
-    $env:CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER = "$root\scripts\aarch64-macos.cmd"
-    $env:CARGO_TARGET_X86_64_APPLE_DARWIN_LINKER = "$root\scripts\x86_64-macos.cmd"
-    $env:CC_aarch64_apple_darwin="$root\scripts\aarch64-macos-cc.cmd"
-    $env:AR_aarch64_apple_darwin="$root\scripts\musl-ar.cmd"
-    $env:CC_x86_64_apple_darwin="$root\scripts\x86_64-macos-cc.cmd"
-    $env:AR_x86_64_apple_darwin="$root\scripts\musl-ar.cmd"
-    foreach ($arch in 'x86_64','aarch64') {
-        cargo build --locked --release --workspace --target "$arch-unknown-linux-musl"
+    if ($BundleStage -eq 'Finish') {
+        foreach ($arch in 'x86_64','aarch64') {
+            tar.exe -xf "$work\$arch\out.tar" -C "$work\$arch"
+        }
+    } else {
+        $env:CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER = "$root\scripts\aarch64-macos.cmd"
+        $env:CARGO_TARGET_X86_64_APPLE_DARWIN_LINKER = "$root\scripts\x86_64-macos.cmd"
+        $env:CC_aarch64_apple_darwin="$root\scripts\aarch64-macos-cc.cmd"
+        $env:AR_aarch64_apple_darwin="$root\scripts\musl-ar.cmd"
+        $env:CC_x86_64_apple_darwin="$root\scripts\x86_64-macos-cc.cmd"
+        $env:AR_x86_64_apple_darwin="$root\scripts\musl-ar.cmd"
+        $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS = '-C target-feature=+crt-static'
+        if ($BundleStage -eq 'Compile') {
+            if ($BuildTarget.EndsWith('-musl')) {
+                cargo build --locked --release --workspace --target $BuildTarget
+            } else {
+                cargo build --release --locked -p locker --target $BuildTarget
+            }
+            return
+        }
+        foreach ($arch in 'x86_64','aarch64') {
+            cargo build --locked --release --workspace --target "$arch-unknown-linux-musl"
+        }
+        cargo build --release --locked -p locker --target x86_64-pc-windows-msvc
+        cargo build --release --locked -p locker --target aarch64-apple-darwin --target x86_64-apple-darwin
+        foreach ($arch in 'x86_64','aarch64') { New-LockerBundle $arch }
+        if ($BundleStage -eq 'Prepare') { return }
     }
-    $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS = '-C target-feature=+crt-static'
-    cargo build --release --locked -p locker --target x86_64-pc-windows-msvc
-    cargo build --release --locked -p locker --target aarch64-apple-darwin --target x86_64-apple-darwin
-    foreach ($arch in 'x86_64','aarch64') { New-LockerBundle $arch }
     foreach ($arch in 'x86_64','aarch64') {
         New-LockerUnixInstaller linux $arch
         New-LockerUnixInstaller macos $arch

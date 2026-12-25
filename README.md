@@ -14,7 +14,7 @@
 
 **Fixed in 0.2.14** · [Storage verification](docs/storage-resilience.md#late-writes-during-a-scrub) now catches up as delayed writes reach a replica during a disk scan. [Update every Linux voter](docs/desktop-maintenance.md) to get the fix across your cluster.
 
-Each download includes the app, CLI and runtime. Windows uses WSL2, Linux runs directly on the host and macOS uses a private Lima guest. These preview builds are signed with Locker’s release key. Windows publisher signing, Apple notarization and native testing on Macs and Linux ARM64 desktops remain open.
+Each download includes the app, CLI and runtime. Windows uses WSL2, Linux runs directly on the host and macOS uses a private Lima guest. These preview builds are signed with Locker’s release key. The [Apple silicon test](docs/desktop-readiness.md#apple-silicon-installation-test) covered installation, launch and upgrade. Windows publisher signing, Apple notarization and native Intel Mac and Linux ARM64 desktop tests remain open.
 
 ![Locker Desktop showing live resource graphs and service logs for a sample project](website/assets/desktop.webp)
 
@@ -325,7 +325,7 @@ Platform-native code signing, Mac hardware testing and independent-host storage 
 | 4.9 · Complete | [Native builds and performance](docs/native-builds.md) | Build and run Tag Press from TOML. Measure fresh installs, cached starts, unchanged updates and source edits through HTTP readiness. Sample service memory and shared storage |
 | 4.10 · Complete | [Launch and update performance](docs/performance.md) | Benchmark cached starts and unchanged updates through Windows HTTP readiness. Track file sharing across build checkpoints and published images |
 | 5 · Complete | [Local replicas and rolling updates](docs/replicas.md) | Share one endpoint, recover individual workers, scale without replacing survivors and verify updates and rollback under traffic |
-| 5.1 · Implemented | [One-command packages](docs/install.md) | Install the CLI and start a TOML project on Windows, Linux or macOS. Native Mac verification remains open |
+| 5.1 · Implemented | [One-command packages](docs/install.md) | Install the CLI and start a TOML project on Windows, Linux or macOS. Verified on Apple silicon. Intel Mac testing remains open |
 | 5.2 · Complete | [Signed distribution](docs/releases.md) | Verify updates and remove the CLI while preserving workloads and volume data |
 | 6 · Working POC | [Cluster scheduling](docs/cluster.md) | Spread stateless replicas across Linux machines, balance TCP, replace a lost node’s replicas and roll back a failed update |
 | 6.1 · Working POC | [Native three-node fleet](docs/native-fleet.md) | Enroll peers, elect a replacement manager, route private service names and schedule against live capacity and labels |

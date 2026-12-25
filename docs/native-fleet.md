@@ -20,14 +20,15 @@ Use the operator CLI bundled with [Desktop 0.2.14](desktop-install.md) or the ma
 
 Use three distinct [Linux hosts](install.md#linux) and ordinary user accounts. All three machines vote, run replicas and provide ingress. They need stable peer IPs, mutually reachable TCP ports, durable local state and either access to the image registry or preloaded images. The operator needs the CLI and connectivity to the three peer ports. The operator can run on Windows or Linux. Neither OpenSSH nor Docker participates in this workflow.
 
-Download the [Linux x64 archive](https://github.com/afj176/locker/releases/download/v0.2.14/locker-node-0.2.14-linux-x86_64.tgz) and [signature](https://github.com/afj176/locker/releases/download/v0.2.14/locker-node-0.2.14-linux-x86_64.tgz.sig), or the [Linux ARM64 archive](https://github.com/afj176/locker/releases/download/v0.2.14/locker-node-0.2.14-linux-aarch64.tgz) and [signature](https://github.com/afj176/locker/releases/download/v0.2.14/locker-node-0.2.14-linux-aarch64.tgz.sig). The archives contain the CLI, Linux runtime, image and project tools and networking helper. They run without a graphical session. Use a trusted checkout to check the [release public key](releases.md#verification-and-trust). Run the following from the checkout with the archive and its signature in your Downloads directory.
+Download the [Linux x64 archive](https://github.com/afj176/locker/releases/download/v0.2.14/locker-node-0.2.14-linux-x86_64.tgz) and [signature](https://github.com/afj176/locker/releases/download/v0.2.14/locker-node-0.2.14-linux-x86_64.tgz.sig), or the [Linux ARM64 archive](https://github.com/afj176/locker/releases/download/v0.2.14/locker-node-0.2.14-linux-aarch64.tgz) and [signature](https://github.com/afj176/locker/releases/download/v0.2.14/locker-node-0.2.14-linux-aarch64.tgz.sig). The archives contain the CLI, Linux runtime, image and project tools and networking helper. They run without a graphical session. Use a trusted checkout to check the [release public key](releases.md#verification-and-trust). Run the following with Python 3.11+ and OpenSSL from a trusted checkout of the matching version, with the archive and its signature in your Downloads directory.
 
 ```sh
 set -eu
 file="$HOME/Downloads/locker-node-0.2.14-linux-$(uname -m).tgz"
 dest="$HOME/locker-node-0.2.14"
 mkdir "$dest"
-openssl rsa -RSAPublicKey_in -inform DER -in packaging/release-public.der -pubout -out "$dest/locker-public.pem"
+python3 scripts/ci/release.py desktop-key 0.2.14 > "$dest/locker-public.der"
+openssl rsa -RSAPublicKey_in -inform DER -in "$dest/locker-public.der" -pubout -out "$dest/locker-public.pem"
 openssl dgst -sha256 -verify "$dest/locker-public.pem" -signature "$file.sig" \
   -sigopt rsa_padding_mode:pss -sigopt rsa_pss_saltlen:32 "$file"
 tar -xzf "$file" -C "$dest"

@@ -44,7 +44,7 @@ Use a regular account on a Mac with [Apple virtualization support](https://lima-
 
 The VM has two virtual CPUs, 2 GiB of RAM and a 16 GiB virtual disk. Both containerd options are off. There are no host directory shares or forwarded SSH agents. Use project files, build contexts and named volumes. Host bind mounts are rejected on Mac. The CLI uses [Lima shell](https://lima-vm.io/docs/reference/limactl_shell/) to send operations and [localhost forwarding](https://lima-vm.io/docs/config/port/) to publish ports. A newly published port can take a moment to appear.
 
-The CLI is `~/.local/bin/locker`. The private VM lives under `~/.locker/lima`. After stopping projects, use the installed release’s `lima/bin/limactl` with `LIMA_HOME="$HOME/.locker/lima"` and `stop locker` to release VM memory. The next runtime command starts the guest. The preview is neither Developer ID signed nor notarized. Native macOS execution and first-run prompts still require testing on a Mac.
+The CLI is `~/.local/bin/locker`. The private VM lives under `~/.locker/lima`. After stopping projects, use the installed release’s `lima/bin/limactl` with `LIMA_HOME="$HOME/.locker/lima"` and `stop locker` to release VM memory. The next runtime command starts the guest. The preview is neither Developer ID signed nor notarized. The CLI ran on Apple silicon with macOS 27.0.1. Intel Mac execution and browser download prompts remain unverified.
 
 ## Verify a package
 
@@ -74,5 +74,6 @@ On a clean Windows test account, run `.\scripts\test-package.ps1`. It checks loo
 | Linux x64 on Alpine in WSL2, regular UID 1551 | Rejected a modified payload. Built, served and restarted the custom app from cache with the bundled networking helper. |
 | Linux ARM64 on Alpine, QEMU system emulation, UID 501 | Booted an ARM64 kernel and pulled the ARM64 manifest. Passed the same build, HTTP, repeat and offline checks. |
 | Debian 13 x64 guest under QEMU, UID 501 | Ran the Mac guest installation commands and isolated a process. After setting DNS for QEMU’s network, a fresh Linux install pulled the image, built the app and enforced CPU, memory and PID limits in a delegated systemd user scope. |
-| macOS | Both native CLI binaries cross-linked. Lima validated the VM configuration. Actual Mac startup, port forwarding and Gatekeeper behavior are unverified. |
+| Apple silicon, macOS 27.0.1 (26A434) | The public quickstart installed CLI 0.2.2 in a temporary home with a fresh Debian guest and a cached base image. The signed update check reported 0.2.2 current. [test-package.sh](../scripts/test-package.sh) rejected a modified payload, built a BusyBox-based service from a path containing spaces, ran as UID 1000, served `Locker unpacked` on port 18091, kept the service unchanged on repeat install and restarted from cache. See the separate [Desktop and Gatekeeper results](desktop-readiness.md#apple-silicon-installation-test). |
+| Intel Mac | Cross-linked the CLI and validated the Lima configuration. Native startup and port forwarding remain unverified. |
 | Existing replica tests against the packaged guest | Both passed, including worker recovery and draining. All 231 requests during a deployment and 227 during a rollback completed without failure. |

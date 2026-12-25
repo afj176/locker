@@ -2,10 +2,10 @@
 # Independent offline check from a trusted checkout. Download the release assets
 # into one directory, or pass the directory produced by sign-release.ps1.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Directory)
+param([Parameter(Mandatory)][string]$Directory,[switch]$ManifestOnly)
 $ErrorActionPreference='Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$pub = [IO.File]::ReadAllBytes("$root\packaging\release-public.der")
+$pub = [IO.File]::ReadAllBytes("$root/packaging/release-public.der")
 $rsa=[Security.Cryptography.RSA]::Create()
 try {
     $length=0
@@ -20,6 +20,10 @@ try {
     if ($manifest.product -ne 'locker-stable-v1' -or $manifest.version -notmatch '^\d+\.\d+\.\d+$' -or
         $manifest.expires -le [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) { throw 'Invalid or expired release' }
     if ($manifest.files.Count -ne 11) { throw 'Expected five installers, five bootstrap executables and SHA256SUMS' }
+    if ($ManifestOnly) {
+        Write-Host "Verified standalone CLI $($manifest.version) manifest signature and expiry."
+        return
+    }
     foreach ($name in $manifest.files.Keys) {
         if ($name -notmatch '^(locker-[a-z0-9_.-]+|SHA256SUMS)$') {throw 'Invalid release filename'}
         $info=$manifest.files[$name]
