@@ -4,6 +4,7 @@ use super::*;
 use membership::Roster;
 use serde_json::{Value, json};
 use state::Data;
+pub(super) mod traffic;
 
 #[derive(clap::Args)]
 pub(crate) struct Options {
@@ -39,6 +40,14 @@ pub(crate) struct Options {
     /// Include fresh verification proofs from storage owners
     #[arg(long, conflicts_with_all=["file","scale","cancel","expect"])]
     storage: bool,
+    #[arg(long,conflicts_with_all=["file","scale","cancel","expect","vault","storage","identity_info","setup","ticket","task","add_node","remove_node"])]
+    traffic: bool,
+    #[arg(long,hide=true,requires="pin",conflicts_with_all=["traffic","file","scale","cancel","vault","storage","identity_info","setup","ticket","task","add_node","remove_node"])]
+    traffic_change: Option<String>,
+    #[arg(long,hide=true,requires="pin",conflicts_with_all=["traffic","traffic_change","file","scale","cancel","expect","vault","storage","identity_info","setup","ticket","task","add_node","remove_node"])]
+    listen: Option<String>,
+    #[arg(long, hide = true, requires = "listen")]
+    gateway: Option<String>,
     #[arg(long,hide=true,requires_all=["pin","volume","vault_action"],conflicts_with_all=["file","scale","storage","cancel","ticket","task","identity_info","setup","add_node","remove_node"])]
     vault: Option<PathBuf>,
     #[arg(long, hide = true, requires = "vault")]
@@ -66,6 +75,7 @@ pub(crate) struct Options {
 #[derive(Serialize, Deserialize)]
 pub(super) enum Proposal {
     Deploy(Box<Deployment>),
+    Traffic(Box<traffic::Edit>),
     Scale {
         service: String,
         replicas: u16,
@@ -80,6 +90,7 @@ impl Proposal {
     pub fn resolve(self, s: &Data) -> Result<Box<Deployment>> {
         match self {
             Self::Deploy(d) => Ok(d),
+            Self::Traffic(change) => change.resolve(s),
             Self::Member { name, add } => {
                 let old = &s
                     .world
@@ -212,7 +223,7 @@ pub(super) fn snapshot(s: &Data, roster: &Roster, t: &Transport, problem: Option
             services.push(json!({"name":name,"image":spec.image,"replicas":spec.replicas,
                 "ready":r.tasks.iter().filter(|task|task.slot.service==*name && s.ready(task)).count(),
                 "ports":spec.ports.iter().map(|p|p.host).collect::<Vec<_>>(),
-                "stateful":!spec.volumes.is_empty(),"autoscale":policy}));
+                "stateful":!spec.volumes.is_empty(),"probed":spec.healthcheck.is_some(),"autoscale":policy}));
         }
         for (i, task) in r.tasks.iter().enumerate() {
             let step = if w.next.is_none() {
@@ -274,7 +285,10 @@ async fn run_connected(t: &Transport, options: Options) -> Result<Value> {
         );
         return Ok(json!({"version":1,"project":project,"submitted":"rollback"}));
     }
-    let change = if let Some(file) = options.file {
+    let change = if let Some(raw) = options.traffic_change {
+        ensure!(raw.len() <= 4096, "Traffic change too large");
+        Proposal::Traffic(serde_json::from_str(&raw)?)
+    } else if let Some(file) = options.file {
         ensure!(
             file.extension()
                 .is_some_and(|v| v.eq_ignore_ascii_case("toml")),
@@ -311,8 +325,12 @@ async fn run_connected(t: &Transport, options: Options) -> Result<Value> {
         }
     } else {
         ensure!(options.expect.is_none(), "Select a change to submit");
-        let Reply::Dashboard { mut data, .. } = query(t, &Request::Dashboard, &mut leader).await?
-        else {
+        let request = if options.traffic {
+            Request::TrafficDashboard
+        } else {
+            Request::Dashboard
+        };
+        let Reply::Dashboard { mut data, .. } = query(t, &request, &mut leader).await? else {
             bail!("Unexpected dashboard reply")
         };
         ensure!(
@@ -412,7 +430,9 @@ pub(super) fn run(options: Options) -> Result<u8> {
             .is_none_or(|pin| pin == t.operator_pin()),
         "Operator identity changed. Reconnect the fleet."
     );
-    if let Some(dir) = options.vault {
+    if let Some(expected) = options.listen {
+        runtime()?.block_on(traffic::serve(t, &file, &expected, options.gateway))?;
+    } else if let Some(dir) = options.vault {
         let result = runtime()?.block_on(archive::desktop::operate(
             &t,
             &dir,

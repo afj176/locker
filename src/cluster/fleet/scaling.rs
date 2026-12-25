@@ -210,7 +210,8 @@ pub fn report(s: &Data, json: bool) -> Result<String> {
     if json {
         Ok(serde_json::to_string_pretty(
             &serde_json::json!({"leader":s.leader,"term":s.term,"revision":w.index,"deployment_id":w.id,
-            "ingress":ingress,
+            "ingress":ingress,"controls":1,"balance":w.active.as_ref().map(|r|r.deployment.cluster.balance),
+            "certificate_generation":w.ledger.cert.generation,
             "pending":w.next.is_some() || w.goal.is_some() || w.draining, "promoted":w.promoted,"error":w.error,"services":services}),
         )?)
     } else {

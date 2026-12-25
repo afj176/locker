@@ -15,6 +15,8 @@ mod runtime;
 mod ssh;
 #[path = "storage.rs"]
 mod storage;
+#[path = "traffic.rs"]
+mod traffic;
 
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
 enum Profile {
@@ -57,6 +59,7 @@ impl Profile {
 pub(super) struct Connections {
     engine: runtime::Manager,
     storage: storage::Manager,
+    gateways: BTreeMap<String, traffic::Listener>,
     path: PathBuf,
     profiles: Vec<Profile>,
     list_id: u64,
@@ -242,6 +245,19 @@ impl Connections {
         }
         let index = req.index.context("Select a saved connection")?;
         let profile = self.profiles.get(index).context("Unknown connection")?;
+        if matches!(req.op, Stopgateway) {
+            let Profile::Fleet { pin, project, .. } = profile else {
+                bail!("Choose a cluster")
+            };
+            ensure!(
+                req.revision == Some(self.list_id) && req.confirm.as_ref() == Some(project),
+                "Confirm the project and connection"
+            );
+            self.gateways
+                .remove(pin)
+                .context("No Desktop gateway for this cluster")?;
+            return Ok(json!({"stopped":true}));
+        }
         if matches!(req.op, Forgetremote | Remoteview) {
             ensure!(
                 req.revision == Some(self.list_id),
@@ -251,6 +267,15 @@ impl Connections {
             self.current = None;
             self.upload = None;
             if matches!(req.op, Forgetremote) {
+                if let Profile::Fleet { pin, .. } = profile
+                    && let Some(g) = self.gateways.get_mut(pin)
+                {
+                    ensure!(
+                        g.status()?["live"] != true,
+                        "Stop the local gateway before forgetting this cluster"
+                    );
+                    self.gateways.remove(pin);
+                }
                 runtime::forget(&self.path, profile)?;
                 storage::forget(&self.path, profile)?;
                 let mut next = self.profiles.clone();
@@ -263,6 +288,8 @@ impl Connections {
                     profile.bind(&mut cli)?;
                     if req.value.as_deref() == Some("storage") {
                         cli.arg("--storage");
+                    } else if req.value.as_deref() == Some("traffic") {
+                        cli.arg("--traffic");
                     }
                     let view = query(&mut cli)?;
                     ensure!(
@@ -276,7 +303,10 @@ impl Connections {
                 }
                 Profile::Host { alias } => ssh::inventory(alias)?,
             };
-            if matches!(profile, Profile::Fleet { .. }) {
+            if let Profile::Fleet { pin, .. } = profile {
+                if let Some(g) = self.gateways.get_mut(pin) {
+                    data["local_gateway"] = g.status()?;
+                }
                 self.cleanup(index, &mut data)?;
             }
             self.current = Some(Snapshot {
@@ -284,6 +314,9 @@ impl Connections {
                 revision: req.id,
                 data: data.clone(),
             });
+            if let Some(t) = data.get_mut("traffic") {
+                t["fingerprint"].take();
+            }
             if let Some(instances) = data["instances"].as_array_mut() {
                 for item in instances {
                     item["tools"].take();
@@ -375,6 +408,26 @@ impl Connections {
                     vec!["--remove-node".into(), name.into()]
                 }
             }
+            Startgateway => {
+                let Profile::Fleet { pin, .. } = profile else {
+                    bail!("Choose a cluster")
+                };
+                if let Some(g) = self.gateways.get_mut(pin) {
+                    ensure!(
+                        g.status()?["live"] != true,
+                        "A gateway is running here already"
+                    );
+                }
+                self.gateways.insert(
+                    pin.clone(),
+                    traffic::Listener::start(cli, &current.data, &req)?,
+                );
+                return Ok(json!({"starting":true}));
+            }
+            Reviewtraffic => vec![
+                "--traffic-change".into(),
+                traffic::change(&current.data, &req)?,
+            ],
             Reviewscale => {
                 let service = req.instance.context("Choose a service")?;
                 let count = req.replicas.context("Enter a replica count")?;

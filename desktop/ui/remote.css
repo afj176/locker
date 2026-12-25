@@ -75,3 +75,20 @@
 .vault-row button,.vault summary{color:var(--green);font-weight:700;cursor:pointer}
 .vault details,.vault .note{padding:0;margin-top:.65rem;font-size:.94rem;color:#406054}
 #content .vault-status small{margin-top:.15rem}
+
+.traffic-tools{display:flex;align-items:center;gap:.5rem;margin-top:1.28rem}
+#remote-content .traffic-tools h2{margin:0 auto 0 0}
+.traffic-tools .btn{min-height:2.1rem;padding:.3rem .7rem;font-size:.92rem}
+.traffic-sockets{font:.85rem var(--mono);color:#43635d;overflow-wrap:anywhere;margin-top:.78rem}
+.traffic-form{display:grid;gap:.48rem;margin-bottom:.8rem}
+.traffic-form label{display:grid;grid-template-columns:46% 54%;align-items:center}
+.traffic-form input,.traffic-form select,#content .remote-input select{background:white;border:1px solid var(--rule);min-width:0;margin:0;border-radius:.38rem;padding:.38rem .5rem}
+.traffic-form input[type=number]{width:8rem;justify-self:end}
+@media(max-width:900px){#remote-tabs{gap:.45rem;justify-content:space-between}#remote-tabs button{gap:.3rem;font-size:.93rem;padding-inline:.18rem}}
+
+@media(max-height:620px){
+  dialog:has(.traffic-form){padding-block:.72rem}
+  #content:has(.traffic-form){margin:.48rem 0}
+  .traffic-form{gap:.22rem;margin-bottom:.36rem}
+  .traffic-form input,.traffic-form select{padding-block:.25rem}
+}

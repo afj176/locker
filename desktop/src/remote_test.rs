@@ -645,3 +645,136 @@ fn remote_recovery_lifecycle() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+#[ignore = "requires a disposable deployed crew79 cluster and Python 3. Changes lab routing and starts a loopback gateway"]
+fn live_traffic_controls() -> Result<()> {
+    let lab = PathBuf::from(env::var_os("LOCKER_TEST_LAB").context("Select crew79 lab")?);
+    let dir = tempfile::tempdir_in(&lab)?;
+    let mut c = Connections::load(dir.path())?;
+    c.enroll(lab.join("keys/operator.locker-id"), cli(), 1)?;
+    let view = |c: &mut Connections| -> Result<Value> {
+        let until = Instant::now() + Duration::from_secs(25);
+        loop {
+            let v = call(
+                c,
+                json!({"id":2,"op":"remoteview","value":"traffic","index":0,"revision":1}),
+            )?;
+            ensure!(
+                v["project"] == "crew79"
+                    && v["traffic"]["ingress"]["http"] == "127.0.0.1:28480"
+                    && v["traffic"]["ingress"]["https"] == "127.0.0.1:28443"
+                    && v["traffic"]["ingress"]["tls"] == "local",
+                "Use the loopback crew79 sample"
+            );
+            assert!(v["traffic"]["fingerprint"].is_null());
+            if v["pending"] == false {
+                return Ok(v);
+            }
+            ensure!(Instant::now() < until, "Rollout did not finish");
+            std::thread::sleep(Duration::from_millis(150));
+        }
+    };
+    let probe = |count: &str| -> Result<()> {
+        std::thread::sleep(Duration::from_millis(850));
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lab/crew79/probe.py");
+        ensure!(
+            Command::new("python")
+                .arg(script)
+                .arg(&lab)
+                .arg(count)
+                .status()?
+                .success(),
+            "Gateway probe failed"
+        );
+        Ok(())
+    };
+    let v = view(&mut c)?;
+    let route = v["traffic"]["ingress"]["routes"][0].clone();
+    ensure!(
+        route["canary_percent"] == 0 && route["rate_per_second"].is_null(),
+        "Reset the fixture before testing"
+    );
+    let start = json!({"id":3,"op":"startgateway","index":0,"revision":2,"confirm":"crew79","instance":"north"});
+    let mut wrong = start.clone();
+    wrong["confirm"] = "wrong".into();
+    assert!(call(&mut c, wrong).is_err());
+    call(&mut c, start.clone())?;
+    assert!(call(&mut c, start).is_err());
+    let deadline = Instant::now() + Duration::from_secs(25);
+    loop {
+        let v = view(&mut c)?;
+        let state = &v["local_gateway"];
+        ensure!(
+            state["live"] == true && Instant::now() < deadline,
+            "Gateway not ready: {state}"
+        );
+        if state["ready"] == true
+            && lab
+                .join("keys/operator.ingress/north/local-ca.pem")
+                .is_file()
+        {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    probe("0")?;
+    let review = |c: &mut Connections, change: Value| {
+        call(
+            c,
+            json!({"id":4,"op":"reviewtraffic","index":0,"revision":2,"change":change}),
+        )
+    };
+    let commit = |c: &mut Connections, change: Value| -> Result<Value> {
+        let plan = review(c, change)?;
+        assert!(plan["changed"] == true && plan["review"].is_null());
+        assert_ne!(plan["traffic_before"], plan["traffic_after"]);
+        let submit = json!({"id":5,"op":"submitfleet","index":0,"revision":4});
+        call(c, submit.clone())?;
+        assert!(call(c, submit).is_err());
+        view(c)
+    };
+    let generation = view(&mut c)?["traffic"]["certificate_generation"]
+        .as_u64()
+        .unwrap();
+    probe("original")?;
+    commit(&mut c, json!({"kind":"rotate"}))?;
+    let until = Instant::now() + Duration::from_secs(25);
+    while view(&mut c)?["traffic"]["certificate_generation"]
+        .as_u64()
+        .unwrap()
+        <= generation
+    {
+        ensure!(Instant::now() < until, "Certificate rotation stalled");
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    probe("rotated")?;
+    let set = |r: Value| json!({"kind":"set","index":0,"route":r});
+    let mut r = route.clone();
+    r["host"] = "other.localhost".into();
+    assert!(review(&mut c, set(r)).is_err());
+    let mut r = route.clone();
+    r["canary_percent"] = 25.into();
+    let result = commit(&mut c, set(r))?;
+    assert_eq!(
+        result["traffic"]["ingress"]["routes"][0]["canary_percent"],
+        25
+    );
+    probe("5")?;
+    let result = commit(&mut c, json!({"kind":"balance","mode":"adaptive"}))?;
+    assert_eq!(result["traffic"]["balance"], "adaptive");
+    let mut r = route.clone();
+    r["rate_per_second"] = 1.into();
+    r["burst"] = 1.into();
+    commit(&mut c, set(r))?;
+    probe("limit")?;
+    commit(&mut c, set(route))?;
+    commit(&mut c, json!({"kind":"balance","mode":"round_robin"}))?;
+    probe("0")?;
+    call(
+        &mut c,
+        json!({"id":6,"op":"stopgateway","index":0,"revision":1,"confirm":"crew79"}),
+    )?;
+    assert!(std::net::TcpListener::bind("127.0.0.1:28480").is_ok());
+    Ok(())
+}

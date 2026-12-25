@@ -38,6 +38,9 @@ enum Op {
     Forgetremote,
     Remoteview,
     Reviewscale,
+    Reviewtraffic,
+    Startgateway,
+    Stopgateway,
     Reviewfleet,
     Submitfleet,
     Cancelrollout,
@@ -87,6 +90,7 @@ struct Request {
     project: Option<String>,
     instance: Option<String>,
     launch: Option<String>,
+    change: Option<Value>,
     point: Option<String>,
     confirm: Option<String>,
     seconds: Option<u64>,
@@ -359,8 +363,8 @@ impl Bridge {
             Storageopen | Storageapply | Storageprogress | Runtimeplan | Runtimeapply
             | Runtimeprogress | Setupfleet | Createfleet | Nodelist | Provision | Reviewnode
             | Reviewhost | Submithost | Remotelogs | Remotes | Addfleet | Addhost
-            | Forgetremote | Remoteview | Reviewscale | Reviewfleet | Submitfleet
-            | Cancelrollout | Hostservice => {
+            | Forgetremote | Remoteview | Reviewscale | Reviewtraffic | Startgateway
+            | Stopgateway | Reviewfleet | Submitfleet | Cancelrollout | Hostservice => {
                 if matches!(
                     req.op,
                     Remotes | Forgetremote | Addfleet | Addhost | Setupfleet | Nodelist

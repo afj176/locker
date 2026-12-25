@@ -1,4 +1,6 @@
-# Locker Desktop · Phase 7.8
+# Locker Desktop · Phase 7.9
+
+**Development** · [Traffic](desktop-traffic.md) shows live routes, domains and TLS, starts a local gateway and previews changes to balancing, canary weights and rate limits.
 
 **New in 0.2.11** · [Volume recovery in Remotes](desktop-storage.md) adds snapshots, scheduled backups and guarded restores for Linux machines and clusters, plus on-demand replica checks. Update the remote Linux runtimes to 0.2.11 as well.
 

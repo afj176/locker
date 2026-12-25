@@ -120,7 +120,7 @@ function renderRemote() {
     remoteBtn('runtime','Runtime',`class="btn" data-index="${remote.index}"`)+
     remoteBtn('refreshremote',icon('arrow-clockwise'),'title="Refresh remote" aria-label="Refresh remote"')+
     (remoteBtn(host?'choosehost':'reviewfleet','Deploy project',`class="primary btn" ${!d||remote.stale||d.pending||remote.submitted?'disabled':''}`)));
-  set(tabs,p&&!host&&d?[['nodes','fleet'],['services','cube'],['storage','database'],['rollout','pulse']].map(([name,img])=>
+  set(tabs,p&&!host&&d?[['nodes','fleet'],['services','cube'],['traffic','network'],['storage','database'],['rollout','pulse']].map(([name,img])=>
     remoteBtn('remoteview',icon(img)+cap(name)+(name==='rollout' && d.pending?dot('amber'):''),
       `data-choice="${name}" aria-pressed="${remote.view===name}"`)).join(''):'');
   const banner=message=>remoteBand(esc(message),true);
@@ -128,7 +128,7 @@ function renderRemote() {
     (remote.stale?banner('Disconnected. Showing the last reading. Changes are disabled.'):'')+
     (remote.submitted?remoteBand('Waiting for the leader to confirm the change…'):'')+
     (d.cleanup?banner(d.cleanup):'')+(d.error?banner(d.error):'')+(d.problem?banner(d.problem):'')+
-    (host?remoteHost(d):({nodes:remoteNodes,services:remoteServices,storage:remoteStorage,rollout:remoteRollout})[remote.view](d));
+    (host?remoteHost(d):({nodes:remoteNodes,services:remoteServices,traffic:remoteTraffic,storage:remoteStorage,rollout:remoteRollout})[remote.view](d));
   set(content,html);
   connection(!p?'Select one':remote.stale?'Offline':!d?'Checking…':'Connected',!p||!d?'muted':remote.stale?'amber':'');
   icons();
@@ -209,13 +209,14 @@ function reviewRemote(plan){
   const summary=plan.changed?(!changes.length?'Configuration changed. Current placements will be kept.':
     counts.length?'Replicas · '+counts.join(' · '):'Review these changes before applying them.'):'Already up to date.';
   dialog('Review '+plan.project,`<p>Cluster ${esc(remoteProfile().fingerprint)} · revision ${plan.revision}</p><p>${esc(summary)}</p>
-    <div class="remote-diff">${changes.join('')}</div>${caution}${loss}`,plan.changed?'submitfleet':null,'Apply changes');
+    <div class="remote-diff">${trafficDiff(plan)}${changes.join('')}</div>${caution}${loss}`,plan.changed?'submitfleet':null,'Apply changes');
 }
 function remoteAction(button,op) {
   const i=Number(button.dataset.index), choice=button.dataset.choice;
   const p=remoteProfile(), d=remote.data, esc=escapeHTML;
   const target={index:remote.index,revision:d?.revision_id};
   if(op==='runtime'||op==='enginechoice'||op==='applyengine')return runtimeAction(op,i,choice);
+  if(trafficOps.has(op))return trafficAction(op,i,choice);
   if(storageOps.has(op))return storageAction(op,i,choice);
   if(provisionOps.has(op))return provisionAction(op,i,target);
   if(op==='connections' || (op==='retry'&&!p))return perform('',t=>openRemotes(t));
@@ -278,9 +279,10 @@ function remoteAction(button,op) {
     const intent=remote.intent;
     remote.intent=null;
     return perform('Submitting change…',async t=>{
-      const reply=await request(op==='rollback'?'cancelrollout':op,intent);
+      const {traffic,...args}=intent;
+      const reply=await request(op==='rollback'?'cancelrollout':op,args);
       if(reply?.submitted){
-        remote.view='rollout';
+        remote.view=traffic?'traffic':'rollout';
         remote.submitted=reply.submitted;
         remote.sentAt=Date.now();
       }

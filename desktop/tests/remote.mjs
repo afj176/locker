@@ -4,13 +4,14 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 
 const script=readFileSync(new URL('../ui/remote.js',import.meta.url),'utf8');
+const traffic=readFileSync(new URL('../ui/traffic.js',import.meta.url),'utf8');
 const storage=readFileSync(new URL('../ui/storage.js',import.meta.url),'utf8');
 const runtime=readFileSync(new URL('../ui/runtime.js',import.meta.url),'utf8');
 const provision=readFileSync(new URL('../ui/provision.js',import.meta.url),'utf8');
 const app=readFileSync(new URL('../ui/app.js',import.meta.url),'utf8');
 function harness(){
   const globals={stateColor:()=>'',dialog:(...args)=>{globals.review=args}};
-  runInNewContext(app.slice(0,app.indexOf('function icons()'))+script+provision+runtime+storage+
+  runInNewContext(app.slice(0,app.indexOf('function icons()'))+script+provision+runtime+storage+traffic+
     '\nglobalThis.state=remote;',globals);
   globals.state.list={profiles:[{name:'sample',kind:'fleet',fingerprint:'abc'}]};
   globals.state.index=0;
@@ -162,4 +163,26 @@ test('live restore is split from stopping and only selected snapshots are export
   plan.limit=1;
   h.recoveryPoint(m,0);
   assert.match(h.review[1],/data-choice="restore" disabled/);
+});
+
+test('traffic previews include host, split, rate and listener changes',()=>{
+  const h=harness();
+  const a={host:'api.localhost',path:'/',service:'blue',canary:'green',canary_percent:0};
+  const ingress={http:'127.0.0.1:9000',tls:'local',routes:[a]};
+  const before={balance:'adaptive',ingress};
+  const after={balance:'round_robin',ingress:{...ingress,http:'127.0.0.1:9001',routes:[{...a,canary_percent:25,rate_per_second:3}]}};
+  const diff=h.trafficDiff({traffic_before:before,traffic_after:after});
+  for(const text of ['api.localhost','green · 25%','Burst 3','127.0.0.1:9001','Restart gateways','Round robin'])assert.ok(diff.includes(text),text);
+  assert.equal(h.trafficDiff({traffic_before:before,traffic_after:before}),'');
+});
+test('traffic edits fail closed while a disconnected gateway can still be stopped',()=>{
+  const h=harness();
+  const d={traffic:{controls:1,balance:'adaptive',ingress:{http:'127.0.0.1:8080',tls:'local',
+    routes:[{host:'example.test',path:'/',service:'blue'}]}},local_gateway:{live:true,ready:true}};
+  assert.match(h.remoteTraffic(d),/Listening here/);
+  h.state.stale=true;
+  const html=h.remoteTraffic(d);
+  assert.match(html,/data-act="editroute"[^>]*disabled/);
+  assert.match(html,/data-choice="stop">Stop here/);
+  assert.doesNotMatch(html,/Rotate TLS/);
 });

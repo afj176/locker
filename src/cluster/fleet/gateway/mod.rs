@@ -30,7 +30,7 @@ use tokio::{
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Snapshot {
-    config: Ingress,
+    pub(super) config: Ingress,
     ports: BTreeMap<String, u16>,
 }
 
@@ -67,18 +67,18 @@ pub(super) struct Gateway {
 }
 
 impl Gateway {
+    pub(super) fn compatible(&self, c: &Ingress) -> bool {
+        c.gateways == self.config.gateways
+            && c.http == self.config.http
+            && c.https == self.config.https
+            && c.tls == self.config.tls
+            && c.redirect_https == self.config.redirect_https
+            && c.hosts().is_subset(&self.config.hosts())
+    }
     pub fn install(&self, plan: Option<Box<Snapshot>>) {
         // An updated fleet cannot enable a new local socket or order a
         // certificate for a new name behind this operator's back.
-        let plan = plan.filter(|s| {
-            let c = &s.config;
-            c.gateways == self.config.gateways
-                && c.http == self.config.http
-                && c.https == self.config.https
-                && c.tls == self.config.tls
-                && c.redirect_https == self.config.redirect_https
-                && c.hosts().is_subset(&self.config.hosts())
-        });
+        let plan = plan.filter(|s| self.compatible(&s.config));
         if let Some(next) = &plan {
             self.keys.set_revision(next.config.tls_revision);
         }

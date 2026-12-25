@@ -370,6 +370,7 @@ pub(crate) fn fleet(op: Fleet) -> Result<u8> {
 #[derive(Serialize, Deserialize)]
 enum Request {
     Dashboard,
+    TrafficDashboard,
     Operate {
         id: String,
         change: console::Proposal,

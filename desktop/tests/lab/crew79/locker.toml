@@ -1,0 +1,43 @@
+# Single-host, loopback-only integration fixture.
+[cluster.nodes]
+atlas = 4
+birch = 4
+cedar = 4
+
+[cluster.peers]
+atlas = "127.0.0.1:28981"
+birch = "127.0.0.1:28982"
+cedar = "127.0.0.1:28983"
+
+[cluster.ingress]
+http = "127.0.0.1:28480"
+https = "127.0.0.1:28443"
+tls = "local"
+
+[cluster.ingress.gateways]
+north = "127.0.0.1:28441"
+south = "127.0.0.1:28442"
+
+[[cluster.ingress.routes]]
+host = "crew.localhost"
+service = "blue"
+canary = "green"
+canary_percent = 0
+
+[blue]
+image = "python:3.13-alpine"
+ports = ["18991:8000"]
+command = ["sh","-ec","mkdir -p /www; echo blue >/www/index.html; exec python3 -m http.server 8000 -d /www"]
+[blue.healthcheck]
+test = ["CMD", "wget", "-qO-", "http://127.0.0.1:8000/"]
+interval = "2s"
+timeout = "1s"
+
+[green]
+image = "python:3.13-alpine"
+ports = ["18992:8001"]
+command = ["sh","-ec","mkdir -p /www; echo green >/www/index.html; exec python3 -m http.server 8001 -d /www"]
+[green.healthcheck]
+test = ["CMD", "wget", "-qO-", "http://127.0.0.1:8001/"]
+interval = "2s"
+timeout = "1s"

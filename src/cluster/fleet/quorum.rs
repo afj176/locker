@@ -491,10 +491,15 @@ impl Group {
                     Request::Down(id)
                 }
             }
-            Request::Dashboard => {
+            Request::Dashboard | Request::TrafficDashboard => {
+                let mut data = console::snapshot(&s, &roster, &self.t, self.problem.as_deref());
+                if matches!(req, Request::TrafficDashboard) {
+                    // Use the same lock for the deployment, policy and counters.
+                    console::traffic::attach(&s, &mut data)?;
+                }
                 return Ok(Reply::Dashboard {
                     roster: (*roster).clone(),
-                    data: console::snapshot(&s, &roster, &self.t, self.problem.as_deref()),
+                    data,
                 });
             }
             Request::CancelRollout { expect } => {
@@ -533,6 +538,7 @@ impl Group {
         match req {
             Request::Vault { .. }
             | Request::Dashboard
+            | Request::TrafficDashboard
             | Request::CancelRollout { .. }
             | Request::Operate { .. } => {
                 unreachable!()
@@ -706,6 +712,8 @@ impl Group {
                             .map(|(name,s)|(name,serde_json::json!({"image":s.image,"replicas":s.replicas,"stateful":!s.volumes.is_empty()}))).collect();
                         let doc = serde_json::json!({"version":1,"project":self.t.id.project,"review":token,
                             "epoch":roster.epoch,"revision":w.index,"changed":changed,"replicas":rows,"removed":removed,
+                            "traffic_before":w.active.as_ref().map(|r| console::traffic::policy(&r.deployment.cluster)),
+                            "traffic_after":console::traffic::policy(&d.cluster),
                             "membership":actions,"peers":d.cluster.peers,"services":services,"storage":d.cluster.storage});
                         return Ok(Reply::Text(doc.to_string()));
                     }

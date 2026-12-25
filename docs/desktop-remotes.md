@@ -1,4 +1,6 @@
-# Desktop Remotes · Phase 7.8
+# Desktop Remotes · Phase 7.9
+
+**Development** · The [Traffic tab](desktop-traffic.md) adds a local gateway, service demand and reviewed policy changes.
 
 [Protect and recover a volume](desktop-storage.md) from **Storage** on a cluster or **Named volumes** on a machine. Use the matching Linux runtime on each machine.
 
