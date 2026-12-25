@@ -1,6 +1,6 @@
 # Desktop traffic controls · Phase 7.9
 
-Use Desktop 0.2.12 and [upgrade every Linux voter](desktop-maintenance.md) to 0.2.12 before using Traffic. Open **Remotes → Open → Traffic** on a Locker cluster. The tab reads the active routing policy and replica counters together from the elected leader.
+Traffic requires 0.2.12 or later. Use the bundled operator CLI and [match the Linux voters to Desktop](desktop-maintenance.md). Open **Remotes → Open → Traffic** on a Locker cluster. The tab reads the active routing policy and replica counters together from the elected leader.
 
 ## Bring up a gateway
 

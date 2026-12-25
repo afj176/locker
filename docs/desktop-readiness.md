@@ -35,7 +35,7 @@ The readiness run passed 123 workspace tests, 15 Desktop tests and 25 JavaScript
 
 ## Open work
 
-The combined 7.9 and 7.10 release shipped as 0.2.12. [Global services](global-services.md) are implemented and tested locally for C1 and await a future preview release.
+The combined 7.9 and 7.10 release shipped as 0.2.12. [Global services](global-services.md) shipped in 0.2.13. A four-voter loopback drill on one WSL2 host verified join, loss and rejoin, label filtering, rollout, rollback and drain.
 
 Two Desktop follow-ups and two cluster follow-ups remain. These are proposed work items with acceptance criteria. No further numbered phase is scheduled.
 

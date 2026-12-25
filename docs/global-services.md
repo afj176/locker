@@ -2,7 +2,7 @@
 
 Use a global service to run an agent on each eligible machine in a native Locker cluster. A log forwarder or a node health reporter often fits this model. Other services in the same project can still use replicas or autoscaling.
 
-**Development preview.** Build the CLI, Desktop and Linux voter binaries from the same checkout. The published 0.2.12 packages predate this feature, even though the development build still has that version number. Upgrade every voter before submitting a global project. Keep its journal on global-aware builds.
+**Available in [Desktop 0.2.13](desktop-install.md).** Use the bundled CLI and [upgrade all Linux voters](desktop-maintenance.md) to 0.2.13 before deploying your first global service. Older releases cannot read a journal containing global assignments.
 
 ## Try Lookout
 
@@ -16,7 +16,7 @@ command = ["sh", "-ec", 'echo "$LOCKER_NODE"; exec tail -f /dev/null']
 ```
 
 1. Run `locker plan -f examples/lookout/locker.toml --json` offline. Expect one assignment on Atlas, Birch and Cedar and a global count of three.
-2. Replace the documentation addresses in the example with your own peer addresses. Follow [native enrollment](native-fleet.md) for a **new** project named `lookout`, using your matching development builds. Provide the operator identity and run the following commands from the example directory.
+2. Replace the documentation addresses in the example with your own peer addresses. Follow [native enrollment](native-fleet.md) for a **new** project named `lookout`, using the matching node packages. Provide the operator identity and run the following commands from the example directory.
 
 ```sh
 locker preview --json
@@ -24,7 +24,7 @@ locker up
 locker ps
 ```
 
-3. Open **Remotes → Services** in development Desktop. The Scaling column reads **Global**. Inspect each worker’s logs to check its node. Use `LOCKER_NODE` as the node identifier. Replica numbers can be reused after removals.
+3. Open **Remotes → Services** in Desktop. The Scaling column reads **Global**. Inspect each worker’s logs to check its node. Use `LOCKER_NODE` as the node identifier. Replica numbers can be reused after removals.
 4. Change Cedar’s label from `edge` to `backend`. Preview the removal before applying it. Restore the label to bring its worker back. Change `RELEASE` from `blue` to `green` to roll the service.
 5. For a new member, add its slots, address and labels to the file and follow the [membership guide](membership.md). A matching learner gets a worker after promotion. A departing member drains before removal.
 

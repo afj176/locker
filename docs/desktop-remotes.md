@@ -1,6 +1,8 @@
 # Desktop Remotes · Phase 7.10
 
-**New in 0.2.12** · The [Traffic tab](desktop-traffic.md) adds a local gateway, service demand and reviewed policy changes.
+**New in 0.2.13** · [Global services](global-services.md) show the nodes that match. Use placement labels to change coverage. Update every voter before deploying a project with global services.
+
+The [Traffic tab](desktop-traffic.md) adds a local gateway, service demand and reviewed policy changes.
 
 [Protect and recover a volume](desktop-storage.md) from **Storage** on a cluster or **Named volumes** on a machine. Use the matching Linux runtime on each machine.
 
@@ -8,7 +10,7 @@ Use [Runtime](desktop-maintenance.md) to install Locker over SSH, schedule updat
 
 To set up a new cluster or deploy a project, start with [Create clusters, deploy and inspect](desktop-operations.md).
 
-Use [Locker Desktop 0.2.12](https://locker.wiki/#downloads) and [matching Linux nodes](native-fleet.md#1-prepare-three-nodes-and-an-operator). Each Desktop installer includes the operator CLI. The separate CLI-only channel remains on 0.2.2 for local projects.
+Use [Locker Desktop 0.2.13](https://locker.wiki/#downloads) and [matching Linux nodes](native-fleet.md#1-prepare-three-nodes-and-an-operator). Each Desktop installer includes the operator CLI. The separate CLI-only channel remains on 0.2.2 for local projects.
 
 ![Three voting nodes in the Remotes view of a sample cluster](../website/assets/remotes.webp)
 
@@ -34,7 +36,7 @@ Choose **Import cluster**, select the operator file and open the saved cluster. 
 | Nodes | Leader, live voters, majority, term, commit, peer addresses and placement counts. Select a node for CPU, RAM, disk, constraints and assigned replicas. |
 | Services | Ready and desired counts, target machines, single writers, manual scaling and autoscaling bounds. |
 | Storage | Verified owners versus required copies, writer readiness, warm standbys, logical size, snapshots and disk pressure. Select a node for scan progress, faults, transfers and repairs. |
-| [Traffic](desktop-traffic.md) | Gateway addresses, domains, TLS generation, canaries, rate limits and active connections per replica. Requires version 0.2.12 on all voters. |
+| [Traffic](desktop-traffic.md) | Gateway addresses, domains, TLS generation, canaries, rate limits and active connections per replica. Requires 0.2.12 or later on all voters. |
 | Rollout | Queued, checking and promoted replicas, current assignments, readiness, failure reason and rollback when available. |
 
 Only the open target is polled for live status. Enabled Desktop backup schedules also contact saved connections when a backup is due. Storage verification runs on the Storage tab. The cluster overview and storage proof are separate reads from the same leadership term. Refresh pauses while a dialog is open or the webview is hidden. On a connection failure the last reading is marked disconnected and writes are disabled. Desktop retries. A live majority is required to read cluster state and commit changes.

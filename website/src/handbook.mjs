@@ -44,6 +44,13 @@ page(0, 'desktop','Locker Desktop','Get Locker Desktop',
   <p><strong>Daily updates</strong> are optional for each connection. Desktop checks when due while open or in the tray. A failed upgrade pauses the schedule. <strong>Roll back</strong> restores the previous signed version and pauses daily updates. Running standalone supervisors keep their current binaries until restarted.</p>
   <p>Enable <strong>Start at boot</strong> on accounts with systemd user services and lingering. Cluster nodes reuse their original identities. Deploy standalone projects again after enabling startup. Desktop saves the resolved files and environment, including secrets, in a private file on that machine.</p>
   <p><a href="../clusters/#runtime">Review cluster upgrade requirements</a> · ${source('docs/desktop-maintenance.md','Full maintenance guide')}</p>
+  <h2 id="global-services">Global services</h2>
+  <p>Run a log forwarder or health reporter once on each eligible machine. Update Desktop and every cluster voter to ${desktopVersion} first. Once a global service is in the journal, older voters cannot read it.</p>
+  ${snippet('[lookout]\nmode = "global"\nimage = "alpine:3.22"\ncommand = ["tail", "-f", "/dev/null"]','toml')}
+  <p>Add the service to a native cluster project. Open <strong>Remotes → Deploy project</strong> and preview its placement. In <strong>Services</strong>, check <strong>Target nodes</strong>. If you see <strong>No matches</strong>, compare the requested labels and resources with the nodes in your cluster.</p>
+  <img class="remote-example" loading="lazy" src="../../assets/global-services.webp" width="2120" height="1700" alt="Lookout has one worker on each of three nodes. A second global service has no matching nodes.">
+  <p>Control coverage with node labels. Omit replica counts, autoscaling and shared single-writer volumes. A new eligible voter gains a worker. A failed node’s copy returns when it rejoins. Rolling updates stop the old copy on one node, start the new one and wait for readiness before moving on.</p>
+  <p>${source('examples/lookout/locker.toml','Complete Lookout example')} · ${source('docs/global-services.md','Placement and recovery guide')} · <a href="#traffic">Manage cluster traffic</a></p>
   <h2 id="traffic">Manage cluster traffic</h2>
   <p>Update Desktop and every voter to ${desktopVersion}. In <strong>Remotes</strong>, open the cluster and choose <strong>Traffic</strong>. Deploy domains, addresses and TLS settings from <code>locker.toml</code> first.</p>
   <img class="remote-example" loading="lazy" src="../../assets/traffic.webp" width="2120" height="1576" alt="Example Traffic tab with 25 percent of requests going to green and a five request per second limit on orders.">

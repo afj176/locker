@@ -2,13 +2,15 @@
 
 [Release checks and open work](desktop-readiness.md) cover the idle scheduler, stopping local gateways while disconnected and validating the five Desktop builds.
 
-**New in 0.2.12** · [Traffic](desktop-traffic.md) shows live routes, domains and TLS, starts a local gateway and previews changes to balancing, canary weights and rate limits.
+**New in 0.2.13** · [Global services](global-services.md) run once on each matching node. In **Remotes → Services**, look for **Global** or **No matches**. Upgrade all Linux voters before deploying a global project.
 
-[Volume recovery in Remotes](desktop-storage.md) adds snapshots, scheduled backups and guarded restores for Linux machines and clusters, plus on-demand replica checks. Update all remote Linux runtimes to 0.2.12 before opening Traffic.
+[Traffic](desktop-traffic.md) shows live routes, domains and TLS, starts a local gateway and previews changes to balancing, canary weights and rate limits.
+
+[Volume recovery in Remotes](desktop-storage.md) adds snapshots, scheduled backups and guarded restores for Linux machines and clusters, plus on-demand replica checks. Keep remote Linux runtimes on the same version as Desktop.
 
 Desktop 0.2.10 adds [Runtime controls in Remotes](desktop-maintenance.md) for signed installations, daily updates, rolling upgrades, rollback and startup after a reboot.
 
-[Locker Desktop 0.2.12](desktop-install.md) can [create a cluster](desktop-operations.md), add and remove nodes, deploy projects to remote targets and open logs and terminals on individual containers.
+[Locker Desktop 0.2.13](desktop-install.md) can [create a cluster](desktop-operations.md), add and remove nodes, deploy projects to remote targets and open logs and terminals on individual containers.
 
 Use [Remotes](desktop-remotes.md) to inspect nodes, scale services, monitor distributed storage and follow rolling updates. Use the bundled operator CLI and matching Linux nodes.
 

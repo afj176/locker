@@ -1,6 +1,6 @@
 # Volume recovery in Desktop · Phase 7.8
 
-[Locker Desktop 0.2.12](desktop-install.md) can protect named volumes on a Linux machine or an enrolled cluster. Use the bundled CLI and [update the Linux runtime](desktop-maintenance.md) on every machine, including all cluster voters.
+[Locker Desktop 0.2.13](desktop-install.md) can protect named volumes on a Linux machine or an enrolled cluster. Use the bundled CLI and [update the Linux runtime](desktop-maintenance.md) on every machine, including all cluster voters.
 
 ## Choose a volume
 

@@ -6,13 +6,13 @@
 
 [Locker Desktop](https://locker.wiki/) runs containers on your machine with Locker’s own lightweight runtime. See what will change before you start your project. Use `locker.toml` or bring a Docker Compose file. The Rust CLI is included.
 
-## Download Locker Desktop 0.2.12
+## Download Locker Desktop 0.2.13
 
-[Windows x64](https://github.com/afj176/locker/releases/download/v0.2.12/locker-desktop-windows-x86_64.exe) · [Mac Apple silicon](https://github.com/afj176/locker/releases/download/v0.2.12/locker-desktop-macos-aarch64.run) · [Mac Intel](https://github.com/afj176/locker/releases/download/v0.2.12/locker-desktop-macos-x86_64.run) · [Linux x64](https://github.com/afj176/locker/releases/download/v0.2.12/locker-desktop-linux-x86_64.run) · [Linux ARM64](https://github.com/afj176/locker/releases/download/v0.2.12/locker-desktop-linux-aarch64.run)
+[Windows x64](https://github.com/afj176/locker/releases/download/v0.2.13/locker-desktop-windows-x86_64.exe) · [Mac Apple silicon](https://github.com/afj176/locker/releases/download/v0.2.13/locker-desktop-macos-aarch64.run) · [Mac Intel](https://github.com/afj176/locker/releases/download/v0.2.13/locker-desktop-macos-x86_64.run) · [Linux x64](https://github.com/afj176/locker/releases/download/v0.2.13/locker-desktop-linux-x86_64.run) · [Linux ARM64](https://github.com/afj176/locker/releases/download/v0.2.13/locker-desktop-linux-aarch64.run)
 
 [Setup and signatures](docs/desktop-install.md) · [Using Desktop](docs/desktop.md) · [GitHub releases](https://github.com/afj176/locker/releases)
 
-**New in 0.2.12** · [Manage traffic](docs/desktop-traffic.md) in Desktop. Send a share of requests to a canary, adjust per-client limits and rotate shared TLS certificates. Desktop also checks idle backup schedules less often.
+**New in 0.2.13** · [Global services](docs/global-services.md) run one worker on each eligible node. See which machines match, preview changes and roll out updates one node at a time.
 
 Each download includes the app, CLI and runtime. Windows uses WSL2, Linux runs directly on the host and macOS uses a private Lima guest. These preview builds are signed with Locker’s release key. Windows publisher signing, Apple notarization and native testing on Macs and Linux ARM64 desktops remain open.
 
@@ -85,7 +85,7 @@ Change `RELEASE` from `blue` to `green`, then run `locker preview -f examples/cr
 
 The [native fleet](docs/native-fleet.md) supports 3–32 enrolled Linux nodes. They elect a manager, reserve CPU and memory, discover services by name and carry traffic over mutual TLS. [Relay](examples/relay/locker.toml) has two web replicas calling an API by its private service name. Use matching preview builds for this workflow.
 
-**In development** · [Global services](docs/global-services.md) use `mode = "global"` to run one worker per eligible voter. [Lookout](examples/lookout/locker.toml) shows how labels select nodes. This feature requires matching development builds.
+Set `mode = "global"` to run one worker per eligible voter. [Lookout](examples/lookout/locker.toml) shows how labels select nodes. Upgrade all voters to 0.2.13 before deploying a global service.
 
 Try [Keepsake](examples/keepsake/locker.toml) for a counter that writes to `/data` and recovers on another machine. Declare capacity in `[cluster.storage]` and use a standard named mount on one service. Each write waits for the required data copies and a Raft majority. [Storage and backups](docs/storage-engine.md) covers FUSE, replica counts, scheduled exports, recovery and measurements on two NVMe SSDs.
 
