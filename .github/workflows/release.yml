@@ -7,7 +7,7 @@ on:
       stage:
         description: Rehearse only. Signing requires environment approvals.
         type: choice
-        options: [build, connections, platform, signed]
+        options: [build, connections, windows, platform, signed]
         default: build
         required: true
 env:
@@ -72,7 +72,13 @@ jobs:
           retention-days: 2
 
   windows:
-    needs: [plan, apple]
+    needs: [plan, build, apple]
+    # Only the Windows-only rehearsal can proceed without a successful Apple job.
+    if: >-
+      !cancelled() && github.repository == 'afj176/locker' && github.ref == 'refs/heads/main' &&
+      needs.plan.result == 'success' && needs.build.result == 'success' &&
+      (needs.apple.result == 'success' ||
+       (github.event_name == 'workflow_dispatch' && inputs.stage == 'windows' && needs.apple.result == 'skipped'))
     runs-on: windows-2025
     environment: windows-signing
     permissions: &oidc
@@ -86,6 +92,7 @@ jobs:
         with:
           name: staging
       - uses: *download
+        if: needs.apple.result == 'success'
         with:
           name: notarized
           path: signed
@@ -108,7 +115,10 @@ jobs:
           files: |-
             ${{ github.workspace }}\target\desktop-stage\locker-desktop.exe
             ${{ github.workspace }}\target\x86_64-pc-windows-msvc\release\locker.exe
-      - run: ./scripts/package-desktop.ps1 -RepackSignedWindows -SignedMacApps signed
+      - if: needs.apple.result == 'success'
+        run: ./scripts/package-desktop.ps1 -RepackSignedWindows -SignedMacApps signed
+      - if: github.event_name == 'workflow_dispatch' && inputs.stage == 'windows'
+        run: ./scripts/package-desktop.ps1 -RepackSignedWindows -WindowsRehearsal
       - uses: *sign
         with:
           endpoint: ${{ vars.SIGNING_ENDPOINT }}
@@ -125,8 +135,24 @@ jobs:
             'target/desktop-stage/locker-desktop.exe',
             'target/x86_64-pc-windows-msvc/release/locker.exe'
           )
-          python scripts/check-desktop.py $env:VERSION
+          if ($env:WINDOWS_TEST -eq 'true') {
+            python scripts/check-desktop.py $env:VERSION --windows-only
+          } else {
+            python scripts/check-desktop.py $env:VERSION
+          }
+        env:
+          WINDOWS_TEST: ${{ github.event_name == 'workflow_dispatch' && inputs.stage == 'windows' }}
+      - name: Record Windows test hashes only
+        if: github.event_name == 'workflow_dispatch' && inputs.stage == 'windows'
+        run: |
+          "### Windows signing rehearsal" >> $env:GITHUB_STEP_SUMMARY
+          "Source $env:GITHUB_SHA · version $env:VERSION · Authenticode and timestamps verified" >> $env:GITHUB_STEP_SUMMARY
+          foreach ($path in 'target/desktop-dist/locker-desktop-windows-x86_64.exe',
+              'target/desktop-stage/locker-desktop.exe','target/x86_64-pc-windows-msvc/release/locker.exe') {
+            "- $(Split-Path -Leaf $path) SHA-256 $((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash)" >> $env:GITHUB_STEP_SUMMARY
+          }
       - uses: *upload
+        if: needs.apple.result == 'success' && inputs.stage != 'windows'
         with:
           name: installers
           if-no-files-found: error

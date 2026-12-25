@@ -65,7 +65,8 @@ if sys.argv[2:] == ['--targets']:
             print(name, 'OK')
     raise SystemExit(0)
 
-for arch in base.CPUS:
+require(sys.argv[2:] in ([], ['--windows-only']), 'unknown package check mode')
+for arch in (base.CPUS if not sys.argv[2:] else []):
     for os in ['linux','macos']:
         path = desktop/f'locker-desktop-{os}-{arch}.run'
         raw = path.read_bytes()

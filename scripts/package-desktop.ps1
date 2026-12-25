@@ -5,6 +5,7 @@ param(
     [switch] $CheckTargets,
     [switch] $ReuseRuntime,
     [switch] $RepackSignedWindows,
+    [switch] $WindowsRehearsal,
     [switch] $ReuseDesktop,
     [ValidatePattern('^[a-fA-F0-9]{40}$')][string] $WindowsCertificate,
     [string] $SignedMacApps
@@ -33,8 +34,11 @@ function Set-LockerPublisherSignature([string]$Path) {
 Push-Location $root
 try {
     New-Item -ItemType Directory -Force -Path $stage,$dist | Out-Null
+    if ($WindowsRehearsal -and (!$RepackSignedWindows -or $SignedMacApps)) {
+        throw 'Use -WindowsRehearsal only with -RepackSignedWindows and no Mac apps'
+    }
     if ($RepackSignedWindows) {
-        if (!$SignedMacApps -or $CheckTargets -or $ReuseDesktop -or $ReuseRuntime -or $WindowsCertificate) {
+        if ((!$SignedMacApps -and !$WindowsRehearsal) -or $CheckTargets -or $ReuseDesktop -or $ReuseRuntime -or $WindowsCertificate) {
             throw 'Repack requires signed Mac apps and pre-signed Windows binaries'
         }
         $desktopVersion=((cargo metadata --locked --format-version 1 --no-deps|ConvertFrom-Json).packages|Where-Object name -eq locker).version
@@ -102,6 +106,10 @@ try {
     $setup="$dist\locker-desktop-windows-x86_64.exe"
     rustc --edition=2024 --cfg desktop -C opt-level=s -C target-feature=+crt-static -C strip=symbols -C "link-arg=$env:LOCKER_WINDOWS_RES" packaging/windows.rs -o $setup
     Set-LockerPublisherSignature $setup
+    if ($WindowsRehearsal) {
+        python scripts/check-desktop.py $desktopVersion --windows-only
+        return
+    }
     if ($SignedMacApps) {python scripts/desktop-unix.py $desktopVersion $SignedMacApps}
     else {python scripts/desktop-unix.py $desktopVersion}
     python scripts/check-desktop.py $desktopVersion

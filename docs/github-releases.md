@@ -29,6 +29,7 @@ After reviewing and merging the automation, open **Actions → Release Locker De
 | --- | --- | --- |
 | `build` | Version rehearsal, five parallel runtime builds, Linux guest packaging and five Desktop installers. An ephemeral key exercises the signing protocol offline. | Check the package audit, migration test and `unsigned-rehearsal` artifact. |
 | `connections` | Two protected GitHub OIDC logins, even while Windows identity review is pending. One random Key Vault test signature. | Check the Windows identity and the pinned update key. No packages, certificates or release metadata are signed. |
+| `windows` | Rebuild from main and request only Windows approval. Sign Desktop and the bundled CLI, repack the installer, then sign it. | Both SignTool and PowerShell verify the three signatures and timestamps. The summary records SHA-256 hashes. Signed binaries stay on the disposable runner. No release, update metadata, Apple signing or Key Vault signing. |
 | `platform` | Build plus Apple and Windows signing with approval at each stage. | Inspect notarization, stapling, trusted timestamps and the `installers` artifact. Use this for the bridge. |
 | `signed` | Also sign in Key Vault after approval. Builds a version later than the bridge. | Verify `verified` independently with the matching reviewed checkout. Never distribute a rehearsal artifact. |
 
