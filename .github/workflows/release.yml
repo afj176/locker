@@ -167,8 +167,25 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  publish:
+  upgrade:
     needs: [plan, locker]
+    # The transition assets are only public after the first CNG release.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    env: *version
+    steps:
+      - *checkout
+      - uses: *download
+        with:
+          name: verified
+          path: target/verified
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends libgtk-3-0t64 libwebkit2gtk-4.1-0
+          bash scripts/ci/test-upgrade.sh
+
+  publish:
+    needs: [plan, locker, upgrade]
     if: >-
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       vars.DESKTOP_RELEASES_ENABLED == 'true' && needs.plan.outputs.previous != ''
