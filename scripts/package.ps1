@@ -1,7 +1,7 @@
 #Requires -Version 7.4
 # Release builder only. End users need none of Cargo, Zig, or PowerShell 7.
 [CmdletBinding()]
-param()
+param([ValidateSet('Local','Prepare','Finish')][string] $BundleStage='Local')
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $root = Split-Path -Parent $PSScriptRoot
@@ -32,6 +32,10 @@ function New-LockerBundle([string] $arch) {
     foreach ($file in 'packaging\bundle.sh','scripts\bootstrap.sh','packaging\locker.yaml','examples\welcome\locker.toml') {
         $content = (Get-Content -LiteralPath $file -Raw).Replace([string][char]13,'')
         [IO.File]::WriteAllText("$stage\$(Split-Path -Leaf $file)",$content)
+    }
+    if ($BundleStage -eq 'Prepare') {
+        tar.exe -cf "$stage\input.tar" -C $stage alpine.tgz mac-cli bundle.sh bootstrap.sh locker.yaml locker.toml -C "$root\target\$arch-unknown-linux-musl\release" locker locker-project locker-runtime locker-images
+        return
     }
     $builder = @'
 set -eu
@@ -74,19 +78,26 @@ try {
     # An empty archive permits the link and keeps missing symbols fatal.
     New-Item -ItemType Directory -Force -Path "$root\target\tools\darwin" | Out-Null
     & $env:LOCKER_ZIG ar rcs "$root\target\tools\darwin\libiconv.a"
-    $env:CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER = "$root\scripts\aarch64-macos.cmd"
-    $env:CARGO_TARGET_X86_64_APPLE_DARWIN_LINKER = "$root\scripts\x86_64-macos.cmd"
-    $env:CC_aarch64_apple_darwin="$root\scripts\aarch64-macos-cc.cmd"
-    $env:AR_aarch64_apple_darwin="$root\scripts\musl-ar.cmd"
-    $env:CC_x86_64_apple_darwin="$root\scripts\x86_64-macos-cc.cmd"
-    $env:AR_x86_64_apple_darwin="$root\scripts\musl-ar.cmd"
-    foreach ($arch in 'x86_64','aarch64') {
-        cargo build --locked --release --workspace --target "$arch-unknown-linux-musl"
+    if ($BundleStage -eq 'Finish') {
+        foreach ($arch in 'x86_64','aarch64') {
+            tar.exe -xf "$work\$arch\out.tar" -C "$work\$arch"
+        }
+    } else {
+        $env:CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER = "$root\scripts\aarch64-macos.cmd"
+        $env:CARGO_TARGET_X86_64_APPLE_DARWIN_LINKER = "$root\scripts\x86_64-macos.cmd"
+        $env:CC_aarch64_apple_darwin="$root\scripts\aarch64-macos-cc.cmd"
+        $env:AR_aarch64_apple_darwin="$root\scripts\musl-ar.cmd"
+        $env:CC_x86_64_apple_darwin="$root\scripts\x86_64-macos-cc.cmd"
+        $env:AR_x86_64_apple_darwin="$root\scripts\musl-ar.cmd"
+        foreach ($arch in 'x86_64','aarch64') {
+            cargo build --locked --release --workspace --target "$arch-unknown-linux-musl"
+        }
+        $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS = '-C target-feature=+crt-static'
+        cargo build --release --locked -p locker --target x86_64-pc-windows-msvc
+        cargo build --release --locked -p locker --target aarch64-apple-darwin --target x86_64-apple-darwin
+        foreach ($arch in 'x86_64','aarch64') { New-LockerBundle $arch }
+        if ($BundleStage -eq 'Prepare') { return }
     }
-    $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS = '-C target-feature=+crt-static'
-    cargo build --release --locked -p locker --target x86_64-pc-windows-msvc
-    cargo build --release --locked -p locker --target aarch64-apple-darwin --target x86_64-apple-darwin
-    foreach ($arch in 'x86_64','aarch64') { New-LockerBundle $arch }
     foreach ($arch in 'x86_64','aarch64') {
         New-LockerUnixInstaller linux $arch
         New-LockerUnixInstaller macos $arch

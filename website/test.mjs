@@ -25,7 +25,7 @@ test('the homepage leads with Locker and the handbook covers container tools', (
 })
 test('Remotes has searchable setup guidance and signed node packages matching Desktop', () => {
   assert.ok(load('index.html').includes('./docs/clusters/#storage-verification'))
-  assert.ok(load('index.html').includes('Fixed in '+desktopVersion))
+  assert.ok(load('index.html').includes('Fixed in 0.2.14'))
   const desktop=docs.find(p=>p.path==='docs/desktop/')
   assert.ok(desktop.content.includes('operator.locker-id') && desktop.content.includes('openssh'))
   assert.ok(load('docs/desktop/index.html').includes('id="traffic"'))

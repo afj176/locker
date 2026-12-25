@@ -1,0 +1,17 @@
+name: Check release request
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, labeled, unlabeled]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 scripts/ci/release.py check
+      - run: python3 -m unittest discover -s scripts/ci
+      - run: node website/build.mjs && node --test desktop/tests/*.mjs website/test.mjs

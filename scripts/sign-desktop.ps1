@@ -1,8 +1,9 @@
 #Requires -Version 7.4
 # Sign each *complete* installer and a separate update envelope with Locker's
-# non-exportable user key. No private material is written into the checkout.
+# non-exportable Windows or Azure Key Vault key. No private material is written into the checkout.
 [CmdletBinding()]
-param([ValidateRange(1,365)][int] $LifetimeDays=180)
+param([ValidateRange(1,365)][int] $LifetimeDays=180,
+      [ValidateNotNullOrEmpty()][string] $VaultKeyId)
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 $root=Split-Path -Parent $PSScriptRoot
@@ -19,8 +20,22 @@ $metadata='locker-desktop-release.json'
 $manifest=[ordered]@{product='locker-desktop-v1'; version=$version
     expires=[DateTimeOffset]::UtcNow.AddDays($LifetimeDays).ToUnixTimeSeconds();files=[ordered]@{}}
 $stage="$channel\building-$([guid]::NewGuid().ToString('N'))"
-$key=[Security.Cryptography.CngKey]::Open('Locker-release-v1')
-$rsa=[Security.Cryptography.RSACng]::new($key)
+$key=$null
+if ($VaultKeyId) {
+    . "$PSScriptRoot/ci/vault.ps1"
+    $rsa=[Security.Cryptography.RSA]::Create()
+    $read=0
+    $rsa.ImportRSAPublicKey([IO.File]::ReadAllBytes("$root\packaging\release-public.der"),[ref]$read)
+} else {
+    $key=[Security.Cryptography.CngKey]::Open('Locker-release-v1')
+    $rsa=[Security.Cryptography.RSACng]::new($key)
+}
+function New-LockerSignature([byte[]] $Bytes) {
+    if (!$VaultKeyId) {return ,$rsa.SignData($Bytes,$alg,$pss)}
+    $sig=Get-LockerVaultSignature $VaultKeyId $Bytes
+    if (!$rsa.VerifyData($Bytes,$sig,$alg,$pss)) {throw 'Vault signature does not match the pinned release key'}
+    return ,$sig
+}
 try {
     if (![Linq.Enumerable]::SequenceEqual([IO.File]::ReadAllBytes("$root\packaging\release-public.der"),$rsa.ExportRSAPublicKey())) {throw 'Wrong signing identity'}
     python "$root\scripts\check-desktop.py" $version
@@ -33,7 +48,7 @@ try {
         $data=[IO.File]::ReadAllBytes($file)
         $digest=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($data)).ToLowerInvariant()
         $manifest.files[$name]=[ordered]@{size=$data.Length;sha256=$digest}
-        [IO.File]::WriteAllBytes("$file.sig",$rsa.SignData($data,$alg,$pss))
+        [IO.File]::WriteAllBytes("$file.sig",(New-LockerSignature $data))
         "$digest  $name"
     }
     [IO.File]::WriteAllText("$stage\SHA256SUMS-desktop",($sums -join [char]10)+[char]10)
@@ -43,10 +58,10 @@ try {
         Copy-Item -LiteralPath "$root\target\package\$arch\linux.tgz" -Destination $file
         $data=[IO.File]::ReadAllBytes($file)
         $manifest.files[[IO.Path]::GetFileName($file)]=[ordered]@{size=$data.Length;sha256=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($data)).ToLowerInvariant()}
-        [IO.File]::WriteAllBytes("$file.sig",$rsa.SignData($data,$alg,$pss))
+        [IO.File]::WriteAllBytes("$file.sig",(New-LockerSignature $data))
     }
     $bytes=[Text.Encoding]::UTF8.GetBytes(($manifest|ConvertTo-Json -Depth 6 -Compress))
-    $envelope=[ordered]@{payload=[Convert]::ToBase64String($bytes); signature=[Convert]::ToBase64String($rsa.SignData($bytes,$alg,$pss))}
+    $envelope=[ordered]@{payload=[Convert]::ToBase64String($bytes); signature=[Convert]::ToBase64String((New-LockerSignature $bytes))}
     [IO.File]::WriteAllText("$stage\$metadata",($envelope|ConvertTo-Json -Compress))
     & "$root\scripts\verify-desktop.ps1" -Directory $stage -IncludeNodes
     New-Item -ItemType Directory -Force -Path "$channel\download","$channel\latest\download" |Out-Null
@@ -56,5 +71,5 @@ try {
     Write-Host "Signed Locker Desktop $version in $dest"
 } finally {
     $rsa.Dispose()
-    $key.Dispose()
+    if ($key) { $key.Dispose() }
 }
