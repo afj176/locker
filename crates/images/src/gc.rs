@@ -99,6 +99,43 @@ pub(crate) fn discard(path: &Path) -> io::Result<()> {
 }
 
 impl Store {
+    /// Remove only the tag the user saw. Digest-addressed layers may be
+    /// shared with other tags, builds or readers and stay in the store.
+    pub fn untag(&self, reference: &crate::reference::Reference, expected: &Digest) -> Result<()> {
+        let build = self.gate("build.lock")?;
+        let pull = self.gate("pull.lock")?;
+        let inventory = self.gate("inventory.lock")?;
+        for lock in [&build, &pull, &inventory] {
+            lock.try_lock()
+                .map_err(|_| anyhow::anyhow!("image store is busy, try again"))?;
+        }
+        let name = reference.name();
+        let path = self.0.join("refs").join(Digest::of(name.as_bytes()).hex());
+        ensure!(path.symlink_metadata()?.is_file(), "invalid reference file");
+        let row: crate::store::Record = serde_json::from_slice(&crate::read_limited(
+            File::open(&path)?,
+            crate::MAX_METADATA,
+        )?)?;
+        ensure!(
+            row.name == name && row.manifest == *expected,
+            "image changed, refresh first"
+        );
+        let tree = File::open(expected.snapshot(&self.0).join("tree"))?;
+        tree.try_lock()
+            .map_err(|_| anyhow::anyhow!("image in use by a running workload"))?;
+        fs::remove_file(path)?;
+        Ok(())
+    }
+
+    pub fn in_use(&self, id: &Digest) -> Result<bool> {
+        let file = File::open(id.snapshot(&self.0).join("tree"))?;
+        match file.try_lock() {
+            Ok(()) => Ok(false),
+            Err(TryLockError::WouldBlock) => Ok(true),
+            Err(TryLockError::Error(e)) => Err(e.into()),
+        }
+    }
+
     fn gate(&self, name: &str) -> Result<File> {
         Ok(File::options()
             .read(true)
@@ -290,6 +327,23 @@ impl Store {
 mod tests {
     use super::*;
     use crate::reference::Reference;
+
+    #[test]
+    fn untag_requires_idle_matching_manifest() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let store = Store::open(temp.path().into())?;
+        let tag = Reference::parse("desk:sample")?;
+        let id = build(&store, &Digest::of(b"desk"), Some(&tag), "test")?;
+        let lease = store.lease(&id)?;
+        assert!(store.in_use(&id)?);
+        assert!(store.untag(&tag, &id).is_err());
+        drop(lease);
+        assert!(store.untag(&tag, &Digest::of(b"other")).is_err());
+        assert_eq!(store.list()?.len(), 1);
+        store.untag(&tag, &id)?;
+        assert!(store.list()?.is_empty());
+        Ok(())
+    }
 
     fn build(store: &Store, key: &Digest, tag: Option<&Reference>, data: &str) -> Result<Digest> {
         let dir = tempfile::tempdir_in(&store.0)?;

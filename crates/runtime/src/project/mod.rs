@@ -12,6 +12,7 @@ use services::Supervisor;
 mod direct;
 mod inspect;
 mod lease;
+mod local;
 mod network;
 mod volume;
 
@@ -236,6 +237,9 @@ fn up(policy: &str, batched: bool) -> Result<()> {
 pub fn run() -> Result<()> {
     let mut args = env::args().skip(1);
     let op = args.next().context("missing operation")?;
+    if op == "local" {
+        return local::run(args.collect());
+    }
     if op == "lease-v1" || op == "native-v1" {
         return lease::run(op == "native-v1");
     }

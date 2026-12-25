@@ -3,9 +3,13 @@
 
 [package]
 name = "locker-desktop"
-version = "0.2.5"
+version = "0.2.6"
 edition = "2024"
 publish = false
+
+[features]
+# Keep a development guest's recents, webview and tray separate from packaged Desktop.
+development = []
 
 [dependencies]
 anyhow = "1"

@@ -43,7 +43,7 @@ try {
         cargo build --locked --release -p locker
         if ($LASTEXITCODE) { throw 'CLI build failed.' }
     }
-    cargo build --locked --release --manifest-path desktop/Cargo.toml
+    cargo build --locked --release --features development --manifest-path desktop/Cargo.toml
     if ($LASTEXITCODE) { throw 'Desktop build failed.' }
     $bin = Join-Path $root 'target/locker-desktop'
     New-Item -ItemType Directory -Force -Path $bin | Out-Null

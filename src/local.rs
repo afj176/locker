@@ -1,0 +1,105 @@
+//! One guest round trip, regardless of the number of open projects.
+//! Resolve Desktop's saved paths on the host. Never transfer files or env
+//! values to the guest just to display the project list.
+use super::{PROJECT, launch, linux_command, load_project};
+use anyhow::{Context, Result, ensure};
+use clap::Subcommand;
+use serde_json::{Value, json};
+use std::path::PathBuf;
+
+#[derive(Subcommand)]
+pub enum Command {
+    // Desktop retains only the revision internally, so an env_file edit
+    // invalidates the review without disclosing the environment to the UI.
+    #[command(hide = true)]
+    Review { file: PathBuf },
+    /// Show the local workspace as JSON, optionally matching saved files
+    List {
+        #[arg(short = 'f', long = "file")]
+        files: Vec<PathBuf>,
+    },
+    /// Create a named volume for a stopped project
+    CreateVolume { project: String, name: String },
+    /// Permanently remove a stopped project's volume using the identity from list
+    RemoveVolume {
+        project: String,
+        name: String,
+        #[arg(long)]
+        expect: String,
+    },
+    /// Drop an idle reference only if its platform manifest still matches
+    Untag {
+        image: String,
+        #[arg(long)]
+        expect: String,
+    },
+    /// Pause or resume one project bridge using the revision from list
+    Network {
+        project: String,
+        name: String,
+        #[arg(value_parser = ["pause", "resume"])]
+        action: String,
+        #[arg(long)]
+        expect: String,
+    },
+}
+
+pub fn run(command: Command) -> Result<u8> {
+    let args = match command {
+        Command::Review { file } => {
+            let (p, cluster) = load_project(&file, None, None)?;
+            ensure!(cluster.is_none(), "Use the CLI to manage cluster projects");
+            let hash =
+                ring::digest::digest(&ring::digest::SHA256, &serde_json::to_vec(p.workload())?);
+            println!(
+                "{}",
+                json!({"version":1,"plan":p.plan(),"revision":hash.as_ref()})
+            );
+            return Ok(0);
+        }
+        Command::List { files } => {
+            let output = linux_command(PROJECT, false)
+                .args(["local", "list"])
+                .output()
+                .context("starting Locker inventory")?;
+            ensure!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            );
+            let mut inventory: Value = serde_json::from_slice(&output.stdout)?;
+            ensure!(inventory["version"] == 1, "unexpected inventory version");
+            inventory["files"] = Value::Array(
+                files
+                    .into_iter()
+                    .map(|file| match load_project(&file, None, None) {
+                        Ok((p, None)) => json!({"project":p.name(), "services":p.services().len()}),
+                        Ok(_) => json!({"error":"Cluster project"}),
+                        Err(_) => json!({"error":"Check file"}),
+                    })
+                    .collect(),
+            );
+            println!("{inventory}");
+            return Ok(0);
+        }
+        Command::CreateVolume { project, name } => vec!["create-volume".into(), project, name],
+        Command::RemoveVolume {
+            project,
+            name,
+            expect,
+        } => vec!["remove-volume".into(), project, name, expect],
+        Command::Untag { image, expect } => vec!["untag".into(), image, expect],
+        Command::Network {
+            project,
+            name,
+            action,
+            expect,
+        } => vec!["network".into(), project, name, action, expect],
+    };
+    launch(
+        PROJECT,
+        &std::iter::once("local".into())
+            .chain(args.into_iter().map(Into::into))
+            .collect::<Vec<_>>(),
+    )
+}

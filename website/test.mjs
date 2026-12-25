@@ -3,7 +3,7 @@ import { readFileSync, statSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
-import { sample, compose } from './src/ui.mjs'
+import { sample, compose, desktopVersion } from './src/ui.mjs'
 
 const base = new URL('https://afj176.github.io/locker/')
 const dist = new URL('./dist/', import.meta.url)
@@ -53,7 +53,10 @@ test('the two CLI commands point to scripts with pinned bootstraps', () => {
   }
 })
 test('one link per signed desktop package on the homepage and setup page', () => {
+  const desktop = readFileSync(new URL('../desktop/Cargo.toml', import.meta.url),'utf8')
+  assert.equal(desktopVersion, desktop.match(/^version = "([^"]+)"/m)[1])
   for (const page of ['index.html','docs/desktop/index.html']) {
+    assert.equal(load(page).split('/releases/download/v'+desktopVersion+'/locker-desktop-').length-1,5)
     const files = [...load(page).matchAll(/href="https:\/\/github.com\/afj176\/locker\/releases\/download\/v[\d.]+\/locker-desktop-([^"]+)"/g)].map(m=>m[1])
     assert.deepEqual(files.sort(),['linux-aarch64.run','linux-x86_64.run','macos-aarch64.run','macos-x86_64.run','windows-x86_64.exe'])
   }

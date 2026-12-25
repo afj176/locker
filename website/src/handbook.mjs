@@ -25,15 +25,20 @@ page(0, '', 'Quickstart', 'Your first container',
 page(0, 'desktop','Locker Desktop','Get Locker Desktop',
   'The desktop app includes the Locker CLI and runtime. Choose your operating system and processor.',
   `${downloads()}
-  <p>Version ${desktopVersion} · <a href="${repo}/releases/download/v${desktopVersion}/SHA256SUMS-desktop">Checksums</a> · ${source('docs/desktop-install.md#verify-a-download','Verify a download')}</p>
+  <p><a href="${repo}/releases/tag/v${desktopVersion}">Version ${desktopVersion}</a> · <a href="${repo}/releases/download/v${desktopVersion}/SHA256SUMS-desktop">Checksums</a> · ${source('docs/desktop-install.md#verify-a-download','Verify a download')}</p>
   <p>Locker signs these previews with its release key. Windows publisher signing and Apple notarization are pending, so your system may show a warning or block launch. The Mac builds and Linux ARM64 desktop still need hardware testing.</p>
   <h2>Windows</h2><p>Open the downloaded .exe, then launch Locker Desktop from Start. Allow WSL2 setup if needed and repeat installation after any required restart.</p>
   <h2>macOS and Linux</h2><p>In your downloads folder, run <code>sh</code> followed by the filename of the verified package. For example, on Linux x64 use the following command.</p>
   ${snippet('sh ./locker-desktop-linux-x86_64.run')}
   <p>On Linux, use a glibc desktop with GTK 3, WebKitGTK 4.1 and unprivileged user namespaces. On macOS, first launch needs Apple virtualization and a download for the private Linux guest. ${source('docs/desktop-install.md','Full setup guide')}</p>
-  <h2>Open a project</h2><p>Choose <strong>Open locker.toml</strong> and review the plan before starting services. The Services, Volumes and Resources tabs show what’s running. Use the log drawer to follow output or find a message.</p>
+  <h2>Open projects</h2><p>Choose <strong>Open project</strong> and select one or more <code>locker.toml</code> or <a href="../compose/">Docker Compose</a> files. Review the proposed changes and choose <strong>Start project</strong> when ready. Opening a file leaves services untouched.</p>
+  <p><strong>Projects</strong> shows saved files and active local supervisors. Switch between projects to view services, logs and resource usage. Files with the same project name control the same supervisor. Give independent projects different names.</p>
+  <h2>Manage local resources</h2>
+  <p><strong>Images</strong> lets you pull a public image, inspect its references, verify it offline and remove an idle tag. Shared layers stay cached.</p>
+  <p><strong>Volumes</strong> shows which services mount your data. Stop the owning project before creating or deleting a named volume. Deletion is permanent and requires typing the full project and volume name.</p>
+  <p><strong>Networks</strong> shows members, addresses and aliases. Pause a private bridge to test how services handle an interruption. Resume it before applying changes. Older supervisors may need a project restart to report networks. ${source('docs/desktop.md#manage-the-local-runtime','Workspace guide')}</p>
   <h2>Close, reopen and quit</h2><p>Closing the window keeps Locker in the system tray or Mac menu bar. Select <strong>Open Locker</strong> to restore it. If no tray is available, look for the minimized window. Choose <strong>Quit Locker</strong> in Settings or the tray menu to leave the app. Your projects keep running.</p>
-  <h2>Updates</h2><p>Desktop checks GitHub daily for signed releases. Use <strong>Settings → Update now</strong> for an immediate check. Quit Locker and open it again after an upgrade. Locker removes unused application versions and keeps your workloads and volumes.</p>
+  <h2>Updates</h2><p>Leave <strong>Settings → Daily updates</strong> on to receive signed releases from GitHub. Desktop checks when due on launch or while running in the tray. Use <strong>Update now</strong> for an immediate check. After an upgrade, choose <strong>Quit Locker</strong> and reopen the app to load the new version. Locker removes unused application versions and keeps your workloads and volumes.</p>
   <p>Only need the terminal? <a href="../installation/">Install the CLI</a>.</p>`,'downloads app macos windows linux tray updates installer system requirements')
 page(0, 'installation','Install the CLI','Install the CLI',
   'Already using <a href="../desktop/">Locker Desktop</a>? The CLI is included. For a standalone installation, choose your terminal below.',
@@ -74,7 +79,8 @@ command = ["python", "-m", "http.server", "8000"]`,'toml')}
   <p>${source('docs/native-builds.md','Build steps, cache and multi-stage examples')}</p>`,'dockerfile multi-stage cache copy build')
 page(1,'compose','Docker Compose','Bring your Compose file',
   'Locker reads supported Docker Compose files directly. Start by checking the plan for an existing project.',
-  `${snippet('locker plan -f compose.yaml\nlocker preview -f compose.yaml\nlocker up -f compose.yaml')}
+  `<p>In <a href="../desktop/">Locker Desktop</a>, choose <strong>Open project</strong> and select the <code>.yaml</code> or <code>.yml</code> file. Review the changes before applying them. From the terminal, use these commands.</p>
+  ${snippet('locker plan -f compose.yaml\nlocker preview -f compose.yaml\nlocker up -f compose.yaml')}
   <p>In a directory with only a Compose file, <code>locker up</code> finds it automatically. Locker looks for <code>locker.toml</code> first, then <code>compose.yaml</code>, <code>compose.yml</code> and their <code>docker-compose</code> equivalents.</p>
   <h2>Try a small service</h2>${snippet(compose,'compose')}
   <p>Open <a href="http://localhost:8080/">localhost:8080</a>. The unprivileged nginx image listens on port 8080 inside the container. Run <code>locker down</code> when finished.</p>

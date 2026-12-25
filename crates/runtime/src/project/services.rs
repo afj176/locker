@@ -306,6 +306,7 @@ pub(super) struct Supervisor {
     discovery: network::Links,
     check: super::live::Check,
     bridges: bridge::Bridges,
+    network_revision: u128,
     live: BTreeMap<String, Slot>,
     current: Option<Desired>,
 }
@@ -317,6 +318,9 @@ impl Supervisor {
             discovery: network::Links::new(),
             net: network::isolate().context("creating private project network")?,
             bridges: bridge::Bridges::default(),
+            network_revision: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_nanos(),
             live: BTreeMap::new(),
             current: None,
         })
@@ -401,6 +405,10 @@ impl Supervisor {
         if keep.len() == next.project.services().len() && keep.len() == self.live.len() {
             return Ok(report);
         }
+        ensure!(
+            self.bridges.paused().is_empty(),
+            "resume paused networks before applying changes"
+        );
         next.topology = self.bridges.prepare(
             &next.project,
             self.current.as_ref().map(|d| &d.topology),
@@ -494,6 +502,7 @@ impl Supervisor {
             }
         }
         self.current = Some(next);
+        self.network_revision += 1;
         Ok(report)
     }
 
@@ -670,6 +679,9 @@ impl Supervisor {
                     .find_map(|line| line.strip_prefix("usage_usec ")?.parse::<u64>().ok());
                 serde_json::json!({
                     "name": name, "service": d.project.logical(name), "image": spec.image,
+                    "manifest": d.images.get(d.project.logical(name)),
+                    "addresses": d.topology.addresses(name), "aliases": spec.networks,
+                    "isolated": spec.isolated, "egress": spec.egress,
                     "ports": spec.ports, "volumes": spec.volumes, "memory_mb": spec.memory_mb,
                     "cpus": spec.cpus, "pids": spec.pids, "state": slot.state,
                     "pid": slot.child.as_ref().map(Child::id), "restarts": slot.restarts,
@@ -681,6 +693,7 @@ impl Supervisor {
             .collect::<Vec<_>>();
         Ok(serde_json::json!({
             "version": 1, "project": d.project.name(), "active": true,
+            "network_revision": self.network_revision.to_string(), "paused": self.bridges.paused(),
             "sample_ms": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_millis(),
             "instances": rows
         }).to_string())
@@ -703,6 +716,23 @@ impl Supervisor {
         let d = self.current.as_ref().context("no active configuration")?;
         if bytes == b"inspect7" {
             return self.inspect(d);
+        }
+        if let Some(raw) = bytes.strip_prefix(b"network73\n") {
+            let mut fields = std::str::from_utf8(raw)?.split('\n');
+            let (Some(action @ ("pause" | "resume")), Some(name), Some(expected), None) =
+                (fields.next(), fields.next(), fields.next(), fields.next())
+            else {
+                anyhow::bail!("invalid bridge request")
+            };
+            let lock = File::open("apply.lock")?;
+            lock.try_lock().context("another update is in progress")?;
+            ensure!(
+                self.network_revision.to_string() == expected,
+                "network changed, refresh first"
+            );
+            self.bridges.toggle(&d.topology, name, action == "pause")?;
+            self.network_revision += 1;
+            return Ok(format!("{name}: {action}\n"));
         }
         if let Some(raw) = bytes.strip_prefix(b"service7\n") {
             let (action, name) = std::str::from_utf8(raw)?
@@ -728,11 +758,11 @@ impl Supervisor {
             }
             self.check.remember(&[]);
             slot.halt();
-            if action != "stop" {
-                if let Err(err) = slot.launch(d, name, true) {
-                    slot.halt();
-                    return Err(err);
-                }
+            if action != "stop"
+                && let Err(err) = slot.launch(d, name, true)
+            {
+                slot.halt();
+                return Err(err);
             }
             return Ok(format!("{name}: {}\n", slot.state));
         }

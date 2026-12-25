@@ -88,16 +88,24 @@ fn index(name: &str) -> Result<u32> {
     Ok(idx)
 }
 fn activate(name: &str, master: Option<u32>) -> Result<()> {
+    set_up(name, master, true)
+}
+
+pub fn set_bridge(net: u8, up: bool) -> Result<()> {
+    set_up(&format!("br{net}"), None, up)
+}
+
+fn set_up(name: &str, master: Option<u32>, up: bool) -> Result<()> {
     // ifinfomsg: family, pad, type, index, flags, change mask.
     let mut msg = vec![0; 4];
     msg.extend_from_slice(&index(name)?.to_ne_bytes());
-    for _ in 0..2 {
-        msg.extend_from_slice(&(libc::IFF_UP as u32).to_ne_bytes());
-    }
+    let mask = libc::IFF_UP as u32;
+    msg.extend_from_slice(&(if up { mask } else { 0 }).to_ne_bytes());
+    msg.extend_from_slice(&mask.to_ne_bytes());
     if let Some(idx) = master {
         attr(&mut msg, libc::IFLA_MASTER, &idx.to_ne_bytes());
     }
-    request(libc::RTM_NEWLINK, false, msg).with_context(|| format!("bringing up {name}"))
+    request(libc::RTM_NEWLINK, false, msg).with_context(|| format!("setting link state for {name}"))
 }
 pub fn address(name: &str, addr: Ipv4Addr) -> Result<()> {
     // ifaddrmsg: family, prefix length, flags, scope, index.

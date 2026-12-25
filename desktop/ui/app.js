@@ -31,6 +31,7 @@ window.reply = ({id, error, result}) => {
 };
 
 let paths = [], plan, preview, live, view = 'services', working = false, polling = false;
+let page = 'projects', inventory, detached = false, lastCatalog = 0;
 let generation = 0, lastRefresh = 0, timer, interval = Number(localStorage.interval) || 2000;
 let operationError = false;
 let historyByName = new Map(), panelHTML = '', problem = '';
@@ -59,18 +60,28 @@ function connection(text, color) {
   el.innerHTML = dot(color) + text;
 }
 function renderProjects() {
-  $('#recent').innerHTML = paths.map((path, i) => `<button data-act="select" data-index="${i}"
-    title="${escapeHTML(path)}" aria-current="${!i}">${icon('folder')}<span>${escapeHTML(i ? folder(path) : plan?.project ?? folder(path))}</span>${!i && live?.active ? dot() : ''}</button>`).join('');
+  for (const b of all('[data-page]')) b.setAttribute('aria-current',String(page === b.dataset.page));
+  $('#recent').innerHTML = paths.map((path, i) => {
+    const current = !i && !page && !detached;
+    const name = (current && plan?.project) || inventory?.files[i]?.project || folder(path);
+    const status = current ? live : inventory?.projects.find(p => p.project === name);
+    return `<button data-act="select" data-index="${i}" title="${escapeHTML(path)}" aria-current="${current}">${icon('folder')}<span>${escapeHTML(name)}</span>${status?.active ? dot(status.legacy?'amber':'') : ''}</button>`;
+  }).join('');
   icons();
 }
 function renderHeader() {
   const count = changes().length;
   $('#name').textContent = plan?.project ?? folder(paths[0]);
-  $('#file span').textContent = shortPath(paths[0]);
+  $('#file span').textContent = detached ? 'Runtime only' : shortPath(paths[0]);
   $('#file').title = 'Open folder • ' + paths[0];
-  $('#file').disabled = !plan;
-  $('#legacy').hidden = !live?.legacy;
-  $('#review').hidden = !!live?.legacy;
+  $('#file').disabled = !plan || detached;
+  if (detached) $('#file').title = 'Open the project file to review changes';
+  $('#legacy').hidden = !live?.legacy && !live?.paused?.length;
+  if (live?.paused?.length) $('#legacy').textContent = 'Paused networks · '+live.paused.join(', ')+'. Resume in Networks before applying changes.';
+  if (live?.legacy) $('#legacy').textContent = detached ?
+    'This older supervisor cannot report service details. Open the project file before stopping it if you need to start it again.' :
+    'This project uses an older supervisor. Services below come from the file. Stop and review the project before starting it again to enable live stats.';
+  $('#review').hidden = detached || !!live?.legacy;
   $('#review').disabled = !plan;
   $('#review').innerHTML = (count ? dot('amber') : '') +
     (live && !live.active && count ? 'Review & start' : count === 1 ? 'Review change' : 'Review changes');
@@ -157,7 +168,9 @@ let height = Number(localStorage.height);
 function drawer() {
   logs.classList.toggle('collapsed', collapsed);
   logs.classList.toggle('max', expanded);
-  $('#workspace').hidden = !paths.length || expanded;
+  $('#workspace').hidden = !!page || expanded;
+  logs.hidden = !!page;
+  $('#catalog').hidden = !page;
   $('#toggle').setAttribute('aria-expanded', String(!collapsed));
   $('#toggle').innerHTML = icon(collapsed ? 'caret-up' : 'caret-down') + 'Logs';
   const tool = (act, name, image) => {
@@ -271,13 +284,16 @@ function describeChange(change) {
 }
 function reviewChanges() {
   const list = changes();
-  const blockers = preview.blockers;
+  const blockers = [...preview.blockers];
+  if (live?.paused?.length && list.length) blockers.push('Resume paused bridges in Networks before applying changes.');
   const reasons = list.map(c => `<div class="item"><b>${escapeHTML(cap(c.action))} ${escapeHTML(c.service)}</b>
     <small>${escapeHTML(describeChange(c))}</small></div>`);
   const volumes = ['attach','detach','retain'].flatMap(k => preview.volumes[k].length ?
     [`<p>${cap(k)} volumes · ${escapeHTML(preview.volumes[k].join(', '))}</p>`] : []);
   const block = blockers.map(b => `<p class="danger">${escapeHTML(typeof b === 'string' ? b : JSON.stringify(b))}</p>`);
-  const body = [...block,...reasons,...volumes].join('');
+  const shared = inventory?.files.filter(f => f.project === plan.project).length > 1;
+  const body = (shared ? '<p class="danger">Multiple saved files address this same runtime project. Applying this file affects all of them.</p>' : '') +
+    `<p>Project <b>${escapeHTML(plan.project)}</b> · ${escapeHTML(shortPath(paths[0]))}</p>` + [...block,...reasons,...volumes].join('');
   dialog(blockers.length ? 'Resolve before applying' : list.length ? 'Review changes' : 'Project up to date',
     (list.length || blockers.length ? '' : '<p>All services match your file.</p>') + body,
     list.length && !blockers.length ? 'apply' : '', live?.active ? 'Apply changes' : 'Start project');
@@ -286,6 +302,8 @@ function serviceDetails(name) {
   const s = projectInstances().find(row=>row.name === name);
   if (!s) return;
   const info = {Image:s.image, Status:cap(s.state ?? inactive()), PID:s.pid ?? '—', Restarts:s.restarts ?? '—',
+    Networks:s.isolated ? 'Isolated' : s.addresses ? Object.entries(s.addresses).map(([net,ip])=>net+' · '+ip).join(', ') :
+      s.networks ? Object.keys(s.networks).join(', ') || 'Default' : live?.network_revision ? 'Project loopback' : '—',
     Ports:s.ports.map(p => p.host+' → '+p.container).join(', ') || 'Private',
     Memory:`${formatMiB(s.memory_bytes)} / ${s.memory_mb} MiB`, Tasks:`${s.tasks ?? '—'} / ${s.pids}`};
   dialog(name, '<dl>'+ Object.entries(info).map(([k,v]) => `<dt>${k}</dt><dd>${escapeHTML(v)}</dd>`).join('')+'</dl>',
@@ -319,18 +337,18 @@ function settings() {
     <button class="btn" data-act="reset">Reset log layout</button>
     <div class="item" id="updates" aria-live="polite"></div>
     <button class="btn" data-act="quit">Quit Locker</button>
-    ${paths.length ? '<p><button data-act="forget" class="danger">Remove current project from recents</button></p><small>Files, running services and volumes are kept.</small>' : ''}`);
+    ${!page && !detached && paths.length ? '<p><button data-act="forget" class="danger">Remove current project from recents</button></p><small>Files, running services and volumes are kept.</small>' : ''}`);
   $('#interval').onchange = e => { interval = +e.target.value; localStorage.interval = interval; schedule(); };
   updates();
 }
 
 function schedule() {
   clearTimeout(timer);
-  const delay = live?.active && !live.legacy ? interval : Math.max(interval, 8000);
-  if (!document.hidden && paths.length && !working) timer = setTimeout(poll, delay);
+  const delay = !page && live?.active && !live.legacy ? interval : Math.max(interval, 8000);
+  if (!document.hidden && !working) timer = setTimeout(poll, delay);
 }
 async function sync(token, refresh, review = false) {
-  if (refresh) {
+  if (refresh && !detached) {
     const result = await request(review ? 'review' : 'refresh');
     if (token !== generation) return;
     ({plan,preview} = result);
@@ -340,20 +358,23 @@ async function sync(token, refresh, review = false) {
   }
   const data = await request('inspect',{logs:!collapsed && !paused});
   if (token !== generation) return;
+  if (detached && !data.active) return openPage(token,'projects');
   const activeChanged = live?.active !== data.active;
   ingest(data);
   renderHeader();
   renderPanel();
   if (activeChanged || refresh) renderProjects();
+  if (refresh || Date.now() - lastCatalog > 15000) await readCatalog(token);
   connection('Connected','');
   if (problem && !operationError) notice();
 }
 async function poll() {
-  if (working || polling || modal.open || document.hidden || !paths.length) return schedule();
+  if (working || polling || modal.open || document.hidden) return schedule();
   polling = true;
   const token = generation;
   try {
-    await sync(token, !plan || Date.now() - lastRefresh > 12000);
+    if (page) await readCatalog(token);
+    else await sync(token, !plan || !detached && Date.now() - lastRefresh > 12000);
   } catch (e) {
     if (token === generation) showError(e);
   } finally {
@@ -362,7 +383,7 @@ async function poll() {
   }
 }
 function showError(e) {
-  connection('Check project','amber');
+  connection(page ? 'Check runtime' : 'Check project','amber');
   notice(e.message,true);
 }
 async function perform(message, work) {
@@ -384,10 +405,16 @@ async function perform(message, work) {
   }
 }
 async function openProjects(token, op, index) {
-  const next = await request(op,{index});
+  const next = await request(op,{index,revision:inventory?.revision});
   if (!next) return;
-  paths = next;
+  detached = op === 'attach';
+  if (!detached) {
+    paths = next.paths;
+    inventory = undefined;
+  }
+  page = next.overview ? 'projects' : '';
   plan = preview = live = undefined;
+  if (detached) plan = {project:next,steps:[]};
   view = 'services';
   expanded = paused = false;
   rows.length = 0;
@@ -395,12 +422,11 @@ async function openProjects(token, op, index) {
   historyByName.clear();
   $('#search').hidden = true;
   $('#filter').value = $('#search').value = '';
-  $('#welcome').hidden = !!paths.length;
-  logs.hidden = !paths.length;
+  lines.replaceChildren();
   drawer();
   renderProjects();
   renderPanel();
-  if (!paths.length) return connection('Ready','muted');
+  if (page) return openPage(token,page);
   connection('Checking…','muted');
   renderHeader();
   renderLogs();
@@ -434,13 +460,14 @@ document.addEventListener('click', event => {
     drawer();
     if (op === 'search') $('#search').focus();
     renderLogs(true);
-    if (!paused && !collapsed) poll();
+    if (!page && !paused && !collapsed) poll();
     return;
   }
   if (working) return;
   if (op === 'down') return dialog('Stop '+plan.project+'?', '<p>All services will stop and their ports will be released. Writable layers will be discarded. Named volumes are kept.</p>', 'confirm', 'Stop project');
   if (modal.open) modal.close();
-  if (['pick','select','forget'].includes(op)) return perform('', t => openProjects(t,op,Number(b.dataset.index || 0)));
+  if (['pick','select','forget','attach'].includes(op)) return perform('', t => openProjects(t,op,Number(b.dataset.index || 0)));
+  if (b.dataset.page || page) return libraryAction(b,op);
   if (op === 'retry') return perform('Checking project…', t => sync(t,true));
   if (op === 'review') return perform('Checking changes…', async t => {await sync(t,true,true); reviewChanges()});
   if (op === 'visit' || op === 'reveal') return perform('',()=>request(op,op==='visit'?{port:+b.dataset.port}:{}));
@@ -451,14 +478,15 @@ document.addEventListener('click', event => {
 });
 document.addEventListener('keydown', e => {
   if (modal.open) return;
-  if (e.key === 'Escape' && !$('#search').hidden) $('[data-act=search]').click();
+  if (!page && e.key === 'Escape' && !$('#search').hidden) $('[data-act=search]').click();
   if (!(e.ctrlKey || e.metaKey)) return;
   const op = ({o:'pick',l:'toggle',f:'search'})[e.key.toLowerCase()];
-  if (op && (op==='pick' || paths.length)) {e.preventDefault(); $('[data-act="'+op+'"]').click()}
+  if (page && op==='search') {e.preventDefault(); $('#find').focus(); return}
+  if (op && (op==='pick' || !page)) {e.preventDefault(); $('[data-act="'+op+'"]').click()}
 });
 document.addEventListener('visibilitychange', () => document.hidden ? clearTimeout(timer) : poll());
 icons();
-perform('',t=>openProjects(t,'init'));
+document.addEventListener('DOMContentLoaded',()=>perform('',t=>openProjects(t,'init')));
 // An empty project list still participates in the signed update channel.
 updates();
 setInterval(() => { if (!modal.open && !working) updates(); }, 3600000);

@@ -7,12 +7,19 @@
   <title>Locker Desktop</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="app.js"></script>
+  <script defer src="library.js"></script>
 </head>
 <body>
   <aside>
     <img class="wordmark" src="assets/locker.svg" alt="Locker">
-    <button id="open" class="btn" title="Open locker.toml (Ctrl+O)" data-act="pick"><i data-icon="folder"></i>Open locker.toml</button>
-    <h2>Projects</h2>
+    <button id="open" class="btn" title="Open locker.toml or Compose YAML (Ctrl+O)" data-act="pick"><i data-icon="folder-open"></i>Open project</button>
+    <nav id="library" aria-label="Local workspace">
+      <button data-page="projects"><i data-icon="folder"></i>Projects</button>
+      <button data-page="images"><i data-icon="cube"></i>Images</button>
+      <button data-page="volumes"><i data-icon="database"></i>Volumes</button>
+      <button data-page="networks"><i data-icon="network"></i>Networks</button>
+    </nav>
+    <h2>Recent</h2>
     <nav id="recent" aria-label="Recent projects"></nav>
     <footer>
       <div class="runtime">
@@ -23,6 +30,20 @@
     </footer>
   </aside>
   <main>
+    <section id="catalog" hidden>
+      <header>
+        <div class="title">
+          <h1 id="catalog-title"></h1>
+          <p id="catalog-summary"></p>
+        </div>
+        <div class="actions">
+          <button data-act="refreshlist" aria-label="Refresh list" title="Refresh list"><i data-icon="arrow-clockwise"></i></button>
+          <button class="btn" id="add" data-act="add"></button>
+        </div>
+      </header>
+      <label class="find"><i data-icon="magnifying-glass"></i><input type="search" id="find" autocomplete="off"></label>
+      <div id="inventory"></div>
+    </section>
     <section id="workspace" hidden>
       <header>
         <div class="title">
@@ -34,22 +55,13 @@
           <button class="btn" id="review" data-act="review">Review changes</button>
         </div>
       </header>
-      <div id="legacy" hidden>
-        <strong>This project is running on an older supervisor.</strong>
-        Services below come from the file. To enable previews and live stats, stop the project and review it before starting again.
-      </div>
+      <div id="legacy" hidden role="status"></div>
       <div id="tabs" role="group" aria-label="Project views">
         <button data-tab="services" aria-pressed="true"><i data-icon="circles-three"></i>Services</button>
         <button data-tab="volumes" aria-pressed="false"><i data-icon="database"></i>Volumes</button>
         <button data-tab="resources" aria-pressed="false"><i data-icon="chart-bar"></i>Resources</button>
       </div>
       <section id="panel" aria-label="Project details"></section>
-    </section>
-    <section id="welcome">
-      <img src="assets/mail.webp" alt="">
-      <h1>Locker Desktop</h1>
-      <p>Open a local project to see its services and review changes.</p>
-      <button class="btn primary" data-act="pick"><i data-icon="folder-open"></i>Open locker.toml</button>
     </section>
     <div id="notice" hidden role="status"></div>
     <section id="logs" aria-label="Project logs" hidden>

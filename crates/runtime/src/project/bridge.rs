@@ -17,6 +17,7 @@ use std::{
 #[derive(Default)]
 pub struct Bridges {
     networks: BTreeMap<String, u8>,
+    paused: BTreeSet<String>,
     endpoints: BTreeSet<Ipv4Addr>,
     services: BTreeMap<String, u8>,
 }
@@ -28,6 +29,28 @@ pub struct Topology(
 );
 
 impl Bridges {
+    pub fn paused(&self) -> &BTreeSet<String> {
+        &self.paused
+    }
+
+    pub fn toggle(&mut self, topology: &Topology, name: &str, pause: bool) -> Result<()> {
+        ensure!(
+            topology.0.values().any(|nets| nets.contains_key(name)),
+            "unknown project bridge"
+        );
+        ensure!(
+            self.paused.contains(name) != pause,
+            "bridge state changed, refresh first"
+        );
+        link::set_bridge(self.networks[name], !pause)?;
+        if pause {
+            self.paused.insert(name.into());
+        } else {
+            self.paused.remove(name);
+        }
+        Ok(())
+    }
+
     pub fn prepare(
         &mut self,
         project: &Project,
@@ -98,6 +121,10 @@ impl Bridges {
     }
 }
 impl Topology {
+    pub fn addresses(&self, name: &str) -> Option<&BTreeMap<String, Ipv4Addr>> {
+        self.0.get(name)
+    }
+
     pub fn endpoints(&self, service: &str) -> impl Iterator<Item = Ipv4Addr> + '_ {
         self.0
             .get(service)

@@ -16,6 +16,15 @@ enum Op {
     Pick,
     Select,
     Forget,
+    Catalog,
+    Attach,
+    Pull,
+    Verify,
+    Untag,
+    Createvolume,
+    Removevolume,
+    Pausebridge,
+    Resumebridge,
     Refresh,
     Inspect,
     Review,
@@ -38,6 +47,9 @@ struct Request {
     id: u64,
     op: Op,
     index: Option<usize>,
+    revision: Option<u64>,
+    value: Option<String>,
+    project: Option<String>,
     instance: Option<String>,
     port: Option<u16>,
     #[serde(default)]
@@ -47,6 +59,7 @@ struct Request {
 #[derive(PartialEq)]
 struct Review {
     manifest: Vec<u8>,
+    revision: Value,
     plan: Value,
     preview: Value,
 }
@@ -55,6 +68,7 @@ pub struct Bridge {
     cli: PathBuf,
     history: PathBuf,
     paths: Vec<PathBuf>,
+    catalog: Value,
     selected: Option<(String, String)>,
     review: Option<Review>,
     live: Value,
@@ -88,40 +102,51 @@ impl Bridge {
             .ok()
             .and_then(|v| serde_json::from_slice(&v).ok())
             .unwrap_or_default();
-        paths.retain(|p| p.is_absolute() && p.extension().is_some_and(|s| s == "toml"));
+        paths.retain(|p| supported(p));
+        paths.truncate(16);
         let mut bridge = Self {
             cli,
             history,
             paths,
+            catalog: Value::Null,
             selected: None,
             review: None,
             live: Value::Null,
         };
-        if let Some(arg) = env::args_os()
-            .nth(1)
+        let cwd = env::current_dir()?;
+        let files = env::args_os()
+            .skip(1)
             .filter(|a| !a.to_string_lossy().starts_with("-psn_"))
-        {
-            bridge.remember(env::current_dir()?.join(arg))?;
+            .map(|arg| cwd.join(arg))
+            .collect::<Vec<_>>();
+        if !files.is_empty() {
+            bridge.remember(files)?;
         }
         Ok(bridge)
     }
 
-    fn remember(&mut self, path: PathBuf) -> Result<()> {
+    fn remember(&mut self, files: Vec<PathBuf>) -> Result<()> {
+        ensure!(files.len() <= 16, "Select up to 16 projects at once");
         ensure!(
-            path.is_file() && path.extension().is_some_and(|s| s == "toml"),
-            "Choose a local locker.toml file"
+            files.iter().all(|path| supported(path) && path.is_file()),
+            "Choose a local locker.toml or Compose YAML file"
         );
-        self.paths.retain(|p| p != &path);
-        self.paths.insert(0, path);
-        self.paths.truncate(16);
-        self.save()
+        let mut paths = self.paths.clone();
+        for path in files.into_iter().rev() {
+            paths.retain(|p| p != &path);
+            paths.insert(0, path);
+        }
+        paths.truncate(16);
+        self.save(paths)
     }
 
-    fn save(&mut self) -> Result<()> {
+    fn save(&mut self, paths: Vec<PathBuf>) -> Result<()> {
+        fs::write(&self.history, serde_json::to_vec(&paths)?)?;
+        self.paths = paths;
+        self.catalog = Value::Null;
         self.selected = None;
         self.review = None;
         self.live = Value::Null;
-        fs::write(&self.history, serde_json::to_vec(&self.paths)?)?;
         Ok(())
     }
 
@@ -156,12 +181,6 @@ impl Bridge {
     fn read(&self, args: &[&str]) -> Result<Value> {
         let data: Value =
             serde_json::from_slice(&self.cli(args)?).context("Unexpected Locker CLI output")?;
-        if args[0] == "plan" {
-            ensure!(
-                data["steps"].is_array(),
-                "Use the CLI to manage cluster projects"
-            );
-        }
         ensure!(data["version"] == 1, "Incompatible Locker CLI version");
         Ok(data)
     }
@@ -187,12 +206,21 @@ impl Bridge {
     }
 
     fn refresh(&mut self) -> Result<Review> {
+        ensure!(
+            !self.selected.as_ref().is_some_and(|(p, _)| p.is_empty()),
+            "Open the project file to review changes"
+        );
         let path = self
             .paths
             .first()
             .and_then(|p| p.to_str())
             .context("Open a project first")?;
-        let plan = self.read(&["plan", "-f", path, "--json"])?;
+        let mut review = self.read(&["local", "review", path])?;
+        let plan = review["plan"].take();
+        ensure!(
+            plan["steps"].is_array() && review["revision"].is_array(),
+            "Invalid project plan"
+        );
         let name = plan["project"].as_str().context("Missing project name")?;
         if let Some((_, prior)) = &self.selected {
             ensure!(name == prior, "Project name changed. Reopen this file.");
@@ -213,6 +241,7 @@ impl Bridge {
         );
         Ok(Review {
             manifest,
+            revision: review["revision"].take(),
             plan,
             preview,
         })
@@ -291,27 +320,56 @@ impl Bridge {
                     "automatic":info["automatic"],"result":info["result"]}),
                 );
             }
-            Init => return Ok(json!(self.paths)),
+            Init => {
+                let single = env::args_os()
+                    .skip(1)
+                    .filter(|arg| !arg.to_string_lossy().starts_with("-psn_"))
+                    .count()
+                    == 1;
+                return Ok(json!({"paths":self.paths, "overview":!single && self.paths.len()!=1}));
+            }
+            Catalog => {
+                let mut args = vec!["local", "list"];
+                for path in &self.paths {
+                    args.extend(["-f", path.to_str().context("Invalid project path")?]);
+                }
+                let mut data = self.read(&args)?;
+                ensure!(
+                    ["projects", "volumes", "images", "files"]
+                        .iter()
+                        .all(|key| data[key].is_array()),
+                    "Invalid local inventory"
+                );
+                data["revision"] = req.id.into();
+                self.catalog = data.clone();
+                return Ok(data);
+            }
+            Attach | Pull | Verify | Untag | Createvolume | Removevolume | Pausebridge
+            | Resumebridge => return self.resource(req),
             Pick => {
-                let Some(path) = rfd::FileDialog::new()
-                    .set_title("Open locker.toml")
+                let Some(files) = rfd::FileDialog::new()
+                    .set_title("Open Locker or Compose projects")
+                    .add_filter("Locker and Compose", &["toml", "yaml", "yml"])
+                    .add_filter("Compose", &["yaml", "yml"])
                     .add_filter("Locker", &["toml"])
-                    .pick_file()
+                    .pick_files()
                 else {
                     return Ok(Value::Null);
                 };
-                self.remember(path)?;
-                return Ok(json!(self.paths));
+                let overview = files.len() > 1;
+                self.remember(files)?;
+                return Ok(json!({"paths":self.paths,"overview":overview}));
             }
             Select | Forget => {
                 let index = req.index.context("Missing project")?;
                 ensure!(index < self.paths.len(), "Unknown project");
-                let path = self.paths.remove(index);
+                let mut paths = self.paths.clone();
+                let path = paths.remove(index);
                 if matches!(req.op, Select) {
-                    self.paths.insert(0, path)
+                    paths.insert(0, path)
                 }
-                self.save()?;
-                return Ok(json!(self.paths));
+                self.save(paths)?;
+                return Ok(json!({"paths":self.paths, "overview":matches!(req.op, Forget)}));
             }
             Refresh | Review => {
                 let data = self.refresh()?;
@@ -402,9 +460,140 @@ impl Bridge {
         Ok(Value::Null)
     }
 
+    fn resource(&mut self, req: Request) -> Result<Value> {
+        use Op::*;
+        ensure!(
+            req.revision.is_some() && self.catalog["revision"].as_u64() == req.revision,
+            "Inventory changed. Refresh and try again."
+        );
+        let value = req.value.as_deref().unwrap_or("").trim();
+        let item = |key: &str| -> Result<&Value> {
+            self.catalog[key]
+                .get(req.index.context("Missing selection")?)
+                .context("Unknown selection")
+        };
+        let field = |key: &str, name: &str| -> Result<&str> {
+            item(key)?[name].as_str().context("Invalid inventory entry")
+        };
+        let valid = |s: &str| {
+            (1..=63).contains(&s.len())
+                && !s.starts_with('-')
+                && !s.ends_with('-')
+                && s.bytes().all(|c| {
+                    c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'-' | b'_')
+                })
+        };
+        match req.op {
+            Attach => {
+                let name = field("projects", "project")?;
+                ensure!(
+                    valid(name) && item("projects")?["active"] == true,
+                    "Unknown project"
+                );
+                self.selected = Some((String::new(), name.into()));
+                self.review = None;
+                self.live = Value::Null;
+                return Ok(json!(name));
+            }
+            Pull => {
+                ensure!(
+                    (1..=360).contains(&value.len())
+                        && !value.starts_with('-')
+                        && value
+                            .bytes()
+                            .all(|c| c.is_ascii_alphanumeric() || b"-_./:@".contains(&c)),
+                    "Enter a public image reference such as alpine:3.22"
+                );
+                self.cli(&["pull", value])?;
+            }
+            Verify | Untag => {
+                let image = field("images", "name")?;
+                ensure!(!image.starts_with('-'), "Invalid image");
+                if matches!(req.op, Verify) {
+                    self.cli(&["verify", image])?;
+                } else {
+                    ensure!(
+                        item("images")?["busy"] == false,
+                        "Image is busy or unavailable"
+                    );
+                    self.cli(&[
+                        "local",
+                        "untag",
+                        image,
+                        "--expect",
+                        field("images", "manifest")?,
+                    ])?;
+                }
+            }
+            Createvolume => {
+                let project = req.project.as_deref().context("Missing project name")?;
+                ensure!(
+                    valid(project) && valid(value),
+                    "Use lowercase project and volume names without paths"
+                );
+                self.cli(&["local", "create-volume", project, value])?;
+            }
+            Removevolume => {
+                let project = field("volumes", "project")?;
+                let name = field("volumes", "name")?;
+                ensure!(
+                    valid(project) && valid(name) && value == format!("{project}/{name}"),
+                    "Type the complete project/volume name to confirm"
+                );
+                self.cli(&[
+                    "local",
+                    "remove-volume",
+                    project,
+                    name,
+                    "--expect",
+                    field("volumes", "id")?,
+                ])?;
+            }
+            Pausebridge | Resumebridge => {
+                let project = field("projects", "project")?;
+                let row = item("projects")?;
+                ensure!(
+                    valid(project)
+                        && valid(value)
+                        && row["instances"]
+                            .as_array()
+                            .is_some_and(|ss| ss.iter().any(|s| s["addresses"][value].is_string())),
+                    "Unknown project bridge"
+                );
+                let action = if matches!(req.op, Pausebridge) {
+                    "pause"
+                } else {
+                    "resume"
+                };
+                self.cli(&[
+                    "local",
+                    "network",
+                    project,
+                    value,
+                    action,
+                    "--expect",
+                    field("projects", "network_revision")?,
+                ])?;
+            }
+            _ => unreachable!(),
+        }
+        self.catalog = Value::Null;
+        self.review = None;
+        Ok(Value::Null)
+    }
+
     fn instances(&self) -> impl Iterator<Item = &Value> {
         self.live["instances"].as_array().into_iter().flatten()
     }
+}
+
+fn supported(path: &Path) -> bool {
+    path.is_absolute()
+        && path.extension().is_some_and(|ext| {
+            ["toml", "yaml", "yml"]
+                .iter()
+                .any(|v| ext.eq_ignore_ascii_case(v))
+        })
 }
 
 fn legacy(error: &anyhow::Error, name: &str) -> bool {
@@ -436,9 +625,47 @@ mod tests {
             cli: PathBuf::new(),
             history: PathBuf::new(),
             paths: vec![],
+            catalog: Value::Null,
             selected: Some(("file".into(), "test".into())),
             review: None,
             live: json!({"instances":[{"name":"web","ports":[{"host":8080}]}]}),
+        }
+    }
+
+    #[test]
+    fn project_picker_accepts_both_formats_and_requires_absolute_paths() {
+        let root = std::env::temp_dir();
+        for file in [
+            "locker.toml",
+            "compose.yaml",
+            "docker-compose.yml",
+            "lab.YML",
+        ] {
+            assert!(supported(&root.join(file)));
+        }
+        assert!(!supported(Path::new("relative/compose.yaml")));
+        assert!(!supported(&root.join("compose.yaml.exe")));
+    }
+
+    #[test]
+    fn resource_actions_are_scoped_to_the_displayed_inventory() {
+        let mut bridge = blank();
+        bridge.catalog = json!({"revision":42,"volumes":[{"name":"db","project":"a","id":"123"}],
+            "images":[{"name":"redis","busy":true}],"projects":[{"project":"a","instances":[]}]});
+        for (op, revision, value, expected) in [
+            ("untag", 41, "", "Inventory changed"),
+            ("untag", 42, "", "Image is busy"),
+            ("removevolume", 42, "b/db", "Type the complete"),
+            ("createvolume", 42, "../db", "without paths"),
+            ("pausebridge", 42, "public", "Unknown project bridge"),
+            ("pull", 42, "--help", "public image"),
+        ] {
+            let response = bridge.handle(
+                &json!({"op":op,"id":1,"revision":revision,
+                "project":"a","index":0,"value":value})
+                .to_string(),
+            );
+            assert!(response.contains(expected), "{response}");
         }
     }
 

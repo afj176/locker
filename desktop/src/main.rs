@@ -38,6 +38,8 @@ fn run() -> Result<()> {
     let dirs = directories::ProjectDirs::from("wiki", "Locker", "Locker Desktop")
         .context("Could not locate your local profile")?;
     let data = dirs.data_local_dir().to_owned();
+    #[cfg(feature = "development")]
+    let data = data.join("development");
     fs::create_dir_all(&data)?;
     let mut instance = if std::env::args_os().len() == 1 {
         let Some(owner) = tray::Instance::acquire(&data)? else {
@@ -50,7 +52,11 @@ fn run() -> Result<()> {
     let mut bridge = bridge::Bridge::new(&data)?;
     let events = EventLoopBuilder::<Action>::with_user_event().build();
     let window = WindowBuilder::new()
-        .with_title("Locker Desktop")
+        .with_title(if cfg!(feature = "development") {
+            "Locker Desktop · Development"
+        } else {
+            "Locker Desktop"
+        })
         .with_window_icon(pixels().and_then(|(rgba, w, h)| Icon::from_rgba(rgba, w, h).ok()))
         .with_inner_size(LogicalSize::new(1160., 812.))
         .with_min_inner_size(LogicalSize::new(800., 510.))

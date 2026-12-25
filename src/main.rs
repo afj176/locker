@@ -3,6 +3,7 @@ mod compose_env;
 mod context;
 #[cfg(windows)]
 mod direct;
+mod local;
 mod release;
 use std::{
     collections::BTreeMap,
@@ -98,6 +99,11 @@ enum CacheCommand {
 
 #[derive(Subcommand)]
 enum Operation {
+    /// Manage this runtime's projects, image references, named volumes and bridges
+    Local {
+        #[command(subcommand)]
+        command: local::Command,
+    },
     /// Snapshot, back up and restore native fleet volumes
     Volume(cluster::fleet::archive::Volume),
     /// Create enrollment credentials or forward a native cluster's services
@@ -282,6 +288,7 @@ fn run(cli: Cli) -> Result<u8> {
         release::schedule();
     }
     match cli.command {
+        Operation::Local { command } => local::run(command),
         Operation::Volume(action) => cluster::fleet::archive::run(action),
         Operation::Fleet { action } => cluster::fleet::fleet(action),
         Operation::Node { action } => cluster::fleet::node(action),

@@ -4,11 +4,11 @@
 
 **Tiny crew. Real containers.**
 
-[Locker Desktop](https://locker.wiki/) puts your containers in one lightweight window. Open a `locker.toml`, preview changes, manage services and follow live logs. Locker includes a Rust CLI and its own container runtime. Bring an existing Docker Compose file to the CLI or start with Locker’s native format.
+[Locker Desktop](https://locker.wiki/) brings your `locker.toml` and Docker Compose projects together in one lightweight window. Preview changes, manage services and follow live logs. Locker includes a Rust CLI and its own container runtime.
 
-## Download Locker Desktop
+## Download Locker Desktop 0.2.6
 
-[Windows x64](https://github.com/afj176/locker/releases/download/v0.2.5/locker-desktop-windows-x86_64.exe) · [Mac Apple silicon](https://github.com/afj176/locker/releases/download/v0.2.5/locker-desktop-macos-aarch64.run) · [Mac Intel](https://github.com/afj176/locker/releases/download/v0.2.5/locker-desktop-macos-x86_64.run) · [Linux x64](https://github.com/afj176/locker/releases/download/v0.2.5/locker-desktop-linux-x86_64.run) · [Linux ARM64](https://github.com/afj176/locker/releases/download/v0.2.5/locker-desktop-linux-aarch64.run)
+[Windows x64](https://github.com/afj176/locker/releases/download/v0.2.6/locker-desktop-windows-x86_64.exe) · [Mac Apple silicon](https://github.com/afj176/locker/releases/download/v0.2.6/locker-desktop-macos-aarch64.run) · [Mac Intel](https://github.com/afj176/locker/releases/download/v0.2.6/locker-desktop-macos-x86_64.run) · [Linux x64](https://github.com/afj176/locker/releases/download/v0.2.6/locker-desktop-linux-x86_64.run) · [Linux ARM64](https://github.com/afj176/locker/releases/download/v0.2.6/locker-desktop-linux-aarch64.run)
 
 [Setup and signatures](docs/desktop-install.md) · [Using Desktop](docs/desktop.md) · [GitHub releases](https://github.com/afj176/locker/releases)
 
@@ -16,7 +16,9 @@ Each download includes the app, CLI and runtime. Windows uses WSL2, Linux runs d
 
 ![Locker Desktop showing local services, resources and logs](website/assets/desktop.webp)
 
-Desktop checks GitHub for signed updates daily. Closing the window sends it to the tray or menu bar. Choose **Quit Locker** to exit. Projects keep running.
+Choose **Open project** to select one or more files. Switch between projects, inspect images, manage named volumes and pause or resume private networks. [Explore the workspace](docs/desktop.md#manage-the-local-runtime).
+
+Desktop checks GitHub for signed updates daily. Closing the window sends it to the tray or menu bar. After an update, choose **Quit Locker** and reopen the app. Projects keep running.
 
 ## Prefer the CLI?
 
@@ -339,3 +341,4 @@ Platform-native code signing, Mac hardware testing and independent-host storage 
 | 7 · Windows preview | [Locker Desktop](docs/desktop.md) | Open local projects, review and apply changes, control services, inspect volumes and resources, and search live logs |
 | 7.1 · Packaged | [Desktop distribution](docs/desktop-install.md) | Five Locker-signed installers, application launchers and automatic updates for the app, CLI and runtime |
 | 7.2 · Public preview | [Download Desktop](https://locker.wiki/#downloads) | GitHub updates, old-version cleanup, tray and menu bar controls, short CLI installation commands |
+| 7.3 · Public preview | [Desktop workspace](docs/desktop.md#manage-the-local-runtime) | Open Locker and Compose files together, switch projects, pull and verify images, manage named volumes and control private bridges |

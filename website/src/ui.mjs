@@ -44,7 +44,7 @@ export function examples(compact = false) {
       `<div class="step"><span>01</span><div><h2>Create a <code>${file}</code> file</h2>${snippet(text, id)}</div></div>`]
   ), 'Project format', compact)
 }
-export const desktopVersion = '0.2.5'
+export const desktopVersion = '0.2.6'
 const platforms = [
   ['windows', 'Windows', [['x86_64','x64']]],
   ['macos', 'macOS', [['aarch64','Apple silicon'],['x86_64','Intel']]],
@@ -67,7 +67,7 @@ export function home() {
       <section class="hero">
         <div class="pitch">
           <h1>Tiny crew.<br>Real <span>containers.<img alt="" width="468" height="38" src="./assets/stroke.webp"></span></h1>
-          <p>Locker Desktop puts your containers in one lightweight window. Preview changes, manage services and follow logs as they happen.</p>
+          <p>Open your Docker Compose files and locker.toml projects in one lightweight window. Preview changes, manage services and follow live logs.</p>
           <div class="actions"><a class="install" href="#downloads">${icon('download-simple')}<span>Get Locker Desktop</span></a>
           <a href="#downloads">All platforms ${icon('arrow-right')}</a></div>
         </div>
@@ -76,7 +76,7 @@ export function home() {
       <section class="get" id="downloads">
         <div class="get-copy">
           <h2>Get Locker Desktop</h2>
-          <p>The app, CLI and Locker runtime in one download, with automatic updates.</p>
+          <p>Version ${desktopVersion} includes the app, CLI and Locker runtime, with automatic updates.</p>
           ${downloads()}
           <div class="links"><a href="./docs/desktop/">Setup guide ${icon('arrow-right')}</a><a href="./docs/installation/">Prefer the CLI?</a></div>
         </div>
@@ -85,8 +85,8 @@ export function home() {
         </div>
       </section>
       <section class="formats">
-        <div><h2>One command. Either file.</h2>
-          <p>Bring your Docker Compose file or start fresh with <code>locker.toml</code>. Either way, run <code>locker up</code>.</p>
+        <div><h2>Two formats. One runtime.</h2>
+          <p>Bring your Docker Compose file or start fresh with <code>locker.toml</code>. Choose <strong>Open project</strong> in Desktop or run <code>locker up</code> in your terminal.</p>
           <a href="./docs/compose/">Docker Compose compatibility ${icon('arrow-right')}</a>
         </div>
         ${examples(true)}
