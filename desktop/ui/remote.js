@@ -52,10 +52,12 @@ function remoteServices(d) {
     const counts=new Map();
     for(const t of d.tasks) if(t.service===s.name) counts.set(t.node,(counts.get(t.node)||0)+1);
     const nodes=Array.from(counts,([name,count])=>name+(count>1?' ×'+count:'')).join(', ');
-    const mode=s.stateful?'Single writer':s.autoscale?'Auto '+s.autoscale.min+'–'+s.autoscale.max:'Manual';
-    return [remoteCell(s.name,s.image),remoteState(s.ready+' / '+s.replicas,s.ready===s.replicas?'':'amber'),
-      `<span class="target-nodes" title="${esc(nodes)}">${esc(nodes)}</span>`,esc(mode),
-      s.stateful||s.autoscale?'—':remoteBtn('scale','Scale',`data-index="${i}" ${d.pending||remote.stale||remote.submitted?'disabled':''}`)];
+    const mode=s.global?'Global':s.stateful?'Single writer':s.autoscale?'Auto '+s.autoscale.min+'–'+s.autoscale.max:'Manual';
+    const empty=s.global&&!s.replicas;
+    const health=remoteState(s.ready+' / '+s.replicas,empty?'muted':s.ready===s.replicas?'':'amber');
+    return [remoteCell(s.name,s.image),health,
+      `<span class="target-nodes" title="${esc(nodes)}">${empty?'No matches':esc(nodes)}</span>`,esc(mode),
+      s.global||s.stateful||s.autoscale?'—':remoteBtn('scale','Scale',`data-index="${i}" ${d.pending||remote.stale||remote.submitted?'disabled':''}`)];
   }))+'<h2>Replicas</h2>'+remoteTable([['Instance',30],['Node',24],['State',20],['',26]],d.tasks.map((task,i)=>[
     remoteCell(task.service+'-'+task.number),escapeHTML(task.node),remoteState(task.ready?'Ready':'Waiting',task.ready?'':'amber'),
     remoteBtn('watch','Logs &amp; terminal',`data-index="${i}" ${remote.stale||!task.ready?'disabled':''}`)
@@ -250,6 +252,7 @@ function remoteAction(button,op) {
   if(!d||remote.stale)return;
   if(op==='scale'){
     const s=d.services[i];
+    if(!s||s.global||s.stateful||s.autoscale)return;
     remote.intent={...target,instance:s.name};
     dialog('Scale '+s.name,`<p>${esc(p.name)} · ${s.ready} of ${s.replicas} ready</p>
       <label class="remote-input">Desired replicas<input id="replicas" type="number" min="1" max="64" step="1" value="${s.replicas}"></label>

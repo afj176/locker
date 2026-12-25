@@ -195,3 +195,17 @@ test('the connection list retains a local stop control without a cluster read',(
   h.state.stale=true;
   assert.match(h.remoteList(),/data-act="offgateway" data-index="0"/);
 });
+
+test('global services show per-node placement and have no scale control',()=>{
+  const h=harness(), d=h.state.data;
+  d.services[0].global=true;
+  d.tasks[1].node='b';
+  const html=h.remoteServices(d);
+  assert.match(html, /Global/);
+  assert.match(html, /a, b/);
+  d.services[0].replicas=0;
+  d.services[0].ready=0;
+  d.tasks=[];
+  assert.match(h.remoteServices(d), /No matches/);
+  assert.doesNotMatch(html, /data-act="scale"/);
+});

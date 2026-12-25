@@ -1,5 +1,7 @@
 # Native fleets · Relay
 
+For a worker on each eligible machine, see [global services](global-services.md). This feature requires the matching development builds.
+
 [Locker Desktop 0.2.12](desktop-operations.md) can [install and update Locker](desktop-maintenance.md), enroll nodes over SSH, deploy a project, change the roster and inspect individual replicas. The CLI walkthrough below uses manual ticket delivery.
 
 Start with this three-node walkthrough. [Phase 6.2](membership.md) adds live expansion, removal and rebalancing to any fleet running matching builds.

@@ -159,6 +159,10 @@ pub(super) async fn run(t: Arc<Transport>, shared: Shared) {
                 } else if let Some((_, error)) = failures.get(&key) {
                     health.failed.insert(key, error.clone());
                 } else if health.binding_error.is_none()
+                    && (!d.cluster.global.contains(&slot.service)
+                        || (retiring.is_empty()
+                            && drains.load(Ordering::Acquire) == 0
+                            && starting.is_empty()))
                     && starting.len() < 4
                     && starting.insert(key.clone())
                 {

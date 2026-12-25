@@ -8,9 +8,18 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 
+#[derive(Deserialize, Default, PartialEq)]
+#[serde(rename_all = "lowercase")]
+enum Mode {
+    #[default]
+    Replicated,
+    Global,
+}
+
 #[derive(Deserialize, Default)]
 #[serde(default, deny_unknown_fields)]
 struct Native {
+    mode: Mode,
     image: Option<String>,
     build: Option<toml::Value>,
     replicas: Option<u16>,
@@ -405,6 +414,9 @@ pub struct Availability {
 #[serde(deny_unknown_fields)]
 pub struct Cluster {
     pub nodes: BTreeMap<String, u16>,
+    /// Logical service names. Individual node assignments live in the Raft revision.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub global: BTreeSet<String>,
     #[serde(default)]
     pub peers: BTreeMap<String, std::net::SocketAddr>,
     #[serde(default)]
@@ -433,6 +445,30 @@ pub struct Cluster {
 }
 
 impl Cluster {
+    pub fn reservation(&self, service: &str, s: &Service) -> (Resources, u32, u32) {
+        let req = self.requests.get(service).cloned().unwrap_or_default();
+        let cpu = req
+            .cpu_millis
+            .or_else(|| s.cpus.map(|n| (n * 1000.).ceil() as u32))
+            .unwrap_or(100);
+        let ram = req.memory_mb.or(s.memory_mb).unwrap_or(16);
+        (req, cpu, ram)
+    }
+
+    // Include offline members here so a rejoin cannot exceed a project limit.
+    fn global_count(&self, name: &str, s: &Service) -> usize {
+        let (req, cpu, ram) = self.reservation(name, s);
+        self.nodes
+            .keys()
+            .filter(|n| {
+                let cap = self.capacity.get(*n).cloned().unwrap_or_default();
+                req.labels.is_subset(&cap.labels)
+                    && cap.cpu_millis.is_none_or(|n| cpu <= n)
+                    && cap.memory_mb.is_none_or(|n| ram <= n)
+            })
+            .count()
+    }
+
     pub fn validate(&self, project: &Project) -> Result<()> {
         ensure!(
             (1..=32).contains(&self.nodes.len()),
@@ -467,7 +503,28 @@ impl Cluster {
                 "ingress port conflicts with a peer"
             );
         }
-        let mut max_total = project.services().len();
+        let mut total = project.services().len();
+        for name in &self.global {
+            let s = project
+                .workload()
+                .services
+                .get(name)
+                .context("unknown global service")?;
+            ensure!(
+                !self.peers.is_empty(),
+                "[{name}] global mode requires native cluster.peers"
+            );
+            ensure!(
+                s.replicas == 1 && !self.autoscale.contains_key(name),
+                "[{name}] global services cannot use replicas or autoscaling"
+            );
+            ensure!(
+                s.volumes.is_empty(),
+                "[{name}] global services cannot share a single-writer volume"
+            );
+            total = total - 1 + self.global_count(name, s);
+        }
+        let mut max_total = total;
         for (name, a) in &self.autoscale {
             let svc = project
                 .workload()
@@ -674,7 +731,6 @@ impl Cluster {
                 "use at most 64 native service ports"
             );
         }
-        let total = project.services().len();
         ensure!(
             total <= 64,
             "cluster projects support up to 64 replicas in total"
@@ -752,7 +808,7 @@ impl Project {
             && let Ok(mut table) = toml::from_str::<toml::Table>(input)
             && table.get("cluster").and_then(|v| v.get("nodes")).is_some()
         {
-            let cluster: Cluster =
+            let mut cluster: Cluster =
                 table
                     .remove("cluster")
                     .unwrap()
@@ -760,11 +816,24 @@ impl Project {
                     .map_err(|e: toml::de::Error| {
                         anyhow::anyhow!("invalid cluster: {}", e.message())
                     })?;
-            let definitions: BTreeMap<String, Native> = toml::Value::Table(table)
+            ensure!(
+                cluster.global.is_empty(),
+                "set mode = \"global\" on the service"
+            );
+            let mut definitions: BTreeMap<String, Native> = toml::Value::Table(table)
                 .try_into()
                 .map_err(|e: toml::de::Error| {
                     anyhow::anyhow!("invalid service: {}", e.message())
                 })?;
+            for (key, definition) in &mut definitions {
+                if std::mem::take(&mut definition.mode) == Mode::Global {
+                    ensure!(
+                        definition.replicas.is_none(),
+                        "[{key}] global mode sets one replica per eligible node. Omit replicas"
+                    );
+                    cluster.global.insert(key.clone());
+                }
+            }
             let project = Self::from_native(name, definitions)?;
             cluster.validate(&project)?;
             return Ok((project, Some(cluster)));
@@ -790,6 +859,10 @@ impl Project {
     fn from_native(name: &str, definitions: BTreeMap<String, Native>) -> Result<Self> {
         let mut services = BTreeMap::new();
         for (key, def) in definitions {
+            ensure!(
+                def.mode != Mode::Global,
+                "[{key}] global mode requires native cluster.peers"
+            );
             let service = def
                 .translate(name, &key)
                 .with_context(|| format!("invalid service [{key}]"))?;

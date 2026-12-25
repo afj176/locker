@@ -1,0 +1,36 @@
+# Update the peer addresses before enrollment.
+[cluster.nodes]
+atlas = 3
+birch = 3
+cedar = 3
+
+[cluster.peers]
+atlas = "192.0.2.11:7441"
+birch = "192.0.2.12:7442"
+cedar = "192.0.2.13:7443"
+
+[cluster.capacity.atlas]
+labels = ["edge"]
+[cluster.capacity.birch]
+labels = ["edge"]
+[cluster.capacity.cedar]
+labels = ["edge"]
+
+[cluster.requests.lookout]
+labels = ["edge"]
+cpu_millis = 100
+memory_mb = 32
+
+[lookout]
+mode = "global"
+image = "alpine:3.22"
+env = { RELEASE = "blue" }
+command = ["sh", "-ec", 'echo "$LOCKER_NODE $LOCKER_REPLICA $RELEASE"; echo "$RELEASE" > /tmp/ready; exec tail -f /dev/null']
+
+[lookout.healthcheck]
+test = ["CMD", "sh", "-ec", 'grep -qx "$RELEASE" /tmp/ready']
+interval = "2s"
+start_period = "1s"
+start_interval = "250ms"
+timeout = "1s"
+retries = 2

@@ -67,6 +67,11 @@ impl Deployment {
     }
 
     fn unchanged(&self, previous: &Self, slot: &Slot) -> bool {
+        if self.cluster.global.contains(&slot.service)
+            != previous.cluster.global.contains(&slot.service)
+        {
+            return false;
+        }
         let service = self.replica(slot);
         previous
             .bundle

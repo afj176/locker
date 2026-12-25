@@ -186,18 +186,23 @@ pub fn report(s: &Data, json: bool) -> Result<String> {
                 .iter()
                 .filter(|t| t.slot.service == *name && s.ready(t))
                 .count();
-            let target = p.map_or(svc.replicas, |p| desired(p, svc.replicas, load));
+            let replicas = active
+                .tasks
+                .iter()
+                .filter(|t| t.slot.service == *name)
+                .count() as u16;
+            let target = p.map_or(replicas, |p| desired(p, replicas, load));
             if json {
                 let rows:Vec<_> = active.tasks.iter().filter(|t|t.slot.service==*name).map(|t|serde_json::json!({
                     "replica":t.slot.number,"node":t.node,"ready":s.ready(t),"traffic":traffic::aggregate(s,t)
                 })).collect();
-                services.insert(name,serde_json::json!({"replicas":svc.replicas,"ready":ready,"balance":d.cluster.balance,
+                services.insert(name,serde_json::json!({"replicas":replicas,"global":d.cluster.global.contains(name),"ready":ready,"balance":d.cluster.balance,
                     "demand_milli":load,"suggested":target,"autoscale":p,"backends":rows}));
             } else {
                 text.push_str(&format!(
                     "\n  {name}   {:?}   {ready}/{} ready   {:.2} connections   suggested {target}",
                     d.cluster.balance,
-                    svc.replicas,
+                    replicas,
                     load as f64 / 1000.
                 ));
             }

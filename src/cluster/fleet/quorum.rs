@@ -689,6 +689,12 @@ impl Group {
                         _ => "create",
                     }
                 });
+                let removed = || keep.iter().filter(|(k, _)| !placement.contains_key(*k));
+                let removed_rows = || {
+                    removed().map(|(slot,node)| serde_json::json!({
+                    "service":slot.service,"number":slot.number,"node":node,"action":"remove"
+                })).collect::<Vec<_>>()
+                };
                 if let Some(expect) = review {
                     let token = console::token(&s, &roster, self.t.operator_pin(), &d, &rows)?;
                     if let Some(expected) = expect {
@@ -697,8 +703,7 @@ impl Group {
                             "Placement or deployment changed. Review again."
                         );
                     } else {
-                        let removed:Vec<_>=keep.iter().filter(|(slot,_)|!placement.contains_key(*slot))
-                            .map(|(slot,node)|serde_json::json!({"service":slot.service,"number":slot.number,"node":node,"action":"remove"})).collect();
+                        let removed = removed_rows();
                         let changed = !actions.is_empty()
                             || placement != keep
                             || match &w.active {
@@ -709,7 +714,7 @@ impl Group {
                                 }
                             };
                         let services: BTreeMap<_,_>=d.bundle.project.workload().services.iter()
-                            .map(|(name,s)|(name,serde_json::json!({"image":s.image,"replicas":s.replicas,"stateful":!s.volumes.is_empty()}))).collect();
+                            .map(|(name,s)|(name,serde_json::json!({"image":s.image,"replicas":placement.keys().filter(|k| k.service == *name).count(),"global":d.cluster.global.contains(name),"stateful":!s.volumes.is_empty()}))).collect();
                         let doc = serde_json::json!({"version":1,"project":self.t.id.project,"review":token,
                             "epoch":roster.epoch,"revision":w.index,"changed":changed,"replicas":rows,"removed":removed,
                             "traffic_before":w.active.as_ref().map(|r| console::traffic::policy(&r.deployment.cluster)),
@@ -723,8 +728,15 @@ impl Group {
                     if json {
                         let mut doc: serde_json::Value = serde_json::from_str(&text)?;
                         doc["membership"] = serde_json::to_value(actions)?;
+                        doc["removed"] = removed_rows().into();
                         text = serde_json::to_string_pretty(&doc)?;
                     } else {
+                        for (slot, node) in removed() {
+                            text.push_str(&format!(
+                                "\n  {}-{} on {node}   remove",
+                                slot.service, slot.number
+                            ));
+                        }
                         for (n, action) in actions {
                             text.push_str(&format!("\n  {n}   {action}"));
                         }
@@ -1002,8 +1014,9 @@ impl Group {
         if let Some(active) = &w.active {
             let mut caps = roster.live(&s);
             for t in &active.tasks {
-                if s.health(&t.node)
-                    .is_some_and(|h| h.failed.contains_key(&t.key))
+                if !active.deployment.cluster.global.contains(&t.slot.service)
+                    && s.health(&t.node)
+                        .is_some_and(|h| h.failed.contains_key(&t.key))
                 {
                     caps.remove(&t.node);
                 }

@@ -137,6 +137,30 @@ pub(super) fn preview(
     live: Option<&BTreeMap<String, schedule::Budget>>,
     placement: &Placement,
 ) -> Result<String> {
+    if !spec.global.is_empty() {
+        let counts: std::collections::BTreeMap<_, _> = spec
+            .global
+            .iter()
+            .map(|name| {
+                (
+                    name,
+                    placement
+                        .keys()
+                        .filter(|slot| slot.service == *name)
+                        .count(),
+                )
+            })
+            .collect();
+        if json {
+            let mut doc: serde_json::Value = serde_json::from_str(&report)?;
+            doc["global"] = serde_json::to_value(counts)?;
+            report = serde_json::to_string_pretty(&doc)?;
+        } else {
+            for (name, count) in counts {
+                report.push_str(&format!("\n  global {name}   {count} eligible nodes"));
+            }
+        }
+    }
     if let Some(edge) = &spec.ingress {
         if json {
             let mut doc: serde_json::Value = serde_json::from_str(&report)?;

@@ -85,6 +85,8 @@ Change `RELEASE` from `blue` to `green`, then run `locker preview -f examples/cr
 
 The [native fleet](docs/native-fleet.md) supports 3–32 enrolled Linux nodes. They elect a manager, reserve CPU and memory, discover services by name and carry traffic over mutual TLS. [Relay](examples/relay/locker.toml) has two web replicas calling an API by its private service name. Use matching preview builds for this workflow.
 
+**In development** · [Global services](docs/global-services.md) use `mode = "global"` to run one worker per eligible voter. [Lookout](examples/lookout/locker.toml) shows how labels select nodes. This feature requires matching development builds.
+
 Try [Keepsake](examples/keepsake/locker.toml) for a counter that writes to `/data` and recovers on another machine. Declare capacity in `[cluster.storage]` and use a standard named mount on one service. Each write waits for the required data copies and a Raft majority. [Storage and backups](docs/storage-engine.md) covers FUSE, replica counts, scheduled exports, recovery and measurements on two NVMe SSDs.
 
 With Keepsake running and the operator identity set, save a point in time and export it from the project directory.

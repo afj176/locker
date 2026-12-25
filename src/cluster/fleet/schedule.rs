@@ -179,17 +179,7 @@ fn hosts(spec: &Cluster, live: Option<&BTreeMap<String, Budget>>) -> Vec<Host> {
 
 fn resources(project: &Project, spec: &Cluster, slot: &Slot) -> (locker_core::Resources, u32, u32) {
     let s = &project.workload().services[&slot.service];
-    let req = spec
-        .requests
-        .get(&slot.service)
-        .cloned()
-        .unwrap_or_default();
-    let cpu = req
-        .cpu_millis
-        .or_else(|| s.cpus.map(|n| (n * 1000.).ceil() as u32))
-        .unwrap_or(100);
-    let ram = req.memory_mb.or(s.memory_mb).unwrap_or(16);
-    (req, cpu, ram)
+    spec.reservation(&slot.service, s)
 }
 
 // Warm processes are soft reservations. Active tasks always have first
@@ -291,6 +281,41 @@ fn assign_tasks(
             })
             .map(|(i, _)| i)
             .collect();
+        if spec.global.contains(&slot.service) {
+            // Reserve a fixed task before searching for places for movable replicas.
+            // Reuse the number on every surviving node, even if a new member
+            // sorts before it. A repair can drop lost assignments but never
+            // add a new task outside a health-checked rollout.
+            let existing: BTreeMap<_, _> = keep
+                .iter()
+                .filter(|(k, _)| k.service == slot.service)
+                .map(|(k, n)| (n, k.number))
+                .collect();
+            let reserved: BTreeSet<_> = eligible
+                .iter()
+                .filter_map(|&i| existing.get(&hosts[i].name).copied())
+                .collect();
+            let mut unused = (1..=64).filter(|id| !reserved.contains(id));
+            for i in eligible {
+                let number = match existing.get(&hosts[i].name) {
+                    Some(&n) => n,
+                    None if matches!(mode, Mode::Repair(_)) => continue,
+                    None => unused.next().expect("validated roster fits the slot limit"),
+                };
+                tasks.push(Task {
+                    slot: Slot {
+                        service: slot.service.clone(),
+                        number,
+                    },
+                    eligible: vec![i],
+                    local: BTreeSet::new(),
+                    recovery: BTreeMap::new(),
+                    cpu,
+                    ram,
+                });
+            }
+            continue;
+        }
         ensure!(
             !eligible.is_empty(),
             "no eligible node for {} ({} mCPU, {} MiB, labels {:?})",

@@ -20,7 +20,28 @@ pub(super) struct Revision {
 impl Revision {
     fn new(deployment: Arc<Deployment>, placements: Vec<(Slot, String)>) -> Result<Self> {
         let p = &deployment.bundle.project;
+        let count = placements.len();
         let mut placement: Placement = placements.into_iter().collect();
+        ensure!(
+            count == placement.len() && count <= 64,
+            "duplicate or excessive assignments"
+        );
+        let global = &deployment.cluster.global;
+        let mut owners_per_service = BTreeSet::new();
+        let mut desired = slots(p)
+            .filter(|s| !global.contains(&s.service))
+            .collect::<Vec<_>>();
+        for (slot, node) in &placement {
+            if global.contains(&slot.service) {
+                ensure!(
+                    deployment.cluster.nodes.contains_key(node)
+                        && (1..=64).contains(&slot.number)
+                        && owners_per_service.insert((&slot.service, node)),
+                    "invalid global assignment"
+                );
+                desired.push(slot.clone());
+            }
+        }
         let ports: BTreeMap<_, _> = p
             .workload()
             .services
@@ -29,15 +50,21 @@ impl Revision {
             .map(|(k, s)| (k, &s.ports))
             .collect();
         let mut tasks = Vec::new();
-        for slot in slots(p) {
+        for slot in desired {
             let service = deployment.replica(&slot);
             let files: BTreeMap<_, _> = service
                 .files
                 .iter()
                 .map(|name| (name, &deployment.bundle.files[name]))
                 .collect();
-            let key = digest(&serde_json::to_vec(&(&slot, &service, &files, &ports))?);
             let node = placement.remove(&slot).context("missing assignment")?;
+            let key = if global.contains(&slot.service) {
+                digest(&serde_json::to_vec(&(
+                    "global", &node, &slot, &service, &files, &ports,
+                ))?)
+            } else {
+                digest(&serde_json::to_vec(&(&slot, &service, &files, &ports))?)
+            };
             let volume = service.volumes.first().map(|v| {
                 (
                     v.name.clone(),
@@ -51,6 +78,7 @@ impl Revision {
                 volume,
             });
         }
+        ensure!(placement.is_empty(), "unknown assignment");
         // Dependencies precede consumers even when the scheduler places the
         // most constrained services first.
         tasks.sort_by_key(|t| {
@@ -147,7 +175,13 @@ impl World {
                 }
             }
         }
-        self.next = Some(revision);
+        // A label filter can match no members. There is then nothing to promote.
+        if revision.tasks.is_empty() {
+            self.active = Some(revision);
+            self.next = None;
+        } else {
+            self.next = Some(revision);
+        }
     }
     pub fn apply(&mut self, change: Change) -> Result<()> {
         match change {
@@ -217,15 +251,24 @@ impl World {
             Change::Repair(placements) => {
                 let map: Placement = placements.into_iter().collect();
                 if let Some(active) = &mut self.active {
+                    let global = &active.deployment.cluster.global;
+                    active
+                        .tasks
+                        .retain(|t| !global.contains(&t.slot.service) || map.contains_key(&t.slot));
                     for t in &mut active.tasks {
-                        if t.node != map[&t.slot] && t.volume.is_some() {
+                        let node = map.get(&t.slot).context("missing repair assignment")?;
+                        ensure!(
+                            !global.contains(&t.slot.service) || node == &t.node,
+                            "cannot move a global task"
+                        );
+                        if t.node != *node && t.volume.is_some() {
                             t.key = format!(
                                 "{}.{}",
                                 t.key.split('.').next().unwrap(),
                                 self.applied + 1
                             );
                         }
-                        t.node.clone_from(&map[&t.slot]);
+                        t.node.clone_from(node);
                     }
                 }
             }
@@ -274,13 +317,31 @@ impl World {
     }
     pub fn wanted(&self, node: &str) -> BTreeMap<String, (Arc<Deployment>, Slot)> {
         let mut out = BTreeMap::new();
-        for (rev, count) in self
+        // A global replacement is stop-first on its node. Keep the other
+        // nodes on the previous revision until each one's turn arrives.
+        let replacing: BTreeSet<_> = self
+            .next
+            .iter()
+            .flat_map(|r| {
+                r.tasks
+                    .iter()
+                    .take(self.promoted + 1)
+                    .filter(|t| {
+                        t.node == node && r.deployment.cluster.global.contains(&t.slot.service)
+                    })
+                    .map(|t| t.slot.service.as_str())
+            })
+            .collect();
+        for (rev, count, previous) in self
             .active
             .iter()
-            .map(|r| (r, r.tasks.len()))
-            .chain(self.next.iter().map(|r| (r, self.promoted + 1)))
+            .map(|r| (r, r.tasks.len(), true))
+            .chain(self.next.iter().map(|r| (r, self.promoted + 1, false)))
         {
             for t in rev.tasks.iter().take(count).filter(|t| t.node == node) {
+                if previous && replacing.contains(t.slot.service.as_str()) {
+                    continue;
+                }
                 if let Some((n, _)) = &t.volume
                     && !self
                         .writer(n)

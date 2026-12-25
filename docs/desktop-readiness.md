@@ -35,14 +35,15 @@ The readiness run passed 123 workspace tests, 15 Desktop tests and 25 JavaScript
 
 ## Open work
 
-Two Desktop follow-ups and three cluster follow-ups remain. These are proposed work items with acceptance criteria. No further numbered phase is scheduled.
+The combined 7.9 and 7.10 release shipped as 0.2.12. [Global services](global-services.md) are implemented and tested locally for C1 and await a future preview release.
+
+Two Desktop follow-ups and two cluster follow-ups remain. These are proposed work items with acceptance criteria. No further numbered phase is scheduled.
 
 | Order | Work | Completion test |
 | --- | --- | --- |
 | D2 | Run the native platform matrix | On Intel Mac, Apple silicon and Linux ARM64, install from scratch, launch, open and apply a project, close to the tray or menu bar, reopen, update and uninstall with preserved data. Repeat on Windows and Linux x64 for the release candidate. Record OS versions and results for each build. |
 | D3 | Add OS publisher trust when credentials are available | Sign and timestamp the Windows binaries, verify the publisher on a clean account, then sign, notarize and staple the Mac app on a credentialed Mac. Check Gatekeeper and the Locker manifest independently. |
-| C1 | Support a global service in `locker.toml` | Preview and run exactly one replica per eligible node. Test join, drain, failure, rejoin, constraint changes and a rolling update without duplicates. |
 | C2 | Exercise public DNS and ACME | On a dedicated test hostname, verify staging issuance, shared certificate delivery, renewal and gateway failover from an external client. Keep the documentation domain separate. |
 | C3 | Repeat the physical storage and failure drills when machines are available | Use at least three independently powered Linux hosts and disks. Compare throughput and p50/p95/p99 write latency at rest and during rebuilds. Record failover gaps, confirm acknowledged writes survive, and check replica convergence after partition repair. |
 
-Run D2 when the other platforms are available. D3 depends on publisher credentials. C1 is the next cluster change that can be developed locally. C2 and C3 require a separate test endpoint and independent machines respectively.
+Run D2 when the other platforms are available. D3 depends on publisher credentials. C2 and C3 require a separate test endpoint and independent machines respectively.

@@ -136,6 +136,10 @@ impl Proposal {
                     .services
                     .get(&service)
                     .context("Unknown service")?;
+                ensure!(
+                    !old.cluster.global.contains(&service),
+                    "A global service runs once per eligible node"
+                );
                 ensure!(spec.volumes.is_empty(), "A volume has a single writer");
                 ensure!(
                     !old.cluster.autoscale.contains_key(&service),
@@ -220,7 +224,7 @@ pub(super) fn snapshot(s: &Data, roster: &Roster, t: &Transport, problem: Option
         let d = &r.deployment;
         for (name, spec) in &d.bundle.project.workload().services {
             let policy = d.cluster.autoscale.get(name);
-            services.push(json!({"name":name,"image":spec.image,"replicas":spec.replicas,
+            services.push(json!({"name":name,"image":spec.image,"replicas":r.tasks.iter().filter(|t|t.slot.service==*name).count(),"global":d.cluster.global.contains(name),
                 "ready":r.tasks.iter().filter(|task|task.slot.service==*name && s.ready(task)).count(),
                 "ports":spec.ports.iter().map(|p|p.host).collect::<Vec<_>>(),
                 "stateful":!spec.volumes.is_empty(),"probed":spec.healthcheck.is_some(),"autoscale":policy}));
