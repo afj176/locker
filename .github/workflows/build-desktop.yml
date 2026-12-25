@@ -8,7 +8,7 @@ on:
   # Credential-free full rehearsal on the automation PR, before merge.
   push:
     branches: [codex/locker-signed-releases]
-    paths: [.github/workflows/build-desktop.yml, scripts/ci/rehearse.txt]
+    paths: [.github/workflows/build-desktop.yml, packaging/desktop-trust.json]
 permissions:
   contents: read
 env:
@@ -141,6 +141,7 @@ jobs:
           cargo fetch --locked --manifest-path desktop/Cargo.toml
           ./scripts/package.ps1 -BundleStage Finish
           ./scripts/package-desktop.ps1 -ReuseRuntime
+          python scripts/ci/check-pins.py
       - name: Test all seven artifacts with an ephemeral offline signing fixture
         run: ./scripts/ci/test-vault.ps1 -Version $env:VERSION
       - uses: *upload

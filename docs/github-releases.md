@@ -1,6 +1,11 @@
 # Release Locker Desktop from GitHub Actions
 
-[Release Locker Desktop](../.github/workflows/release.yml) uses GitHub-hosted runners. The initial configuration has **publishing disabled**. Leave `DESKTOP_RELEASES_ENABLED` unset and [the Desktop trust policy](../packaging/desktop-trust.json) at `null` until ready for the one-time key transition. The existing public key must remain in place.
+[Release Locker Desktop](../.github/workflows/release.yml) uses GitHub-hosted runners. The initial configuration has **publishing disabled**. Leave `DESKTOP_RELEASES_ENABLED` unset until the bridge is published and verified. The [Desktop trust policy](../packaging/desktop-trust.json) designates **0.2.15** as the bridge. The existing public key must remain in place. Review these SHA-256 fingerprints of PKCS#1 DER public keys before signing.
+
+| Desktop version | Expected public key fingerprint |
+| --- | --- |
+| Up to and including 0.2.15 | `E7674201694E6922B4C10B2E3FEDF5D479CE97AEAA79B5AD3F2912B8E69240D8` |
+| After 0.2.15 | `727257E343723A596EF5466147C16C521F3C479EF53CB7C497BB544B8FE9DD21` |
 
 ## Request a version
 
@@ -16,7 +21,7 @@ No release label skips the release. Unknown and conflicting release labels fail 
 
 ## Rehearse safely
 
-A read-only [build](../.github/workflows/build-desktop.yml) runs without credentials on the automation branch when the build workflow changes. The public PR check has no environment, no OIDC permission and no publishing access. It never runs with `pull_request_target`. Never approve a signing job for PR code or consume PR artifacts in a privileged workflow.
+A read-only [build](../.github/workflows/build-desktop.yml) runs without credentials on the automation branch when the build workflow or public policy changes. The public PR check has no environment, no OIDC permission and no publishing access. It never runs with `pull_request_target`. Never approve a signing job for PR code or consume PR artifacts in a privileged workflow.
 
 After reviewing and merging the automation, open **Actions → Release Locker Desktop → Run workflow** on **main**. GitHub requires the manual workflow to exist on the default branch. Manual runs have no path to the publish job.
 
@@ -38,10 +43,12 @@ Restrict `apple-signing`, `windows-signing`, `locker-signing` and `github-releas
 
 A [Store developer registration](https://learn.microsoft.com/en-us/windows/apps/publish/partner-center/open-a-developer-account) covers Store publishing. The direct-download Windows installer needs [publisher signing](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options) independently. The Azure account owner should complete the following steps.
 
-1. Sign in to the Azure portal with the Microsoft account that owns the subscription. Select [Pay-As-You-Go](https://learn.microsoft.com/en-us/azure/artifact-signing/faq) for an individual signing subscription. Microsoft excludes free, trial and sponsored subscriptions. For individual Public Trust, use an Individual billing account in the US or Canada. Match the legal name and sold-to address on the government ID. Review the public certificate fields and [pricing](https://azure.microsoft.com/en-us/products/artifact-signing/) before creating anything.
+1. Sign in to the Azure portal with the Microsoft account that owns the subscription. Select [Pay-As-You-Go](https://learn.microsoft.com/en-us/azure/artifact-signing/faq) for an individual signing subscription. Microsoft excludes free, trial and sponsored subscriptions. For individual Public Trust, use an Individual billing account in the US or Canada. Match the legal name and sold-to address on the government ID. Review the public certificate fields and [pricing](https://learn.microsoft.com/en-us/azure/artifact-signing/how-to-change-sku) before creating anything.
 2. In a dedicated resource group, register `Microsoft.CodeSigning` and create a **Basic** [Artifact Signing account](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart). This starts billing. Grant the human verifier the **Artifact Signing Identity Verifier** role at the signing account. Complete **Identity validations → Public → Individual** in the portal. Use Microsoft's secure identity flow and wait for approval. Create a **Public Trust** certificate profile using that validation. Record its regional signing endpoint.
 3. Create a dedicated Standard Key Vault with Azure RBAC and purge protection. Generate a non-exportable RSA 3072 key for signing and verification only. Keep the full versioned key URI. Review [Key Vault charges](https://azure.microsoft.com/en-us/pricing/details/key-vault/) separately. Configure expiry alerts and avoid unattended rotation of this pinned key.
 4. Sign in to the Azure CLI and GitHub CLI on a trusted setup computer. Run [configure-azure.ps1](../scripts/ci/configure-azure.ps1) first in preview mode. Pass `-Subscription`, `-Group`, `-SigningAccount`, `-SigningProfile`, `-Endpoint` and `-KeyId`. Review the scopes, then repeat with `-Apply`. The operator needs rights to manage identities, custom roles and assignments, read the public key and administer repository environments. The tool does not create paid resources.
+
+While Microsoft is validating the Windows identity, use `-VaultOnly` with `-Subscription`, `-Group` and `-KeyId`. This configures only the update signing environment. Run the complete setup when the Public Trust profile is ready. The operations are repeatable. The operator must be able to read the public key in each case. Remove temporary key creation and signing permissions after setup.
 
 The script checks the repository's [immutable OIDC subject](https://docs.github.com/en/actions/reference/security/oidc) via the GitHub API. Locker uses the prefix `repo:afj176@301960/locker@1510261451`, issuer `https://token.actions.githubusercontent.com` and audience `api://AzureADTokenExchange`. Each identity trusts only its own environment suffix.
 
@@ -60,7 +67,7 @@ The existing `apple-signing` environment contains four secrets. `APPLE_P12_BASE6
 
 Existing Desktop installations accept only `Locker-release-v1`. They hard-code the name `locker-desktop-release.json`. A new vault key cannot sign for them. Keep the original Windows profile and its non-exportable key available for the bridge and recovery. Do not regenerate or overwrite `packaging/release-public.der`.
 
-1. Choose the next patch after the current stable release as the bridge version. Run [prepare-transition.ps1](../scripts/ci/prepare-transition.ps1) with `-KeyId` and `-Bridge`. Compare the PKCS#1 DER SHA-256 public fingerprint against a separate trusted export. Repeat with `-ApprovedFingerprint`. Review and merge only the resulting public policy in an unlabeled PR. Check the public key and version carefully. The update feed cannot alter them.
+1. The public policy for 0.2.15 is already prepared. Review it before merging the unlabeled automation PR. The following describes the one-time preparation starting from a `null` policy. Choose the next patch after the current stable release as the bridge version. Run [prepare-transition.ps1](../scripts/ci/prepare-transition.ps1) with `-KeyId` and `-Bridge`. Compare the PKCS#1 DER SHA-256 public fingerprint against a separate trusted export. Repeat with `-ApprovedFingerprint`. Review and merge only the resulting public policy in an unlabeled PR. Check the public key and version carefully. The update feed cannot alter them.
 2. Run **platform** at the reviewed commit. Independently check both notarized apps, Windows signatures and the downloaded artifact digest. In a clean checkout at that commit, put the contents of `installers` under `target/`. The original Windows account runs `./scripts/sign-desktop.ps1 -ExpectedVersion VERSION -LifetimeDays 365` once after approval. It checks the embedded pins, verifies the three Windows signatures, signs the five installers and both node archives, then creates identical signed `locker-desktop-release.json` and `locker-desktop-v2.json` envelopes. Never put the CNG private key in CI.
 3. Run **signed** using the same trust policy. The rehearsal skips ahead of the bridge. Verify the resulting directory with `./scripts/verify-desktop.ps1 -Directory PATH -IncludeNodes`. The cloud job checks every signature against the pinned public key. A different key or malformed response stops the job.
 4. Before any publication, use disposable installations and a local feed. Test the currently published version → bridge → cloud, including an old client that missed the bridge. Keep both manifest names in `latest/download`. Put each version's assets under `download/vVERSION`. Verify automatic checks, malformed signatures, changed bytes, both Linux architectures, a historical node rollback and standalone CLI updates. Run `node scripts/ci/test-transition.mjs` for isolated two-key regressions.

@@ -1,13 +1,14 @@
 #Requires -Version 7.4
 # Operator tool. Bind existing, dedicated resources. Never create billable resources or client secrets.
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName='Both')]
 param(
     [Parameter(Mandatory)][guid]$Subscription,
     [Parameter(Mandatory)][ValidatePattern('^[a-zA-Z0-9_.-]+$')][string]$Group,
-    [Parameter(Mandatory)][ValidatePattern('^[a-z0-9-]+$')][string]$SigningAccount,
-    [Parameter(Mandatory)][ValidatePattern('^[a-zA-Z0-9-]+$')][string]$SigningProfile,
-    [Parameter(Mandatory)][ValidatePattern('^https://[a-z]+\.codesigning\.azure\.net$')][string]$Endpoint,
+    [Parameter(Mandatory,ParameterSetName='Both')][ValidatePattern('^[a-z0-9-]+$')][string]$SigningAccount,
+    [Parameter(Mandatory,ParameterSetName='Both')][ValidatePattern('^[a-zA-Z0-9-]+$')][string]$SigningProfile,
+    [Parameter(Mandatory,ParameterSetName='Both')][ValidatePattern('^https://[a-z]+\.codesigning\.azure\.net$')][string]$Endpoint,
     [Parameter(Mandatory)][ValidatePattern('^https://[a-z0-9-]+\.vault\.azure\.net/keys/[a-zA-Z0-9-]+/[a-f0-9]{32}$')][string]$KeyId,
+    [Parameter(Mandatory,ParameterSetName='VaultOnly')][switch]$VaultOnly,
     [string]$AzureCli='az',
     [switch]$Apply
 )
@@ -32,16 +33,20 @@ if (!$kv.properties.enableRbacAuthorization -or !$kv.properties.enablePurgeProte
 $k=& $AzureCli keyvault key show --id $KeyId -o json | ConvertFrom-Json
 if ($k.key.kid -cne $KeyId -or $k.key.kty -notin 'RSA','RSA-HSM' -or $k.key.n.Length -ne 512 -or
     !$k.attributes.enabled -or $k.attributes.exportable -or 'sign' -notin $k.key.keyOps) {throw 'Expected enabled, non-exportable 3072-bit RSA signing key'}
-$profileInfo=& $AzureCli resource show --ids $certScope --subscription $Subscription -o json | ConvertFrom-Json
-if ($profileInfo.id -ne $certScope -or $profileInfo.properties.profileType -ne 'PublicTrust' -or
-    $profileInfo.properties.provisioningState -ne 'Succeeded') {throw 'Expected a valid Public Trust profile'}
+if (!$VaultOnly) {
+    $profileInfo=& $AzureCli resource show --ids $certScope --subscription $Subscription -o json | ConvertFrom-Json
+    if ($profileInfo.id -ne $certScope -or $profileInfo.properties.profileType -ne 'PublicTrust' -or
+        $profileInfo.properties.provisioningState -ne 'Succeeded') {throw 'Expected a valid Public Trust profile'}
+}
 $issuer='https://token.actions.githubusercontent.com'
 $audience='api://AzureADTokenExchange'
 $roleName="Locker PS256 signing $vault"
 $op='Microsoft.KeyVault/vaults/keys/sign/action'
 $plans=@(
-    @{environment='windows-signing';identity='locker-windows-ci';scope=$certScope;role='Artifact Signing Certificate Profile Signer'
-      variables=@{SIGNING_ENDPOINT=$Endpoint;SIGNING_ACCOUNT=$SigningAccount;SIGNING_PROFILE=$SigningProfile}},
+    if (!$VaultOnly) {
+        @{environment='windows-signing';identity='locker-windows-ci';scope=$certScope;role='Artifact Signing Certificate Profile Signer'
+          variables=@{SIGNING_ENDPOINT=$Endpoint;SIGNING_ACCOUNT=$SigningAccount;SIGNING_PROFILE=$SigningProfile}}
+    }
     @{environment='locker-signing';identity='locker-vault-ci';scope=$keyScope;role=$roleName
       variables=@{LOCKER_VAULT_KEY_ID=$KeyId}}
 )
@@ -50,8 +55,10 @@ foreach ($p in $plans) {
     $resource="repos/$repo/environments/$e"
     $envInfo=gh api $resource | ConvertFrom-Json
     $rules=gh api "$resource/deployment-branch-policies" |ConvertFrom-Json
-    if ($envInfo.can_admins_bypass -or !$envInfo.deployment_branch_policy.custom_branch_policies -or
-        $envInfo.protection_rules.reviewers.reviewer.id -notcontains 301960 -or
+    $review=@($envInfo.protection_rules | Where-Object type -eq 'required_reviewers')
+    if ($envInfo.can_admins_bypass -ne $false -or !$envInfo.deployment_branch_policy.custom_branch_policies -or
+        $review.Count -ne 1 -or $review[0].reviewers.Count -ne 1 -or
+        $review[0].reviewers[0].type -cne 'User' -or $review[0].reviewers[0].reviewer.id -ne 301960 -or
         $rules.total_count -ne 1 -or $rules.branch_policies[0].type -ne 'branch' -or $rules.branch_policies[0].name -cne 'main') {
         throw "Review environment protection for $e"
     }
@@ -86,7 +93,7 @@ foreach ($p in $plans) {
     if ($bindings.Count -gt 1 -or ($bindings.Count -eq 1 -and
         ($bindings[0].subject -cne $p.subject -or $bindings[0].issuer -cne $issuer -or
          $bindings[0].audiences.Count -ne 1 -or $bindings[0].audiences[0] -cne $audience))) {throw 'Review existing OIDC trust'}
-    $assignments=@(& $AzureCli role assignment list @azScope --assignee $identity.principalId --all -o json|ConvertFrom-Json|ForEach-Object {$_})
+    $assignments=@(& $AzureCli role assignment list @azScope --assignee-object-id $identity.principalId --fill-principal-name false --all -o json|ConvertFrom-Json|ForEach-Object {$_})
     if ($assignments.Count -gt 1 -or ($assignments.Count -eq 1 -and
         ($assignments[0].scope -ne $p.scope -or $assignments[0].roleDefinitionName -ne $p.role))) {throw 'Review existing permissions'}
     if (!$assignments.Count) {
