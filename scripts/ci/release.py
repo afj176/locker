@@ -21,7 +21,7 @@ def version(text):
 
 
 def label(pr):
-    names = [item["name"] for item in pr["labels"] if item["name"].startswith("release:")]
+    names = [item["name"] for item in pr["labels"] if item["name"].casefold().startswith("release:")]
     if not names:
         return None
     if len(names) != 1 or names[0] not in BUMP:
@@ -46,6 +46,11 @@ def plan(sha):
     if os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch":
         # A rehearsal builds the next patch from the current source, with no signing jobs.
         current = tomllib.loads((ROOT/"Cargo.toml").read_text())["workspace"]["package"]["version"]
+        if os.environ.get("GH_TOKEN"):
+            tag = api("releases/latest")["tag_name"]
+            if not tag.startswith("v") or version(tag[1:]) < version(current):
+                raise ValueError("Latest release does not match the release line")
+            current = tag[1:]
         with open(os.environ["GITHUB_OUTPUT"], "a") as out:
             print("version=" + bump(current, "release:patch"), file=out)
         return
@@ -65,6 +70,7 @@ def plan(sha):
         raise ValueError("Expected a vX.Y.Z release")
     new = bump(tag[1:], kind)
     # Version commits can live only on a tag. Never re-release their ancestors.
+    version(tag[1:])
     if api(f"compare/{tag}...{sha}")["ahead_by"] == 0:
         raise ValueError("Merge already released")
     print(f"PR #{prs[0]['number']} requests {kind} from {tag} to v{new}")
@@ -96,7 +102,7 @@ def stamp(new, root=ROOT):
     for path in [root/"README.md", *(root/"docs").glob("*.md")]:
         text = path.read_text(encoding="utf-8")
         updated = re.sub(r'(Download (?:Locker )?Desktop |\[(?:Locker )?Desktop |'
-                         r'/download/v|\\download\\v|locker-node-|= "locker )'
+                         r'/download/v|\\download\\v|locker-node-|= "locker |The v(?=\d+\.\d+\.\d+ Desktop release))'
                          + re.escape(old) + r'(?![\d.])', lambda m: m[1] + new, text)
         if updated != text:
             replacements[path] = updated

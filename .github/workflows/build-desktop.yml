@@ -42,8 +42,19 @@ jobs:
           node website/build.mjs
           node --test desktop/tests/*.mjs website/test.mjs
 
-  prepare:
+  migration:
     needs: plan
+    runs-on: ubuntu-latest
+    steps:
+      - *checkout
+      - run: node scripts/ci/test-transition.mjs
+
+  compile:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [x86_64-unknown-linux-musl, aarch64-unknown-linux-musl, x86_64-pc-windows-msvc, x86_64-apple-darwin, aarch64-apple-darwin]
     if: needs.plan.outputs.version != ''
     runs-on: windows-2025
     env: &version
@@ -53,9 +64,33 @@ jobs:
       - run: |
           $PSNativeCommandUseErrorActionPreference=$true
           python scripts/ci/release.py stamp $env:VERSION
-          rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl x86_64-apple-darwin aarch64-apple-darwin
-          ./scripts/package.ps1 -BundleStage Prepare
+          rustup target add ${{ matrix.target }}
+          ./scripts/package.ps1 -BundleStage Compile -BuildTarget ${{ matrix.target }}
       - uses: &upload actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runtime-${{ matrix.target }}
+          path: target/${{ matrix.target }}/release/locker*
+          if-no-files-found: error
+          retention-days: 2
+  prepare:
+    needs: [plan, compile]
+    runs-on: windows-2025
+    env: *version
+    steps:
+      - *checkout
+      - uses: &download actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: runtime-*
+          path: target/compiled
+      - run: |
+          $PSNativeCommandUseErrorActionPreference=$true
+          python scripts/ci/release.py stamp $env:VERSION
+          foreach ($t in 'x86_64-unknown-linux-musl','aarch64-unknown-linux-musl','x86_64-pc-windows-msvc','x86_64-apple-darwin','aarch64-apple-darwin') {
+            New-Item -ItemType Directory -Force -Path "target/$t/release" | Out-Null
+            Copy-Item -Path "target/compiled/runtime-$t/locker*" -Destination "target/$t/release"
+          }
+          ./scripts/package.ps1 -BundleStage Assemble
+      - uses: *upload
         with:
           name: inputs
           path: target/package/*/input.tar
@@ -73,7 +108,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - *checkout
-      - uses: &download actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: *download
         with:
           name: inputs
           path: target/package
@@ -106,6 +141,8 @@ jobs:
           cargo fetch --locked --manifest-path desktop/Cargo.toml
           ./scripts/package.ps1 -BundleStage Finish
           ./scripts/package-desktop.ps1 -ReuseRuntime
+      - name: Test all seven artifacts with an ephemeral offline signing fixture
+        run: ./scripts/ci/test-vault.ps1 -Version $env:VERSION
       - uses: *upload
         with:
           name: mac-inputs

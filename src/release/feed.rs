@@ -57,26 +57,79 @@ pub fn sha256(data: &[u8]) -> String {
     )
 }
 
-fn verify(bytes: &[u8], now: u64, desktop: bool) -> Result<Release> {
-    let envelope: Envelope = serde_json::from_slice(bytes).context("invalid release envelope")?;
-    let payload = STANDARD.decode(envelope.payload)?;
-    let sig = STANDARD.decode(envelope.signature)?;
-    signature::UnparsedPublicKey::new(&signature::RSA_PSS_2048_8192_SHA256, KEY)
+// This policy is part of the signed executable. A feed can never supply a key.
+// The final CNG-signed version ("bridge") is the first reader of the v2 feed.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Transition {
+    bridge: String,
+    public_der: String,
+}
+
+const POLICY: &[u8] = include_bytes!("../../packaging/desktop-trust.json");
+const LEGACY: &str = "locker-desktop-release.json";
+const CLOUD: &str = "locker-desktop-v2.json";
+
+struct Trust<'a> {
+    legacy: &'a [u8],
+    transition: Option<Transition>,
+}
+
+impl Trust<'_> {
+    fn embedded() -> Result<Self> {
+        Ok(Self {
+            legacy: KEY,
+            transition: serde_json::from_slice(POLICY)?,
+        })
+    }
+
+    fn key(&self, number: [u32; 3], desktop: bool) -> Result<Vec<u8>> {
+        if desktop
+            && let Some(t) = &self.transition
+            && number > version(&t.bridge)?
+        {
+            let key = STANDARD.decode(&t.public_der)?;
+            ensure!(key != self.legacy, "invalid Desktop key transition");
+            return Ok(key);
+        }
+        Ok(self.legacy.to_vec())
+    }
+
+    fn verify(&self, bytes: &[u8], now: u64, desktop: bool) -> Result<Release> {
+        let envelope: Envelope =
+            serde_json::from_slice(bytes).context("invalid release envelope")?;
+        let payload = STANDARD.decode(envelope.payload)?;
+        let sig = STANDARD.decode(envelope.signature)?;
+        let release: Release =
+            serde_json::from_slice(&payload).context("invalid signed payload or signature")?;
+        let number = version(&release.version)?;
+        signature::UnparsedPublicKey::new(
+            &signature::RSA_PSS_2048_8192_SHA256,
+            self.key(number, desktop)?,
+        )
         .verify(&payload, &sig)
         .map_err(|_| anyhow::anyhow!("Locker release signature is invalid"))?;
-    let release: Release = serde_json::from_slice(&payload)?;
-    ensure!(
-        release.product
-            == if desktop {
-                "locker-desktop-v1"
-            } else {
-                "locker-stable-v1"
-            },
-        "wrong release channel"
-    );
-    version(&release.version)?;
-    ensure!(release.expires > now, "signed release metadata expired");
-    Ok(release)
+        ensure!(
+            release.product
+                == if desktop {
+                    "locker-desktop-v1"
+                } else {
+                    "locker-stable-v1"
+                },
+            "wrong release channel"
+        );
+        if now != 0
+            && desktop
+            && let Some(t) = &self.transition
+        {
+            ensure!(
+                number >= version(&t.bridge)?,
+                "release predates Desktop transition"
+            );
+        }
+        ensure!(release.expires > now, "signed release metadata expired");
+        Ok(release)
+    }
 }
 
 pub fn normalize(source: &str) -> Result<String> {
@@ -139,12 +192,25 @@ fn get(source: &str, suffix: &str, limit: u64) -> Result<Vec<u8>> {
 }
 
 pub fn latest(source: &str, desktop: bool) -> Result<Release> {
-    let metadata = if desktop {
-        "latest/download/locker-desktop-release.json"
-    } else {
-        "latest/download/locker-release.json"
-    };
-    verify(&get(source, metadata, LIMIT)?, super::now(), desktop)
+    let trust = Trust::embedded()?;
+    trust.latest(source, desktop, super::now())
+}
+
+impl Trust<'_> {
+    fn latest(&self, source: &str, desktop: bool, now: u64) -> Result<Release> {
+        let name = if !desktop {
+            "locker-release.json"
+        } else if self.transition.is_some() {
+            CLOUD
+        } else {
+            LEGACY
+        };
+        self.verify(
+            &get(source, &format!("latest/download/{name}"), LIMIT)?,
+            now,
+            desktop,
+        )
+    }
 }
 
 pub fn artifact(desktop: bool) -> String {
@@ -156,44 +222,48 @@ pub fn artifact(desktop: bool) -> String {
 }
 
 pub(super) fn node(source: &str, release: &str, arch: &str) -> Result<Vec<u8>> {
-    ensure!(
-        version(release)? >= [0, 2, 8],
-        "No node packages before 0.2.8"
-    );
-    ensure!(
-        matches!(arch, "x86_64" | "aarch64"),
-        "Unsupported remote CPU"
-    );
-    let base = format!("download/v{release}");
-    let name = format!("locker-node-{release}-linux-{arch}.tgz");
-    let sig = get(source, &format!("{base}/{name}.sig"), 1024)?;
-    let bytes = get(source, &format!("{base}/{name}"), MAX_SIZE)?;
-    signature::UnparsedPublicKey::new(&signature::RSA_PSS_2048_8192_SHA256, KEY)
-        .verify(&bytes, &sig)
-        .map_err(|_| anyhow::anyhow!("Invalid Locker node archive signature"))?;
-    // Only latest must be unexpired. Rollback can use a historical release.
-    if version(release)? > [0, 2, 9] {
-        let signed = verify(
-            &get(
-                source,
-                &format!("{base}/locker-desktop-release.json"),
-                LIMIT,
-            )?,
-            0,
-            true,
-        )?;
-        let info = signed
-            .files
-            .get(&name)
-            .context("Missing signed node digest")?;
+    Trust::embedded()?.node(source, release, arch)
+}
+
+impl Trust<'_> {
+    fn node(&self, source: &str, release: &str, arch: &str) -> Result<Vec<u8>> {
         ensure!(
-            signed.version == release
-                && info.size == bytes.len() as u64
-                && info.sha256 == sha256(&bytes),
-            "Node archive disagrees with its signed manifest"
+            version(release)? >= [0, 2, 8],
+            "No node packages before 0.2.8"
         );
+        ensure!(
+            matches!(arch, "x86_64" | "aarch64"),
+            "Unsupported remote CPU"
+        );
+        let base = format!("download/v{release}");
+        let name = format!("locker-node-{release}-linux-{arch}.tgz");
+        let sig = get(source, &format!("{base}/{name}.sig"), 1024)?;
+        let bytes = get(source, &format!("{base}/{name}"), MAX_SIZE)?;
+        let key = self.key(version(release)?, true)?;
+        signature::UnparsedPublicKey::new(&signature::RSA_PSS_2048_8192_SHA256, &key)
+            .verify(&bytes, &sig)
+            .map_err(|_| anyhow::anyhow!("Invalid Locker node archive signature"))?;
+        // Only latest must be unexpired. Rollback can use a historical release.
+        if version(release)? > [0, 2, 9] {
+            let name_of_manifest = if key == self.legacy { LEGACY } else { CLOUD };
+            let signed = self.verify(
+                &get(source, &format!("{base}/{name_of_manifest}"), LIMIT)?,
+                0,
+                true,
+            )?;
+            let info = signed
+                .files
+                .get(&name)
+                .context("Missing signed node digest")?;
+            ensure!(
+                signed.version == release
+                    && info.size == bytes.len() as u64
+                    && info.sha256 == sha256(&bytes),
+                "Node archive disagrees with its signed manifest"
+            );
+        }
+        Ok(bytes)
     }
-    Ok(bytes)
 }
 
 impl Release {
@@ -224,6 +294,65 @@ impl Release {
 mod tests {
     use super::*;
     #[test]
+    #[ignore = "node scripts/ci/test-transition.mjs creates isolated test feeds"]
+    fn two_step_migration() -> Result<()> {
+        let dir = std::env::var("LOCKER_TEST_FEED")?;
+        let file = |name: &str| fs::read(Path::new(&dir).join(name));
+        let key = file("legacy.der")?;
+        let old = Trust {
+            legacy: &key,
+            transition: None,
+        };
+        let new = Trust {
+            legacy: &key,
+            transition: serde_json::from_slice(&file("policy.json")?)?,
+        };
+        let bridge = old.latest(&dir, true, 10)?;
+        ensure!(bridge.version == "0.2.15" && bridge.download(&dir)? == b"bridge");
+        let latest = new.latest(&dir, true, 10)?;
+        ensure!(latest.version == "0.3.1" && latest.download(&dir)? == b"latest");
+        ensure!(new.latest(&dir, false, 10)?.version == "0.2.2");
+        ensure!(new.latest(&dir, true, 1000).is_err());
+        ensure!(
+            new.verify(
+                &file("latest/download/locker-desktop-release.json")?,
+                10,
+                true
+            )?
+            .version
+                == "0.2.15"
+        );
+        for name in [
+            "foreign.json",
+            "legacy-future.json",
+            "cloud-past.json",
+            "expired.json",
+            "pre-bridge.json",
+        ] {
+            ensure!(
+                new.verify(&file(name)?, 10, true).is_err(),
+                "accepted {name}"
+            );
+        }
+        ensure!(new.verify(&file("cloud-cli.json")?, 10, false).is_err());
+        for arch in ["x86_64", "aarch64"] {
+            for v in ["0.2.14", "0.2.15", "0.3.1"] {
+                ensure!(new.node(&dir, v, arch)? == v.as_bytes());
+            }
+        }
+        let nodes = Path::new(&dir).join("download/v0.3.1");
+        fs::write(
+            nodes.join("locker-node-0.3.1-linux-aarch64.tgz.sig"),
+            b"bad",
+        )?;
+        ensure!(new.node(&dir, "0.3.1", "aarch64").is_err());
+        fs::write(nodes.join(artifact(true)), b"broken")?;
+        ensure!(latest.download(&dir).is_err());
+        fs::write(Path::new(&dir).join("latest/download").join(CLOUD), b"bad")?;
+        ensure!(new.latest(&dir, true, 10).is_err(), "fell back to v1");
+        Ok(())
+    }
+    #[test]
     fn ordering_and_release_paths() {
         assert!(node("", "1.0.0", "../x86_64").is_err());
         assert!(node("", "0.2.7", "x86_64").is_err());
@@ -237,7 +366,9 @@ mod tests {
     #[test]
     fn reject_unsigned_and_corrupt_artifacts() {
         assert!(
-            verify(br#"{"payload":"e30=","signature":"YQ=="}"#, 0, false)
+            Trust::embedded()
+                .unwrap()
+                .verify(br#"{"payload":"e30=","signature":"YQ=="}"#, 0, false)
                 .err()
                 .unwrap()
                 .to_string()

@@ -20,7 +20,7 @@ class ReleaseTest(unittest.TestCase):
         self.assertIsNone(release.label(pr("docs")))
         for kind in release.BUMP:
             self.assertEqual(release.label(pr("docs", kind)), kind)
-        for names in [release.BUMP, ["release:beta"], ["release:patch", "release:minor"]]:
+        for names in [release.BUMP, ["RELEASE:patch"], ["release:beta"], ["release:patch", "release:minor"]]:
             with self.assertRaises(ValueError):
                 release.label(pr(*names))
 

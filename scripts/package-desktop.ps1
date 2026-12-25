@@ -40,9 +40,7 @@ try {
         $desktopVersion=((cargo metadata --locked --format-version 1 --no-deps|ConvertFrom-Json).packages|Where-Object name -eq locker).version
         $env:LOCKER_CLI="$root\target\x86_64-pc-windows-msvc\release\locker.exe"
         $env:LOCKER_WINDOWS_RES="$stage\locker.res"
-        foreach ($file in $env:LOCKER_CLI,"$stage\locker-desktop.exe") {
-            if ((Get-AuthenticodeSignature -LiteralPath $file).Status -ne 'Valid') {throw "Unsigned binary: $file"}
-        }
+        ./scripts/ci/authenticode.ps1 -Files @($env:LOCKER_CLI,"$stage\locker-desktop.exe")
     } else {
         if ($CheckTargets -and ($ReuseRuntime -or $ReuseDesktop -or $WindowsCertificate -or $SignedMacApps)) {throw 'Run -CheckTargets by itself'}
         if (!$CheckTargets) {

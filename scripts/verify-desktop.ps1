@@ -4,17 +4,26 @@ param([Parameter(Mandatory)][string]$Directory,[switch]$IncludeNodes)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
 $Directory=(Resolve-Path -LiteralPath $Directory).Path
-$public=[IO.File]::ReadAllBytes("$root\packaging\release-public.der")
+. "$PSScriptRoot/ci/trust.ps1"
+$metadata=if (Test-Path -LiteralPath "$Directory/locker-desktop-v2.json") {'locker-desktop-v2.json'} else {'locker-desktop-release.json'}
+$envelope=Get-Content -LiteralPath "$Directory/$metadata" -Raw | ConvertFrom-Json
+$payload=[Convert]::FromBase64String($envelope.payload)
+$release=[Text.Encoding]::UTF8.GetString($payload)|ConvertFrom-Json -AsHashtable
+$pin=Get-LockerDesktopTrust $release.version
+if ($metadata -cne $pin.Manifest) {
+    if ($release.version -cne $pin.Bridge -or
+        (Get-FileHash "$Directory/$metadata").Hash -ne (Get-FileHash "$Directory/locker-desktop-release.json").Hash) {
+        throw 'Unexpected manifest or bridge alias mismatch'
+    }
+}
+$public=$pin.Public
 $rsa=[Security.Cryptography.RSA]::Create()
 try {
     $length=0
     $rsa.ImportRSAPublicKey($public,[ref]$length)
     $alg=[Security.Cryptography.HashAlgorithmName]::SHA256
     $pss=[Security.Cryptography.RSASignaturePadding]::Pss
-    $envelope=Get-Content -LiteralPath "$Directory\locker-desktop-release.json" -Raw | ConvertFrom-Json
-    $payload=[Convert]::FromBase64String($envelope.payload)
     if (!$rsa.VerifyData($payload,[Convert]::FromBase64String($envelope.signature),$alg,$pss)) { throw 'Invalid Desktop release signature' }
-    $release=[Text.Encoding]::UTF8.GetString($payload)|ConvertFrom-Json -AsHashtable
     if ($release.product -cne 'locker-desktop-v1' -or $release.version -notmatch '^\d+\.\d+\.\d+$' -or
         $release.expires -le [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) {throw 'Invalid Desktop release'}
     $bound=$release.files.Count -eq 7
