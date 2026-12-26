@@ -44,7 +44,7 @@ export function examples(compact = false) {
       `<div class="step"><span>01</span><div><h2>Create a <code>${file}</code> file</h2>${snippet(text, id)}</div></div>`]
   ), 'Project format', compact)
 }
-export const desktopVersion = '0.2.15'
+export const desktopVersion = '0.2.16'
 const platforms = [
   ['windows', 'Windows', [['x86_64','x64']]],
   ['macos', 'macOS', [['aarch64','Apple silicon'],['x86_64','Intel']]],

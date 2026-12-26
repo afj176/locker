@@ -1456,7 +1456,7 @@ dependencies = [
 
 [[package]]
 name = "locker-desktop"
-version = "0.2.15"
+version = "0.2.16"
 dependencies = [
  "anyhow",
  "directories",
