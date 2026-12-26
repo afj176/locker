@@ -27,7 +27,7 @@ if ($Installer) {
 if ($hash -notmatch '^[0-9A-F]{64}$') {throw 'Unexpected installer hash'}
 if (!$Output) {$Output=Join-Path $root "target/winget/manifests/l/Locker/LockerDesktop/$Version"}
 New-Item -ItemType Directory -Force -Path $Output | Out-Null
-$schema='1.10.0'
+$schema='1.28.0'
 $files=@{
 "$id.yaml"=@"
 # yaml-language-server: `$schema=https://aka.ms/winget-manifest.version.$schema.schema.json

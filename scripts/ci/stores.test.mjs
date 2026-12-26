@@ -1,0 +1,339 @@
+// Run the store scripts against stand-ins for GitHub, the Microsoft Store and
+// Google Play, and check every request they make. No real service is contacted.
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { createHash, createVerify, generateKeyPairSync } from 'node:crypto'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+const here = fileURLToPath(new URL('.', import.meta.url))
+const missing = { status: 404, body: { message: 'Not Found' } }
+
+// `answer` gets each request and returns { status, body }. Anything it does not
+// know fails the script, so an unexpected request cannot pass unnoticed.
+async function stub(answer) {
+  const seen = []
+  const server = createServer((request, response) => {
+    const parts = []
+    request.on('data', part => parts.push(part)).on('end', () => {
+      const raw = Buffer.concat(parts)
+      const call = { method: request.method, path: request.url, headers: request.headers, raw,
+        get json() { return JSON.parse(raw.toString('utf8')) },
+        get form() { return Object.fromEntries(new URLSearchParams(raw.toString('utf8'))) } }
+      seen.push(call)
+      let reply
+      try { reply = answer(call, seen) } catch (error) { reply = { status: 500, body: { message: String(error) } } }
+      reply ??= { status: 501, body: { message: `Unexpected ${call.method} ${call.path}` } }
+      response.writeHead(reply.status ?? 200, { 'content-type': 'application/json' })
+      response.end(JSON.stringify(reply.body ?? {}))
+    })
+  })
+  await new Promise(ready => server.listen(0, '127.0.0.1', ready))
+  return { url: `http://127.0.0.1:${server.address().port}`, seen,
+    calls: () => seen.map(call => `${call.method} ${call.path}`),
+    close: () => new Promise(done => server.close(done)) }
+}
+
+function run(script, args, env = {}) {
+  return new Promise(done => {
+    const child = spawn('pwsh', ['-NoProfile', '-NonInteractive', '-File', join(here, script), ...args],
+      { env: { ...process.env, ...env } })
+    let output = ''
+    child.stdout.on('data', text => { output += text })
+    child.stderr.on('data', text => { output += text })
+    child.on('close', code => done({ code, output }))
+  })
+}
+
+function scratch(t) {
+  const folder = mkdtempSync(join(tmpdir(), 'locker-stores-'))
+  t.after(() => rmSync(folder, { recursive: true, force: true }))
+  return folder
+}
+
+const pkg = 'manifests/l/Locker/LockerDesktop'
+function github(extra = () => undefined) {
+  return call => extra(call) ?? ({
+    'GET /user': { body: { login: 'pat' } },
+    'GET /repos/microsoft/winget-pkgs': { body: { default_branch: 'master' } },
+    'GET /repos/pat/winget-pkgs': { body: { name: 'winget-pkgs' } },
+    'POST /repos/pat/winget-pkgs/merge-upstream': { body: {} },
+    'GET /repos/pat/winget-pkgs/git/ref/heads/master': { body: { object: { sha: 'head1' } } },
+    'GET /repos/pat/winget-pkgs/git/commits/head1': { body: { tree: { sha: 'tree1' } } },
+    'POST /repos/pat/winget-pkgs/git/trees': { status: 201, body: { sha: 'tree2' } },
+    'POST /repos/pat/winget-pkgs/git/commits': { status: 201, body: { sha: 'commit2' } },
+    'POST /repos/pat/winget-pkgs/git/refs': { status: 201, body: {} },
+    'POST /repos/microsoft/winget-pkgs/pulls': { status: 201, body: { html_url: 'https://github.test/pull/7' } },
+  })[`${call.method} ${call.path}`] ?? (call.path.startsWith('/search/issues?') ? { body: { items: [] } } :
+    call.method === 'GET' ? missing : undefined)
+}
+
+test('winget: a first release opens one pull request with three manifest files', async t => {
+  const folder = scratch(t)
+  const installer = join(folder, 'setup.exe')
+  writeFileSync(installer, 'not a real installer')
+  const hash = createHash('sha256').update('not a real installer').digest('hex').toUpperCase()
+  const summary = join(folder, 'summary.md')
+  const hub = await stub(github())
+  t.after(hub.close)
+  const result = await run('winget.ps1', ['-Version', '0.2.18', '-Installer', installer, '-Api', hub.url],
+    { WINGET_TOKEN: 'test-token', GITHUB_STEP_SUMMARY: summary })
+  assert.equal(result.code, 0, result.output)
+  for (const call of hub.seen) assert.equal(call.headers.authorization, 'Bearer test-token')
+
+  const tree = hub.seen.find(call => call.path === '/repos/pat/winget-pkgs/git/trees').json
+  assert.equal(tree.base_tree, 'tree1')
+  assert.deepEqual(tree.tree.map(entry => entry.path), [
+    `${pkg}/0.2.18/Locker.LockerDesktop.installer.yaml`,
+    `${pkg}/0.2.18/Locker.LockerDesktop.locale.en-US.yaml`,
+    `${pkg}/0.2.18/Locker.LockerDesktop.yaml`])
+  const installerFile = tree.tree[0].content
+  assert.ok(installerFile.includes(`InstallerSha256: ${hash}`))
+  assert.ok(installerFile.includes('/download/v0.2.18/locker-desktop-windows-x86_64.exe'))
+  assert.ok(installerFile.includes('Silent: --install-only'))
+  for (const entry of tree.tree) {
+    assert.ok(entry.content.includes('PackageVersion: 0.2.18') && entry.content.includes('ManifestVersion: 1.28.0'))
+    assert.ok(!entry.content.includes('\r'))
+  }
+
+  const commit = hub.seen.find(call => call.path === '/repos/pat/winget-pkgs/git/commits' && call.method === 'POST').json
+  assert.deepEqual([commit.tree, commit.parents], ['tree2', ['head1']])
+  assert.deepEqual(hub.seen.find(call => call.path === '/repos/pat/winget-pkgs/git/refs').json,
+    { ref: 'refs/heads/Locker.LockerDesktop-0.2.18', sha: 'commit2' })
+  const pull = hub.seen.at(-1)
+  assert.equal(`${pull.method} ${pull.path}`, 'POST /repos/microsoft/winget-pkgs/pulls')
+  assert.equal(pull.json.title, 'New package: Locker.LockerDesktop version 0.2.18')
+  assert.equal(pull.json.head, 'pat:Locker.LockerDesktop-0.2.18')
+  assert.equal(pull.json.base, 'master')
+  // A first pull request cannot claim the agreement or an install test it did not run.
+  assert.ok(pull.json.body.includes('- [ ] Signed the [Contributor License Agreement]'))
+  assert.ok(pull.json.body.includes('- [ ] Tested manifest locally'))
+  assert.ok(pull.json.body.includes('- [x] This PR only modifies one (1) manifest'))
+  assert.ok(readFileSync(summary, 'utf8').includes('https://github.test/pull/7'))
+})
+
+test('winget: a later release is titled as an update and reuses an existing branch', async t => {
+  const folder = scratch(t)
+  writeFileSync(join(folder, 'setup.exe'), 'x')
+  const hub = await stub(github(call => ({
+    [`GET /repos/microsoft/winget-pkgs/contents/${pkg}?ref=master`]: { body: [{ name: '0.2.18' }] },
+    'GET /repos/pat/winget-pkgs/git/ref/heads/Locker.LockerDesktop-0.2.19': { body: { object: { sha: 'old' } } },
+    'PATCH /repos/pat/winget-pkgs/git/refs/heads/Locker.LockerDesktop-0.2.19': { body: {} },
+  })[`${call.method} ${call.path}`]))
+  t.after(hub.close)
+  const result = await run('winget.ps1', ['-Version', '0.2.19', '-Installer', join(folder, 'setup.exe'), '-Api', hub.url],
+    { WINGET_TOKEN: 'test-token', GITHUB_STEP_SUMMARY: join(folder, 'summary.md') })
+  assert.equal(result.code, 0, result.output)
+  const moved = hub.seen.find(call => call.method === 'PATCH')
+  assert.deepEqual(moved.json, { sha: 'commit2', force: true })
+  assert.ok(!hub.calls().includes('POST /repos/pat/winget-pkgs/git/refs'))
+  const pull = hub.seen.at(-1).json
+  assert.equal(pull.title, 'Update: Locker.LockerDesktop to 0.2.19')
+  assert.ok(pull.body.includes('- [x] Signed the [Contributor License Agreement]'))
+})
+
+test('winget: nothing is sent twice, and never for a release without the Installed apps entry', async t => {
+  const folder = scratch(t)
+  writeFileSync(join(folder, 'setup.exe'), 'x')
+  const args = version => ['-Version', version, '-Installer', join(folder, 'setup.exe')]
+  const env = { WINGET_TOKEN: 'test-token', GITHUB_STEP_SUMMARY: join(folder, 'summary.md') }
+
+  const listed = await stub(github(call => call.path === `/repos/microsoft/winget-pkgs/contents/${pkg}/0.2.18?ref=master` ?
+    { body: [{ name: 'Locker.LockerDesktop.yaml' }] } : undefined))
+  t.after(listed.close)
+  let result = await run('winget.ps1', [...args('0.2.18'), '-Api', listed.url], env)
+  assert.equal(result.code, 0, result.output)
+  assert.ok(result.output.includes('already lists'))
+  assert.ok(listed.seen.every(call => call.method === 'GET'))
+
+  const open = await stub(github(call => call.path.startsWith('/search/issues?') ?
+    { body: { items: [{ title: 'New package: Locker.LockerDesktop version 0.2.18', html_url: 'https://github.test/pull/7' }] } } : undefined))
+  t.after(open.close)
+  result = await run('winget.ps1', [...args('0.2.18'), '-Api', open.url], env)
+  assert.equal(result.code, 0, result.output)
+  assert.ok(result.output.includes('already open: https://github.test/pull/7'))
+  assert.ok(open.seen.every(call => call.method === 'GET'))
+  assert.ok(decodeURIComponent(open.seen.at(-1).path).includes('repo:microsoft/winget-pkgs is:pr is:open in:title Locker.LockerDesktop'))
+
+  // An older version still waiting for review blocks the next one instead of piling up.
+  result = await run('winget.ps1', [...args('0.2.19'), '-Api', open.url], env)
+  assert.notEqual(result.code, 0)
+  assert.ok(result.output.includes('Another pull request'))
+
+  const quiet = await stub(() => undefined)
+  t.after(quiet.close)
+  result = await run('winget.ps1', [...args('0.2.17'), '-Api', quiet.url], env)
+  assert.notEqual(result.code, 0)
+  assert.equal(quiet.seen.length, 0)
+  result = await run('winget.ps1', [...args('0.2.18'), '-Api', quiet.url], { ...env, WINGET_TOKEN: '' })
+  assert.notEqual(result.code, 0)
+  assert.equal(quiet.seen.length, 0)
+})
+
+test('phone build numbers grow with the version and the attempt, and match on both phones', async () => {
+  const number = async (...args) => (await run('build-number.ps1', args)).output.trim()
+  assert.equal(await number('-Version', '0.2.18'), '201801')
+  assert.equal(await number('-Version', '0.2.18', '-Attempt', '3'), '201803')
+  assert.equal(await number('-Version', '0.3.0'), '300001')
+  assert.equal(await number('-Version', '1.0.0'), '100000001')
+  // Google Play accepts nothing above 2,100,000,000.
+  assert.equal(await number('-Version', '20.999.999', '-Attempt', '99'), '2099999999')
+  assert.notEqual((await run('build-number.ps1', ['-Version', '21.0.0'])).code, 0)
+  assert.notEqual((await run('build-number.ps1', ['-Version', '0.2.18', '-Attempt', '100'])).code, 0)
+  // The iOS script works the number out in bash: keep its formula the same.
+  const ios = readFileSync(join(here, 'testflight.sh'), 'utf8')
+  assert.ok(ios.includes('build=$(( (10#$major * 1000000 + 10#$minor * 1000 + 10#$patch) * 100 + ${ATTEMPT:-1} ))'))
+})
+
+const product = '/submission/v1/product/prod-9'
+const storeEnv = { MSSTORE_TENANT_ID: 'tenant-1', MSSTORE_CLIENT_ID: 'client-2', MSSTORE_CLIENT_SECRET: 'secret-3',
+  MSSTORE_SELLER_ID: 'seller-4', MSSTORE_PRODUCT_ID: 'prod-9' }
+const ok = responseData => ({ body: { isSuccess: true, errors: [], responseData } })
+const release = version => `https://github.com/afj176/locker/releases/download/v${version}/locker-desktop-windows-x86_64.exe`
+const listing = version => ({ packageId: 'pack1', packageUrl: release(version), languages: ['en-us'], architectures: ['X64'],
+  isSilentInstall: false, installerParameters: '--install-only', genericDocUrl: 'https://locker.wiki/docs/desktop/',
+  errorDetails: null, packageType: 'exe' })
+
+test('Microsoft Store: replaces only the installer address, waits, then submits', async t => {
+  let checks = 0
+  const store = await stub((call, seen) => {
+    // Not ready on the first look after the commit.
+    if (`${call.method} ${call.path}` === `GET ${product}/status`) {
+      return ok({ ongoingSubmissionId: '', isReady: seen.some(c => c.path.endsWith('/commit')) ? ++checks > 1 : true })
+    }
+    return ({
+      'POST /tenant-1/oauth2/v2.0/token': { body: { access_token: 'store-token' } },
+      [`GET ${product}/packages`]: ok({ packages: [listing('0.2.18')] }),
+      [`PUT ${product}/packages`]: ok({}),
+      [`POST ${product}/packages/commit`]: ok({ pollingUrl: `${product}/status` }),
+      [`POST ${product}/submit`]: ok({ submissionId: '777' }),
+      [`GET ${product}/submission/777/status`]: ok({ publishingStatus: 'INPROGRESS', hasFailed: false }),
+    })[`${call.method} ${call.path}`]
+  })
+  t.after(store.close)
+  const summary = join(scratch(t), 'summary.md')
+  const result = await run('microsoft-store.ps1', ['-Version', '0.2.19', '-PollSeconds', '0', '-Api', store.url, '-Login', store.url],
+    { ...storeEnv, GITHUB_STEP_SUMMARY: summary })
+  assert.equal(result.code, 0, result.output)
+  assert.deepEqual(store.calls(), [
+    'POST /tenant-1/oauth2/v2.0/token', `GET ${product}/status`, `GET ${product}/packages`, `PUT ${product}/packages`,
+    `POST ${product}/packages/commit`, `GET ${product}/status`, `GET ${product}/status`, `POST ${product}/submit`,
+    `GET ${product}/submission/777/status`])
+  assert.deepEqual(store.seen[0].form, { grant_type: 'client_credentials', client_id: 'client-2',
+    client_secret: 'secret-3', scope: 'https://api.store.microsoft.com/.default' })
+  for (const call of store.seen.slice(1)) {
+    assert.equal(call.headers.authorization, 'Bearer store-token')
+    assert.equal(call.headers['x-seller-account-id'], 'seller-4')
+  }
+  const { packageId, errorDetails, ...kept } = listing('0.2.19')
+  assert.deepEqual(store.seen[3].json, { packages: [kept] })
+  assert.ok(readFileSync(summary, 'utf8').includes('submission 777'))
+  assert.ok(!result.output.includes('secret-3'))
+})
+
+test('Microsoft Store: stops rather than disturb a submission in certification', async t => {
+  const busy = version => stub(call => ({
+    'POST /tenant-1/oauth2/v2.0/token': { body: { access_token: 'store-token' } },
+    [`GET ${product}/status`]: ok({ isReady: false, ongoingSubmissionId: '555' }),
+    [`GET ${product}/packages`]: ok({ packages: [listing(version)] }),
+  })[`${call.method} ${call.path}`])
+  const args = url => ['-Version', '0.2.19', '-PollSeconds', '0', '-Api', url, '-Login', url]
+
+  const other = await busy('0.2.18')
+  t.after(other.close)
+  let result = await run('microsoft-store.ps1', args(other.url), storeEnv)
+  assert.notEqual(result.code, 0)
+  assert.ok(result.output.includes('Submission 555 is still in certification'))
+  assert.ok(other.seen.slice(1).every(call => call.method === 'GET'))
+
+  const same = await busy('0.2.19')
+  t.after(same.close)
+  result = await run('microsoft-store.ps1', args(same.url), { ...storeEnv, GITHUB_STEP_SUMMARY: join(scratch(t), 's.md') })
+  assert.equal(result.code, 0, result.output)
+  assert.ok(result.output.includes('already in certification'))
+})
+
+test('Microsoft Store: reports a refusal and a listing that was never submitted by hand', async t => {
+  const answers = packages => stub(call => ({
+    'POST /tenant-1/oauth2/v2.0/token': { body: { access_token: 'store-token' } },
+    [`GET ${product}/status`]: ok({ isReady: true, ongoingSubmissionId: '' }),
+    [`GET ${product}/packages`]: ok({ packages }),
+    [`PUT ${product}/packages`]: { body: { isSuccess: false, responseData: {},
+      errors: [{ code: 'badrequest', message: 'The installer address is not reachable', target: 'packages' }] } },
+  })[`${call.method} ${call.path}`])
+  const args = url => ['-Version', '0.2.19', '-PollSeconds', '0', '-Api', url, '-Login', url]
+
+  const refused = await answers([listing('0.2.18')])
+  t.after(refused.close)
+  let result = await run('microsoft-store.ps1', args(refused.url), storeEnv)
+  assert.notEqual(result.code, 0)
+  assert.ok(result.output.includes('The installer address is not reachable'))
+  assert.ok(!refused.calls().includes(`POST ${product}/submit`))
+
+  const empty = await answers([])
+  t.after(empty.close)
+  result = await run('microsoft-store.ps1', args(empty.url), storeEnv)
+  assert.notEqual(result.code, 0)
+  assert.ok(result.output.includes('first submission by hand'))
+
+  result = await run('microsoft-store.ps1', args(empty.url), { ...storeEnv, MSSTORE_SELLER_ID: '' })
+  assert.notEqual(result.code, 0)
+  assert.ok(result.output.includes('Set MSSTORE_SELLER_ID'))
+})
+
+test('Google Play: signs in with the service account, uploads the bundle and releases it to a track', async t => {
+  const folder = scratch(t)
+  const bundle = join(folder, 'app-release.aab')
+  writeFileSync(bundle, Buffer.from([80, 75, 3, 4, 0, 255, 1, 2]))
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const app = '/androidpublisher/v3/applications/wiki.locker.remote'
+  let claims
+  const play = await stub(call => {
+    if (`${call.method} ${call.path}` === 'POST /token') {
+      const [header, payload, signature] = call.form.assertion.split('.')
+      const valid = createVerify('RSA-SHA256').update(`${header}.${payload}`).verify(publicKey, signature, 'base64url')
+      claims = JSON.parse(Buffer.from(payload, 'base64url'))
+      return valid && call.form.grant_type === 'urn:ietf:params:oauth:grant-type:jwt-bearer' ?
+        { body: { access_token: 'play-token' } } : { status: 401, body: { error: 'invalid_grant' } }
+    }
+    return ({
+      [`POST ${app}/edits`]: { body: { id: 'edit1' } },
+      [`POST /upload${app}/edits/edit1/bundles?uploadType=media`]: { body: { versionCode: 201801 } },
+      [`PUT ${app}/edits/edit1/tracks/internal`]: { body: {} },
+      [`POST ${app}/edits/edit1:commit`]: { body: { id: 'edit1' } },
+    })[`${call.method} ${call.path}`]
+  })
+  t.after(play.close)
+  const account = { type: 'service_account', client_email: 'release@locker.test', token_uri: `${play.url}/token`,
+    private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }) }
+  const result = await run('play.ps1', ['-Bundle', bundle, '-Status', 'draft', '-Api', play.url],
+    { PLAY_SERVICE_ACCOUNT_JSON: JSON.stringify(account), GITHUB_STEP_SUMMARY: join(folder, 'summary.md') })
+  assert.equal(result.code, 0, result.output)
+  assert.deepEqual(play.calls(), ['POST /token', `POST ${app}/edits`,
+    `POST /upload${app}/edits/edit1/bundles?uploadType=media`, `PUT ${app}/edits/edit1/tracks/internal`,
+    `POST ${app}/edits/edit1:commit`])
+  assert.equal(claims.iss, 'release@locker.test')
+  assert.equal(claims.scope, 'https://www.googleapis.com/auth/androidpublisher')
+  assert.equal(claims.aud, `${play.url}/token`)
+  assert.ok(claims.exp > claims.iat && claims.exp - claims.iat <= 3600)
+  for (const call of play.seen.slice(1)) assert.equal(call.headers.authorization, 'Bearer play-token')
+  assert.deepEqual(play.seen[2].raw, readFileSync(bundle))
+  assert.equal(play.seen[2].headers['content-type'], 'application/octet-stream')
+  assert.deepEqual(play.seen[3].json, { track: 'internal', releases: [{ versionCodes: ['201801'], status: 'draft' }] })
+  assert.ok(!result.output.includes('PRIVATE KEY'))
+
+  // A refused upload stops before anything is released.
+  const closed = await stub(call => call.path === '/token' ? { body: { access_token: 'play-token' } } :
+    call.path === `${app}/edits` ? { body: { id: 'edit1' } } :
+    { status: 403, body: { error: { message: 'The caller does not have permission' } } })
+  t.after(closed.close)
+  const refused = await run('play.ps1', ['-Bundle', bundle, '-Api', closed.url],
+    { PLAY_SERVICE_ACCOUNT_JSON: JSON.stringify({ ...account, token_uri: `${closed.url}/token` }) })
+  assert.notEqual(refused.code, 0)
+  assert.ok(refused.output.includes('The caller does not have permission'))
+  assert.ok(!closed.calls().some(line => line.includes(':commit') || line.startsWith('PUT')))
+})

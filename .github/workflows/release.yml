@@ -385,3 +385,12 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/ci/publish.ps1
+
+  # Hands the published release to each store that is switched on. A store that
+  # fails here leaves the release itself public and complete.
+  stores:
+    needs: [plan, publish]
+    uses: ./.github/workflows/stores.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+    secrets: inherit

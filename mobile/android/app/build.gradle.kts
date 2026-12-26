@@ -4,6 +4,14 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// A store build passes the Locker version and a build number that grows with it:
+// -PlockerVersion=0.2.18 -PlockerBuild=201801
+val lockerVersion = (findProperty("lockerVersion") as String?) ?: "0.1.0"
+val lockerBuild = (findProperty("lockerBuild") as String?)?.toInt() ?: 1
+// The upload key stays out of the repository. A store build names it in the
+// environment. Without it the release build is left unsigned.
+val uploadKeystore: String? = System.getenv("ANDROID_KEYSTORE")?.takeIf { it.isNotEmpty() }
+
 android {
     namespace = "wiki.locker.remote"
     compileSdk = 36
@@ -12,14 +20,25 @@ android {
         applicationId = "wiki.locker.remote"
         minSdk = 28
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = lockerBuild
+        versionName = lockerVersion
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+    }
+    signingConfigs {
+        if (uploadKeystore != null) {
+            create("upload") {
+                storeFile = file(uploadKeystore)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
     }
     buildTypes {
         release {
             // The generated bindings reach the Rust core through JNA by name.
             isMinifyEnabled = false
+            signingConfig = signingConfigs.findByName("upload")
         }
     }
     compileOptions {

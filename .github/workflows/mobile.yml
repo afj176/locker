@@ -1,6 +1,6 @@
 name: Locker Remote
 # Builds the phone apps when a pull request touches them. Nothing here signs,
-# publishes or releases: store builds are made by hand until the apps ship.
+# publishes or releases: stores.yml makes the store builds after a release.
 on:
   pull_request:
     # The phone core links the cluster client and data model from the main workspace.

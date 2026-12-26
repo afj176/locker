@@ -199,6 +199,8 @@ Not checked yet:
   in-process stand-in machine.
 - Neither app has run on a physical phone.
 
-Before the stores: a release signing key and an app bundle for Google Play, an
-Apple distribution profile, a privacy policy page, store listings and
+The `Publish to stores` workflow builds the signed uploads for Google Play and
+TestFlight after each Locker release, numbered from the Locker version. It is
+switched off until the store records exist, and its iOS half has never run.
+Before the stores: an upload key, a privacy policy page, store listings and
 screenshots.

@@ -1,0 +1,127 @@
+name: Publish to stores
+# Hands one published release to each store that is switched on. The release
+# workflow calls this once the GitHub release is public. Run it by hand to send
+# an existing release again, for example after a store refused it.
+#
+# A store stays off until its repository variable is 'true':
+#   STORE_WINGET, STORE_MICROSOFT, STORE_GOOGLE_PLAY, STORE_TESTFLIGHT
+# Credentials come from the `stores` environment. Nothing here can change a
+# release: the jobs only read the published files.
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      version:
+        description: A published version to send again, such as 0.2.18
+        required: true
+        type: string
+permissions:
+  contents: read
+env:
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  # Opens a pull request against microsoft/winget-pkgs from the token owner's fork.
+  winget:
+    if: github.repository == 'afj176/locker' && github.ref == 'refs/heads/main' && vars.STORE_WINGET == 'true'
+    runs-on: windows-2025
+    environment: stores
+    timeout-minutes: 15
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Write the manifests and open the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: ./scripts/ci/winget.ps1 -Version $env:VERSION
+
+  # Updates the installer address of the existing listing and submits it.
+  microsoft-store:
+    if: github.repository == 'afj176/locker' && github.ref == 'refs/heads/main' && vars.STORE_MICROSOFT == 'true'
+    runs-on: ubuntu-latest
+    environment: stores
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - name: Point the listing at this release and send it for certification
+        shell: pwsh
+        env:
+          MSSTORE_TENANT_ID: ${{ vars.MSSTORE_TENANT_ID }}
+          MSSTORE_CLIENT_ID: ${{ vars.MSSTORE_CLIENT_ID }}
+          MSSTORE_SELLER_ID: ${{ vars.MSSTORE_SELLER_ID }}
+          MSSTORE_PRODUCT_ID: ${{ vars.MSSTORE_PRODUCT_ID }}
+          MSSTORE_CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
+        run: ./scripts/ci/microsoft-store.ps1 -Version $env:VERSION
+
+  # Builds Locker Remote for Android with the upload key and sends it to a Play track.
+  google-play:
+    if: github.repository == 'afj176/locker' && github.ref == 'refs/heads/main' && vars.STORE_GOOGLE_PLAY == 'true'
+    runs-on: ubuntu-latest
+    environment: stores
+    timeout-minutes: 45
+    steps:
+      - *checkout
+      - name: Build the core and its Kotlin bindings
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference=$true
+          rustup target add aarch64-linux-android x86_64-linux-android
+          cargo install cargo-ndk --locked
+          ./mobile/build-core.ps1 -Android
+      - name: Build and sign the app bundle
+        shell: pwsh
+        working-directory: mobile/android
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference=$true
+          if (!$env:KEYSTORE) {throw 'Set ANDROID_KEYSTORE_BASE64'}
+          $env:ANDROID_KEYSTORE=Join-Path $env:RUNNER_TEMP 'upload.jks'
+          [IO.File]::WriteAllBytes($env:ANDROID_KEYSTORE, [Convert]::FromBase64String($env:KEYSTORE))
+          $env:JAVA_HOME=$env:JAVA_HOME_17_X64
+          $build=& ../../scripts/ci/build-number.ps1 -Version $env:VERSION -Attempt $env:ATTEMPT
+          bash ./gradlew :app:bundleRelease "-PlockerVersion=$env:VERSION" "-PlockerBuild=$build"
+      - name: Upload to Google Play
+        shell: pwsh
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          TRACK: ${{ vars.PLAY_TRACK || 'internal' }}
+          STATUS: ${{ vars.PLAY_RELEASE_STATUS || 'completed' }}
+        run: >-
+          ./scripts/ci/play.ps1 -Track $env:TRACK -Status $env:STATUS
+          -Bundle mobile/android/app/build/outputs/bundle/release/app-release.aab
+
+  # Archives Locker Remote for iOS and uploads it to App Store Connect, where it
+  # appears under TestFlight.
+  testflight:
+    if: github.repository == 'afj176/locker' && github.ref == 'refs/heads/main' && vars.STORE_TESTFLIGHT == 'true'
+    runs-on: macos-latest
+    environment: stores
+    timeout-minutes: 60
+    steps:
+      - *checkout
+      - name: Build the core and its Swift bindings
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference=$true
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+          ./mobile/build-core.ps1 -Ios
+      - name: Archive, sign and upload
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          TEAM: ${{ vars.APPLE_TEAM_ID }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: bash scripts/ci/testflight.sh
