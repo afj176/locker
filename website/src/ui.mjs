@@ -94,5 +94,6 @@ export function home() {
     </main>
     <footer><a href="./docs/examples/">Explore examples ${icon('arrow-right')}</a>
       <img class="bye" src="./assets/pip-wave.webp" width="480" height="480" alt="Pip waving" loading="lazy">
-      <a href="${repo}/releases/latest">Latest release</a></footer>`
+      <a href="${repo}/releases/latest">Latest release</a>
+      <nav class="legal" aria-label="Legal"><a href="./docs/privacy/">Privacy</a><a href="./docs/terms/">Terms</a></nav></footer>`
 }

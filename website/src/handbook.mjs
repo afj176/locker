@@ -1,6 +1,6 @@
 import { downloads, desktopVersion, examples, icon, repo, sample, compose, snippet } from './ui.mjs'
 
-const group = ['Getting started', 'Guides', 'Reference']
+const group = ['Getting started', 'Guides', 'Reference', 'About']
 const source = (path, label) => `<a href="${repo}/blob/main/${path}">${label}${icon('arrow-up-right')}</a>`
 const pages = []
 function page(section, slug, label, title, intro, body, tags = '') {
@@ -214,5 +214,44 @@ page(2,'examples','Examples','Example projects',
     ['tagpress','Tag Press','Build a Python app from source with a native recipe.'],
     ['yard','Parcel Yard','Use Compose with Redis, networks, a bind mount and an environment file.']
   ].map(([dir, title, desc]) => `<dt><a href="${repo}/tree/main/examples/${dir}">${title} ${icon('arrow-up-right')}</a></dt><dd>${desc} Open <code>examples/${dir}</code>.</dd>`).join('')}</dl>`,'tutorials demo welcome server examples')
+
+const issues = `<a href="${repo}/issues">Locker issue tracker${icon('arrow-up-right')}</a>`
+page(3,'privacy','Privacy','Privacy',
+  'Locker runs on your own machines. It has no accounts, no analytics and no ads. This page lists what leaves your device and why.',
+  `<p>Last updated December 26, 2026. This page covers Locker Desktop, the <code>locker</code> command, Locker Remote for Android and iOS, and this website. Locker is published by Antonio Fernandes, the name on its signed installers.</p>
+  <h2 id="collects">What Locker collects</h2>
+  <p>Nothing. Locker sends no usage data, crash reports or identifiers to its publisher. Your projects, images, logs, volumes and settings stay on the machines where you run them.</p>
+  <h2 id="connections">Connections Locker makes</h2>
+  <p>Locker contacts other services only to do what you asked. Each one receives your IP address and the request, as any website does, and handles them under its own privacy policy.</p>
+  <p><strong>Updates.</strong> With <strong>Daily updates</strong> on, Locker Desktop asks GitHub for the latest signed release and downloads it from GitHub. Turn it off in <strong>Settings</strong>. <code>locker update</code> does the same when you run it.</p>
+  <p><strong>Images.</strong> Locker downloads container images from the registries your project names. Docker Hub is the default.</p>
+  <p><strong>Setup.</strong> On Windows, setup can download the WebView2 runtime from Microsoft. On a Mac, setup downloads Lima from GitHub.</p>
+  <p><strong>Remotes and clusters.</strong> Locker connects straight to the machines you add, over SSH or the cluster’s own encrypted connection. No Locker service sits in between.</p>
+  <p>The containers you run make whatever connections their own software makes.</p>
+  <h2 id="remote">Locker Remote</h2>
+  <p>The app keeps the machines you save, with their name, address, port and account, and one key it creates to sign in to them. Both stay in the app’s private storage on your phone and are left out of cloud and computer backups. If you type a machine’s password to set up the key, the app uses it once and does not store it.</p>
+  <p>The app connects only to the machines you add, directly over SSH, and asks for network access for that alone. It has no ads, no analytics and no tracking code.</p>
+  <h2 id="website">This website</h2>
+  <p>locker.wiki sets no cookies and loads no analytics, ads or scripts from other sites. Search runs in your browser. GitHub hosts the site and the downloads, so GitHub receives your IP address when you visit or download, under the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub Privacy Statement${icon('arrow-up-right')}</a>.</p>
+  <h2 id="changes">Changes and contact</h2>
+  <p>If any of this changes, this page and its date change with it. Send questions to the ${issues}. See also the <a href="../terms/">terms of use</a>.</p>`,
+  'privacy policy data collection telemetry analytics cookies tracking personal information')
+page(3,'terms','Terms','Terms of use',
+  'The agreement for using Locker Desktop, the <code>locker</code> command, Locker Remote and this website.',
+  `<p>Last updated December 26, 2026. By installing or using Locker you agree to these terms. Locker is published by Antonio Fernandes.</p>
+  <h2 id="use">Using Locker</h2>
+  <p>Locker is open source under the ${source('LICENSE','MIT License')}. You can use, copy, change and share it for free, at home or at work, as long as the copyright notice stays with every copy.</p>
+  <p>Locker includes open-source software under its own licenses, listed in the ${source('docs/third-party.md','third-party notices')}. Container images you run belong to their publishers and come with their own terms.</p>
+  <h2 id="yours">Your side</h2>
+  <p>You are responsible for the machines you run Locker on, the containers you run, and your data and backups. Use Locker only on machines you own or are allowed to manage, and within the law.</p>
+  <h2 id="updates">Updates</h2>
+  <p>Locker can update itself with signed releases, which you can turn off. Features can change or be removed between versions.</p>
+  <h2 id="warranty">No warranty</h2>
+  <p>Locker is provided as is, without warranty of any kind. To the extent the law allows, the publisher is not liable for lost data, downtime or other damage from using it. Nothing here limits rights the law does not let you give up.</p>
+  <h2 id="stores">App stores</h2>
+  <p>If you install Locker from the Microsoft Store, Google Play or the App Store, that store’s terms also apply. Where they conflict with these, the store’s terms come first.</p>
+  <h2 id="changes">Changes and contact</h2>
+  <p>These terms can change. The date at the top shows the current version, and using Locker after a change means you accept it. Send questions to the ${issues}. See also the <a href="../privacy/">privacy page</a>.</p>`,
+  'terms of service conditions license warranty liability legal agreement eula')
 
 export { pages, group }

@@ -52,7 +52,9 @@ test('Remotes has searchable setup guidance and signed node packages matching De
   }
 })
 test('all local links, snippets, search results and assets work on a project subpath', () => {
-  assert.equal(new Set(pages).size,13)
+  assert.equal(new Set(pages).size,15)
+  assert.ok(pages.includes('docs/privacy/') && pages.includes('docs/terms/'))
+  assert.ok(load('index.html').includes('./docs/privacy/') && load('index.html').includes('./docs/terms/'))
   for (const page of pages) {
     const html = load(page+'index.html')
     const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(([,id])=>id)

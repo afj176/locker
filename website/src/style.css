@@ -81,6 +81,7 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:1em;fle
 .compact pre{padding:.38em 1.16em .66em;letter-spacing:-.035em}
 .compact em{color:#ffcb56}
 .home footer{font-weight:700}
+.legal{flex-basis:100%;display:flex;justify-content:center;gap:1.6em;font-weight:500}
 .bye{width:5.4em;height:auto;margin:-4.1em 0 -1.1em}
 
 /* Handbook */

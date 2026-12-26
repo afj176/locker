@@ -308,3 +308,5 @@ Use `up` to execute native Locker TOML and supported Compose files. Supported st
 ## More
 
 The [Locker Handbook](https://locker.wiki/docs/) covers Desktop, the CLI, `locker.toml`, Compose, networking, volumes and clusters. [Third-party notices](docs/third-party.md) list the licences of bundled software. The logo and Pip are in [docs/brand](docs/brand/README.md).
+
+Locker is released under the [MIT License](LICENSE).

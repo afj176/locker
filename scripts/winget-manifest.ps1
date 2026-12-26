@@ -7,8 +7,7 @@ param(
     # A local copy of the published installer. Without it the hash comes from
     # the release's SHA256SUMS-desktop file through the GitHub CLI.
     [string] $Installer,
-    # winget needs a license name. Change this once the project has a license.
-    [string] $License = 'Proprietary',
+    [string] $License = 'MIT',
     [string] $Output
 )
 $ErrorActionPreference='Stop'
@@ -78,6 +77,7 @@ PublisherSupportUrl: https://github.com/afj176/locker/issues
 PackageName: Locker Desktop
 PackageUrl: https://locker.wiki/
 License: $License
+LicenseUrl: https://github.com/afj176/locker/blob/main/LICENSE
 ShortDescription: Run containers on your machine with Locker's own lightweight runtime.
 Description: |-
   Locker Desktop runs locker.toml and Docker Compose projects without Docker.
