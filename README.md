@@ -12,8 +12,6 @@
 
 [Setup and signatures](docs/desktop-install.md) · [Using Desktop](docs/desktop.md) · [GitHub releases](https://github.com/afj176/locker/releases)
 
-**Fixed in 0.2.14** · [Storage verification](docs/storage-resilience.md#late-writes-during-a-scrub) now catches up as delayed writes reach a replica during a disk scan. [Update every Linux voter](docs/desktop-maintenance.md) to get the fix across your cluster.
-
 Each download includes the app, CLI and runtime. Windows uses WSL2, Linux runs directly on the host and macOS uses a private Lima guest. Locker signs every installer. The Windows app, CLI and installer carry timestamped publisher signatures. Apple has notarized the app and CLI for both Mac architectures. See [how to verify a download](docs/desktop-install.md#verify-a-download) and [which systems have been tested](docs/desktop-readiness.md).
 
 ![Locker Desktop showing live resource graphs and service logs for a sample project](website/assets/desktop.webp)
@@ -310,7 +308,7 @@ Use `up` to execute native Locker TOML and supported Compose files. Supported st
 
 ## Roadmap
 
-Windows signing and Mac notarization shipped in [Desktop 0.2.15](https://github.com/afj176/locker/releases/tag/v0.2.15). Remaining checks include fresh browser installs, native Intel Mac and Linux ARM64 testing, and storage benchmarks on independent hosts. [See the design, capability priorities and measurement plan](docs/direction.md).
+Windows signing and Mac notarization shipped in [version 0.2.15](https://github.com/afj176/locker/releases/tag/v0.2.15). Remaining checks include fresh browser installs, native Intel Mac and Linux ARM64 testing, and storage benchmarks on independent hosts. [See the design, capability priorities and measurement plan](docs/direction.md).
 
 | Phase | Deliverable | Acceptance check |
 |---|---|---|

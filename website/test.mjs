@@ -24,8 +24,6 @@ test('the homepage leads with Locker and the handbook covers container tools', (
   }
 })
 test('Remotes has searchable setup guidance and signed node packages matching Desktop', () => {
-  assert.ok(load('index.html').includes('./docs/clusters/#storage-verification'))
-  assert.ok(load('index.html').includes('Fixed in 0.2.14'))
   const desktop=docs.find(p=>p.path==='docs/desktop/')
   assert.ok(desktop.content.includes('operator.locker-id') && desktop.content.includes('openssh'))
   assert.ok(load('docs/desktop/index.html').includes('id="traffic"'))
@@ -93,6 +91,8 @@ test('the two CLI commands point to scripts with pinned bootstraps', () => {
 test('one link per signed desktop package on the homepage and setup page', () => {
   const desktop = readFileSync(new URL('../desktop/Cargo.toml', import.meta.url),'utf8')
   assert.equal(desktopVersion, desktop.match(/^version = "([^"]+)"/m)[1])
+  assert.ok(load('index.html').includes(`Version ${desktopVersion} · <a href="https://github.com/afj176/locker/releases/tag/v${desktopVersion}">Release notes</a>`))
+  assert.doesNotMatch(load('index.html'), /Fixed in \d+\.\d+\.\d+/)
   for (const page of ['index.html','docs/desktop/index.html']) {
     assert.equal(load(page).split('/releases/download/v'+desktopVersion+'/locker-desktop-').length-1,5)
     const files = [...load(page).matchAll(/href="https:\/\/github.com\/afj176\/locker\/releases\/download\/v[\d.]+\/locker-desktop-([^"]+)"/g)].map(m=>m[1])

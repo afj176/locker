@@ -101,6 +101,8 @@ class ReleaseTest(unittest.TestCase):
                         self.assertEqual(package["version"], new)
             self.assertEqual((root/"docs/history.md").read_text(), history)
             self.assertIn(f"/v{new}/locker-node-{new}", (root/"docs/native-fleet.md").read_text())
-            self.assertEqual((root/"README.md").read_text().count(f"/download/v{new}/locker-desktop-"), 5)
+            readme = (root/"README.md").read_text(encoding="utf-8")
+            self.assertEqual(readme.count(f"/download/v{new}/locker-desktop-"), 5)
+            self.assertIn("[version 0.2.15](https://github.com/afj176/locker/releases/tag/v0.2.15)", readme)
             with self.assertRaises(ValueError):
                 release.stamp(new, root)
