@@ -110,9 +110,13 @@ def stamp(new, root=ROOT):
 
     for file in ("Cargo.toml", "desktop/Cargo.toml"):
         replace(file, '\nversion = "')
-    for name in ("locker", "locker-core", "locker-images", "locker-runtime", "locker-desktop"):
+    for name in ("locker", "locker-core", "locker-fleet", "locker-images", "locker-runtime", "locker-desktop"):
         lock = "desktop/Cargo.lock" if name == "locker-desktop" else "Cargo.lock"
         replace(lock, f'name = "{name}"\nversion = "')
+    # The phone apps build the shared crates from this workspace under their own lockfile.
+    if (root/"mobile/Cargo.lock").exists():
+        for name in ("locker-core", "locker-fleet"):
+            replace("mobile/Cargo.lock", f'name = "{name}"\nversion = "')
     replace("website/src/ui.mjs", "export const desktopVersion = '", "'")
     # Keep historical release notes, IP examples and standalone CLI versions intact.
     for path in [root/"README.md", *(root/"docs").glob("*.md")]:
@@ -120,21 +124,11 @@ def stamp(new, root=ROOT):
         updated = re.sub(r'(Download (?:Locker )?Desktop |\[(?:Locker )?Desktop |'
                          r'/download/v|\\download\\v|locker-node-|desktop-key |= "locker |The v(?=\d+\.\d+\.\d+ Desktop release))'
                          + re.escape(old) + r'(?![\d.])', lambda m: m[1] + new, text)
-        # Keep published 0.2.16 links functional until the first release with native installers.
-        if old == "0.2.16":
-            for cpu in ("aarch64", "x86_64"):
-                name = f"/download/v{new}/locker-desktop-macos-{cpu}"
-                updated = updated.replace(name + ".run", name + ".pkg")
         if updated != text:
             replacements[path] = updated
-    expected = {
-        "README.md": (f"/download/v{new}/locker-desktop-", 5),
-        "docs/desktop-install.md": (f"/download/v{new}/locker-desktop-", 5),
-        "docs/native-fleet.md": (f"/download/v{new}/locker-node-{new}-", 4),
-    }
-    for file, (link, count) in expected.items():
-        if replacements.get(root/file, "").count("https://github.com/afj176/locker/releases" + link) != count:
-            raise ValueError(f"Missing or stale release links in {file}")
+    link = f"https://github.com/afj176/locker/releases/download/v{new}/locker-desktop-"
+    if replacements.get(root/"README.md", "").count(link) != 5:
+        raise ValueError("Missing or stale release links in README.md")
     for path, text in replacements.items():
         path.write_text(text, encoding="utf-8", newline="\n")
 

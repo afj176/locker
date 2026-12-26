@@ -25,16 +25,25 @@ page(0, '', 'Quickstart', 'Your first container',
 page(0, 'desktop','Locker Desktop','Get Locker Desktop',
   'The desktop app includes the Locker CLI and runtime. Choose your operating system and processor.',
   `${downloads()}
-  <p><a href="${repo}/releases/tag/v${desktopVersion}">Version ${desktopVersion}</a> · <a href="${repo}/releases/download/v${desktopVersion}/SHA256SUMS-desktop">Checksums</a> · ${source('docs/desktop-install.md#verify-a-download','Verify a download')}</p>
+  <p><a href="${repo}/releases/tag/v${desktopVersion}">Version ${desktopVersion}</a> · <a href="${repo}/releases/download/v${desktopVersion}/SHA256SUMS-desktop">Checksums</a> · <a href="#verify">Verify a download</a></p>
   <p>Locker signs every installer. The Windows app, CLI and installer have timestamped publisher signatures. Apple has notarized the Mac installer, app and CLI.</p>
-  <h2>Windows</h2><p>Open the downloaded .exe, then launch Locker Desktop from Start. Allow WSL2 setup if needed and repeat installation after any required restart.</p>
+  <h2>Windows</h2><p>Open the downloaded .exe and follow the setup window, then launch Locker Desktop from Start. If WSL2 is off, setup asks for administrator approval to turn it on. If Windows then needs a restart, restart and open Locker Desktop. It finishes setting up the runtime itself.</p>
+  <p>A new release can show <strong>Windows protected your PC</strong> until Microsoft SmartScreen has seen enough installs. Choose <strong>More info</strong>, confirm the publisher, then choose <strong>Run anyway</strong>.</p>
   <h2>macOS</h2>
   <p>Choose Apple silicon for a Mac with an Apple M-series chip, or Intel for a Mac with an Intel processor. You can check in <strong>Apple menu → About This Mac</strong>.</p>
   <p>Double-click the downloaded <code>.pkg</code> and follow the instructions in Installer. Stay online while Locker downloads Lima and sets up its private Linux virtual machine. Apple virtualization is required.</p>
   <p>In Finder, choose <strong>Go → Home → Applications</strong> and open <strong>Locker Desktop</strong>.</p>
   <h2>Linux</h2><p>Open a terminal in your downloads folder and run <code>sh</code> followed by the verified filename. For Linux x64, use the following command.</p>
   ${snippet('sh ./locker-desktop-linux-x86_64.run')}
-  <p>Use a glibc desktop with GTK 3, WebKitGTK 4.1 and unprivileged user namespaces. ${source('docs/desktop-install.md','Full setup guide')}</p>
+  <p>Use a glibc desktop with GTK 3, WebKitGTK 4.1 and unprivileged user namespaces.</p>
+  <h2 id="verify">Verify a download</h2>
+  <p>Windows lists the publisher under <strong>Properties → Digital Signatures</strong>. On a Mac, run <code>pkgutil --check-signature</code> followed by the path of the <code>.pkg</code>.</p>
+  <p>Each download also has a Locker signature in a <code>.sig</code> file beside it in the release. To check it yourself, use a checkout of the Locker repository at the matching release, Python 3.11 or later and OpenSSL. Set <code>file</code> to the download and keep its <code>.sig</code> in the same directory. Expect <code>Verified OK</code>. The same check works for the Linux node archives.</p>
+  ${snippet(`file=locker-desktop-linux-x86_64.run
+python3 scripts/ci/release.py desktop-key ${desktopVersion} > locker-public.der
+openssl rsa -RSAPublicKey_in -inform DER -in locker-public.der -pubout -out locker-public.pem
+openssl dgst -sha256 -verify locker-public.pem -signature "$file.sig" \\
+  -sigopt rsa_padding_mode:pss -sigopt rsa_pss_saltlen:32 "$file"`,'plain')}
   <h2>Updating an older installation</h2>
   <p>If you’re on 0.2.14 or earlier, Locker first installs 0.2.15 so it can verify updates signed with the new key. The next check picks up the latest version. To check sooner, run <code>locker update</code> again. If Settings shows a newer installed version, choose <strong>Quit Locker</strong> and reopen the app. Your projects keep running.</p>
   <h2>Open projects</h2><p>Choose <strong>Open project</strong> and select one or more <code>locker.toml</code> or <a href="../compose/">Docker Compose</a> files. Review the proposed changes and choose <strong>Start project</strong> when ready. Opening a file leaves services untouched.</p>
@@ -49,39 +58,39 @@ page(0, 'desktop','Locker Desktop','Get Locker Desktop',
   <img class="remote-example" loading="lazy" src="../../assets/runtime.webp" width="2120" height="1272" alt="Runtime showing the planned upgrade of three example voters from Locker 0.2.9 to 0.2.10.">
   <p><strong>Daily updates</strong> are optional for each connection. Desktop checks when due while open or in the tray. A failed upgrade pauses the schedule. <strong>Roll back</strong> restores the previous signed version and pauses daily updates. Running standalone supervisors keep their current binaries until restarted.</p>
   <p>Enable <strong>Start at boot</strong> on accounts with systemd user services and lingering. Cluster nodes reuse their original identities. Deploy standalone projects again after enabling startup. Desktop saves the resolved files and environment, including secrets, in a private file on that machine.</p>
-  <p><a href="../clusters/#runtime">Review cluster upgrade requirements</a> · ${source('docs/desktop-maintenance.md','Full maintenance guide')}</p>
+  <p><a href="../clusters/#runtime">Review cluster upgrade requirements</a></p>
   <h2 id="global-services">Global services</h2>
   <p>Run a log forwarder or health reporter once on each eligible machine. Use matching versions of Desktop and the Linux runtime. Voters running versions before 0.2.13 cannot read a journal that contains a global service.</p>
   ${snippet('[lookout]\nmode = "global"\nimage = "alpine:3.22"\ncommand = ["tail", "-f", "/dev/null"]','toml')}
   <p>Add the service to a native cluster project. Open <strong>Remotes → Deploy project</strong> and preview its placement. In <strong>Services</strong>, check <strong>Target nodes</strong>. If you see <strong>No matches</strong>, compare the requested labels and resources with the nodes in your cluster.</p>
   <img class="remote-example" loading="lazy" src="../../assets/global-services.webp" width="2120" height="1700" alt="Lookout has one worker on each of three nodes. A second global service has no matching nodes.">
   <p>Control coverage with node labels. Omit replica counts, autoscaling and shared single-writer volumes. A new eligible voter gains a worker. A failed node’s copy returns when it rejoins. Rolling updates stop the old copy on one node, start the new one and wait for readiness before moving on.</p>
-  <p>${source('examples/lookout/locker.toml','Complete Lookout example')} · ${source('docs/global-services.md','Placement and recovery guide')} · <a href="#traffic">Manage cluster traffic</a></p>
+  <p>${source('examples/lookout/locker.toml','Complete Lookout example')} · <a href="#traffic">Manage cluster traffic</a></p>
   <h2 id="traffic">Manage cluster traffic</h2>
   <p>Update Desktop and every voter to ${desktopVersion}. In <strong>Remotes</strong>, open the cluster and choose <strong>Traffic</strong>. Deploy domains, addresses and TLS settings from <code>locker.toml</code> first.</p>
   <img class="remote-example" loading="lazy" src="../../assets/traffic.webp" width="2120" height="1576" alt="Example Traffic tab with 25 percent of requests going to green and a five request per second limit on orders.">
   <p>Choose a route and a second healthy service as the canary. Try 5% first. Check errors and latency in your application before increasing the share. Set it back to zero to send traffic to the original service. Each edit needs a preview and confirmation. Copy the final settings into <code>locker.toml</code> to keep them on the next deploy.</p>
   <p>Set a per-client limit and burst size on each path. Under <strong>Service traffic</strong>, choose round robin, least connections or adaptive balancing. The counts show open connections. Use a client to verify responses after a change or a shared TLS rotation.</p>
   <p><strong>Start here</strong> opens the configured ports on this computer. Check which networks can reach them. Keep Desktop running in the tray to serve requests. To close the local gateway while disconnected, choose <strong>All remotes → Stop here</strong> and confirm the project name.</p>
-  <p>${source('docs/desktop-traffic.md','Gateway and traffic guide')} · <a href="#recovery">Back up and restore volumes</a></p>
+  <p><a href="#recovery">Back up and restore volumes</a></p>
   <h2 id="recovery">Back up and restore a volume</h2>
   <p>Seeing fewer verified copies during a disk scan? <a href="../clusters/#storage-verification">Check storage verification</a> and update the Linux voters to match Desktop.</p>
   <p>In <strong>Remotes</strong>, update the Linux runtime on every machine to match Desktop. On a cluster, choose <strong>Storage</strong> and select the volume name. On a single machine, choose <strong>Manage</strong> under <strong>Named volumes</strong>.</p>
   <img class="remote-example" loading="lazy" src="../../assets/recovery.webp" width="2120" height="1272" alt="Snapshot history and hourly backups for an example ledger volume in Locker Desktop.">
   <p><strong>Snapshot</strong> saves a version on the machine or cluster. <strong>Back up now</strong> saves a copy on this computer. Pause application writes first if your data needs a consistent transaction boundary.</p>
   <p>Choose <strong>Schedule</strong> to enable scheduled backups. The first is due immediately. Keep Desktop open or in the tray. Missed backups resume at the next launch. Check <strong>Backups → Backup location</strong> and protect that directory with disk encryption. Desktop keeps backups until you remove them.</p>
-  <p>To recover data, choose <strong>Details → Verify</strong>. Stop the whole project and reopen the volume. Select the recovery point again and choose <strong>Restore</strong>. Confirm the exact project and volume. Locker saves a safety snapshot before replacing data. Choose <strong>Deploy project</strong> when ready to restart services. Stopping discards writable layers. ${source('docs/desktop-storage.md','Recovery guide and limits')}</p>
+  <p>To recover data, choose <strong>Details → Verify</strong>. Stop the whole project and reopen the volume. Select the recovery point again and choose <strong>Restore</strong>. Confirm the exact project and volume. Locker saves a safety snapshot before replacing data. Choose <strong>Deploy project</strong> when ready to restart services. Stopping discards writable layers.</p>
   <h2>Container tools</h2>
   <p>Select a running project. The bottom panel has three tabs. Choose a container beside the tabs, then drag the top edge to resize the panel or expand it to fill the workspace.</p>
   <p><strong>Terminal</strong> runs <code>/bin/sh</code> inside the selected container. Commands can change the workload and its mounted data. Changing projects or containers disconnects the shell. Images without a shell can still use Files.</p>
   <p><strong>Files</strong> lets you browse directories and preview the first 64 KiB of a text file. The explorer is read-only and skips symbolic links and system directories.</p>
   <p><strong>Logs</strong> lets you narrow output by service, level and time. Press <kbd>Ctrl</kbd> + <kbd>F</kbd> to include or exclude text. Enter <code>timeout | retry</code> to match either word or <code>request.id=72</code> to find a JSON field. Times show when Desktop received each line.</p>
   <p>Open <strong>Resources</strong> above the panel for one or five minutes of live CPU, memory and task graphs. Select an instance or view all services. Hover to compare readings at the same time.</p>
-  <p>Older projects keep running during an update. To enable Terminal and Files on an older supervisor, save any changes in writable layers, then stop the project and start it again from its file. Named volumes survive. ${source('docs/desktop.md#container-tools','Container tools guide')}</p>
+  <p>Older projects keep running during an update. To enable Terminal and Files on an older supervisor, save any changes in writable layers, then stop the project and start it again from its file. Named volumes survive.</p>
   <h2>Manage local resources</h2>
   <p><strong>Images</strong> lets you pull a public image, inspect its references, verify it offline and remove an idle tag. Shared layers stay cached.</p>
   <p><strong>Volumes</strong> shows which services mount your data. Stop the owning project before creating or deleting a named volume. Deletion is permanent and requires typing the full project and volume name.</p>
-  <p><strong>Networks</strong> shows members, addresses and aliases. Pause a private bridge to test how services handle an interruption. Resume it before applying changes. Older supervisors may need a project restart to report networks. ${source('docs/desktop.md#manage-the-local-runtime','Workspace guide')}</p>
+  <p><strong>Networks</strong> shows members, addresses and aliases. Pause a private bridge to test how services handle an interruption. Resume it before applying changes. Older supervisors may need a project restart to report networks.</p>
   <h2>Close, reopen and quit</h2><p>Closing the window keeps Locker in the system tray or Mac menu bar. Select <strong>Open Locker</strong> to restore it. If no tray is available, look for the minimized window. Choose <strong>Quit Locker</strong> in Settings or the tray menu to leave the app. Your projects keep running.</p>
   <h2>Updates</h2><p>Leave <strong>Settings → Daily updates</strong> on to receive signed releases from GitHub. Desktop checks when due on launch or while running in the tray. Use <strong>Update now</strong> for an immediate check. After an upgrade, choose <strong>Quit Locker</strong> and reopen the app to load the new version. Locker removes unused application versions and keeps your workloads and volumes.</p>
   <p>Prefer the command line? <a href="../installation/">Install the CLI</a>.</p>`,'downloads app macos windows linux tray updates installer system requirements terminal shell file explorer resources graphs logs filters remotes ssh machines operator')
@@ -95,17 +104,16 @@ page(0, 'installation','Install the CLI','Install the CLI',
   <p>The script chooses x64 or ARM64. Run it as a regular user. Add <code>~/.local/bin</code> to your PATH if needed. <a href="../../install.sh">View the shell script</a>.</p>
   <p>These commands execute a hosted script. Review it first if you prefer. It checks the bootstrap against a pinned SHA-256 digest, then the bootstrap verifies the signed release. Setup leaves your projects stopped until you start them.</p>
   <h2>Check the installation</h2>${snippet('locker --version')}
-  <p>Next, <a href="../">start your first container</a> or ${source('docs/releases.md','review signature verification')}.</p>
+  <p>Next, <a href="../">start your first container</a>.</p>
   <h2>Update or uninstall</h2>${snippet('locker update --check\nlocker update')}
-  <p>Use <code>locker uninstall</code> to remove the installation. Running workloads and named volumes stay in place. To stop a project first, run <code>locker down</code> in its directory.</p>
-  <p>${source('docs/install.md','System requirements and offline setup')}</p>`,'download windows wsl linux macos unix apple setup update uninstall signed terminal command')
+  <p>Use <code>locker uninstall</code> to remove the installation. Running workloads and named volumes stay in place. To stop a project first, run <code>locker down</code> in its directory.</p>`,'download windows wsl linux macos unix apple setup update uninstall signed terminal command')
 page(0,'concepts','Core concepts','How Locker works',
   'A project is a directory of services that Locker manages together. Each service describes an image, a command and the resources it needs.',
   `<h2>One project, one file</h2><p>Use a <a href="../manifest/">locker.toml</a> table for each service or import a supported <a href="../compose/">Compose file</a>. Locker converts both into the same workload model. The directory name identifies the project unless you set a name explicitly.</p>
   <h2>Plan, preview, apply</h2>${snippet('locker plan\nlocker preview\nlocker up')}
   <p><code>plan</code> reads the file offline. <code>preview</code> compares it with the running project and cached images. <code>up</code> resolves images and checks the plan again before making changes.</p>
   <dl><dt>create / keep</dt><dd>Start a missing service or leave a matching one running.</dd><dt>replace / remove</dt><dd>Recreate a changed service or retire one you deleted from the file. Its private writable layer goes away.</dd><dt>scale / unknown</dt><dd>Change the replica count, or wait for an image or build result before deciding.</dd></dl>
-  <h2>What stays on disk?</h2><p>Put persistent data in <a href="../volumes/">named volumes</a>. A project name scopes those volumes, so keep the same name when switching files. For details, see ${source('docs/workloads.md','workload planning')}.</p>`,'runtime lifecycle preview plan apply supervisor architecture')
+  <h2>What stays on disk?</h2><p>Put persistent data in <a href="../volumes/">named volumes</a>. A project name scopes those volumes, so keep the same name when switching files.</p>`,'runtime lifecycle preview plan apply supervisor architecture')
 page(1,'build','Build an image','Build an image',
   'Start with a directory containing index.html. Locker can build and serve that page using a recipe inside locker.toml.',
   `<h2>Describe the build</h2><p>Save this file beside your HTML. The build copies just the page into <code>/srv</code> and records a default command.</p>
@@ -120,8 +128,7 @@ steps = [{ copy = "index.html" }]
 command = ["python", "-m", "http.server", "8000"]`,'toml')}
   <h2>Build and run</h2>${snippet('locker up')}
   <p>Visit <a href="http://localhost:8084/">localhost:8084</a>. Edit the HTML, then run <code>locker up</code> again. Locker checks cached steps and rebuilds from the changed input.</p>
-  <h2>Work with dependencies</h2><p>Use <code>network = "default"</code> for build steps that need the network. Keep dependency lockfiles in a separate copy step before the application source. For a Dockerfile, use <code>build = "./site"</code> in a service table with a Dockerfile in that directory.</p>
-  <p>${source('docs/native-builds.md','Build steps, cache and multi-stage examples')}</p>`,'dockerfile multi-stage cache copy build')
+  <h2>Work with dependencies</h2><p>Use <code>network = "default"</code> for build steps that need the network. Keep dependency lockfiles in a separate copy step before the application source. For a Dockerfile, use <code>build = "./site"</code> in a service table with a Dockerfile in that directory.</p>`,'dockerfile multi-stage cache copy build')
 page(1,'compose','Docker Compose','Bring your Compose file',
   'Locker reads supported Docker Compose files directly. Start by checking the plan for an existing project.',
   `<p>In <a href="../desktop/">Locker Desktop</a>, choose <strong>Open project</strong> and select the <code>.yaml</code> or <code>.yml</code> file. Review the changes before applying them. From the terminal, use these commands.</p>
@@ -130,15 +137,13 @@ page(1,'compose','Docker Compose','Bring your Compose file',
   <h2>Try a small service</h2>${snippet(compose,'compose')}
   <p>Open <a href="http://localhost:8080/">localhost:8080</a>. The unprivileged nginx image listens on port 8080 inside the container. Run <code>locker down</code> when finished.</p>
   <h2>Compatibility</h2><p>Locker supports images, local Dockerfile builds, commands, environment variables, <code>.env</code> interpolation, short TCP port mappings, named volumes, relative bind mounts and bridge networks. Health checks, restart policies and startup dependencies are also available.</p>
-  <p>Use a single file. Private registries, merging multiple files, privileged mode and completed-job dependencies are unsupported. Some images require a different user or elevated privileges. Locker reports unsupported settings during parsing.</p>
-  <p>${source('docs/compose.md','Supported fields and limitations')} · ${source('docs/compatibility.md','Bind mounts, builds and environment files')}</p>`,'yaml docker-compose dockerfile env_file migration compatibility')
+  <p>Use a single file. Private registries, merging multiple files, privileged mode and completed-job dependencies are unsupported. Some images require a different user or elevated privileges. Locker reports unsupported settings during parsing.</p>`,'yaml docker-compose dockerfile env_file migration compatibility')
 page(1,'networking','Networking','Connect services',
   'Publish a port to reach a service from the host. Other services in your project can use its name and internal port.',
   `<h2>Publish a TCP port</h2>${snippet(sample,'toml')}
   <p>The left port belongs to the host. The right port belongs to the service. To open <code>localhost:9000</code> instead, use <code>"9000:8080"</code>. Local publications bind to loopback.</p>
   <h2>Keep traffic private</h2><p>By default, native services share a private loopback network. They can reach one another by name and need distinct internal ports. A database used only by your app needs no host port.</p>
-  <h2>Allow outbound access</h2><p>Add <code>egress = true</code> under the service that needs to go online. This switches the project to separate network namespaces with a bridge and DNS. Compose enables outbound access on its default network. A service on a bridge should listen on <code>0.0.0.0</code> or its network interface.</p>
-  <p>${source('docs/outbound.md','Outbound access and DNS')}</p>`,'ports dns localhost bridge egress outbound aliases')
+  <h2>Allow outbound access</h2><p>Add <code>egress = true</code> under the service that needs to go online. This switches the project to separate network namespaces with a bridge and DNS. Compose enables outbound access on its default network. A service on a bridge should listen on <code>0.0.0.0</code> or its network interface.</p>`,'ports dns localhost bridge egress outbound aliases')
 page(1,'volumes','Volumes','Keep your data',
   'Files in a service’s private writable layer disappear when Locker replaces that service. Use a named volume for data that should survive.',
   `<h2>Give Redis a volume</h2>${snippet(`[cache]
@@ -148,13 +153,12 @@ volumes = ["records:/data"]`,'toml')}
   <p>Locker mounts the project’s <code>records</code> volume at <code>/data</code>. Restart the project using the same name to reconnect the volume.</p>
   ${snippet('locker up\nlocker down\nlocker up')}
   <h2>Mount a local directory</h2><p>For local development, create a directory such as <code>public</code> beside your file. Mount it read-only with <code>volumes = ["./public:/srv:ro"]</code>. Changes in the directory appear directly in the service.</p>
-  <p>Keep backups separately. Removing the runtime guest can delete its volumes. ${source('docs/projects.md','Project storage and limits')}</p>`,'persistent data bind mount storage redis')
+  <p>Keep backups separately. Removing the runtime guest can delete its volumes.</p>`,'persistent data bind mount storage redis')
 page(1,'clusters','Clusters','Scale a service',
   'Run several replicas on one machine or use Desktop to place services across a native Locker cluster.',
   `<h2>Share one port</h2>${snippet(sample+'\nreplicas = 3\nrolling = true','toml')}
   <p>Run <code>locker up</code>, then <code>locker ps</code>. Change the count to four and run <code>locker preview</code> to see the scaling plan. Apply it with <code>locker up</code>.</p>
   <h2>Roll out changes</h2><p>Locker checks replacement workers before retiring old ones. Add a health check that tests application readiness. Leave enough capacity for both versions to overlap. Replicas accept read-only mounts. Keep shared writes in a separate service.</p>
-  <p>${source('docs/replicas.md','Replica configuration and recovery')}</p>
   <h2 id="remotes">Across machines with Remotes</h2>
   <p>Use <a href="../desktop/#remotes">Locker Desktop ${desktopVersion}</a> and its bundled CLI on the operator machine. Enroll at least three Linux nodes with matching versions. The standalone CLI channel remains on 0.2.2 for local projects.</p>
   <p>For each machine, use a regular Linux account with a verified OpenSSH alias and batch login. Give every node a stable address reachable from the operator and all other nodes. Desktop can install the signed packages during enrollment. For manual setup, download the archive and signature for the machine’s processor.</p>
@@ -162,10 +166,10 @@ page(1,'clusters','Clusters','Scale a service',
     const url=`${repo}/releases/download/v${desktopVersion}/locker-node-${desktopVersion}-linux-${cpu}.tgz`
     return `<p><a href="${url}">${label} node archive</a> · <a href="${url}.sig">Signature</a></p>`
   }).join('')}
-  <p>${source('docs/native-fleet.md#1-prepare-three-nodes-and-an-operator','Verify and unpack each archive')}. For a manual installation, check that <code>~/.local/bin/locker --version</code> matches Desktop.</p>
+  <p><a href="../desktop/#verify">Verify each archive</a> before you unpack it. For a manual installation, check that <code>~/.local/bin/locker --version</code> matches Desktop.</p>
   <h2>Start a cluster</h2>
   <p>Choose <strong>Remotes → Create cluster</strong>. Select a trusted <code>locker.toml</code> with matching <code>[cluster.nodes]</code> and <code>[cluster.peers]</code> sections. Review the names, slots and addresses. Create the credentials and back up the private operator folder. To reconnect to an existing cluster, choose <strong>Import cluster</strong> and select <code>operator.locker-id</code>.</p>
-  <p>Match each node to its SSH alias. Review the destinations, leave <strong>Install signed Locker packages where missing</strong> checked and choose <strong>Send tickets and start</strong>. Each machine gets its own ticket. Once the cluster has a leader and a majority, choose <strong>Deploy project</strong> and review the same file. Use <strong>Runtime → Start at boot</strong> for automatic startup or <strong>Start nodes</strong> with the original aliases for a manual restart. ${source('docs/desktop-operations.md','Setup guide and example project')}</p>
+  <p>Match each node to its SSH alias. Review the destinations, leave <strong>Install signed Locker packages where missing</strong> checked and choose <strong>Send tickets and start</strong>. Each machine gets its own ticket. Once the cluster has a leader and a majority, choose <strong>Deploy project</strong> and review the same file. Use <strong>Runtime → Start at boot</strong> for automatic startup or <strong>Start nodes</strong> with the original aliases for a manual restart.</p>
   <img class="remote-example" loading="lazy" src="../../assets/remotes.webp" width="2120" height="1272" alt="The Nodes view of a sample Locker cluster with three online voters and their assigned replicas.">
   <h2 id="runtime">Upgrade a cluster</h2>
   <p>Choose <strong>Runtime → Review upgrade</strong>. Check that every voter is online, storage is healthy and each service has ready replicas on at least two nodes. Use redundant ingress or <code>locker fleet forward</code>. Single-writer services need a maintenance window.</p>
@@ -177,7 +181,6 @@ page(1,'clusters','Clusters','Scale a service',
   <p>Open <strong>Remotes</strong>, choose the cluster and select <strong>Storage</strong>. If a disk is slow, a spare node can save a write while the original owner catches up. In ${desktopVersion}, Locker checks each delayed block as it arrives. A replica counts as verified only when it has all the data needed for the reported version.</p>
   <p>To get the fix across your cluster, <a href="#runtime">upgrade every Linux voter</a>. If the count stays low, check the affected node’s connection and free space.</p>
   <p><strong>Storage</strong> compares verified copies with the number required. Check the writer, warm standbys, snapshots and free disk space. Use <strong>Check &amp; repair</strong> to scan all storage owners and repair damaged blocks from healthy copies. Select a node to follow repair progress. <a href="../desktop/#recovery">Schedule backups and restore a volume</a>.</p>
-  <p>${source('docs/storage-resilience.md#late-writes-during-a-scrub','How verification works and how we tested it')}</p>
   <h2>Change the roster</h2>
   <p>After the first deployment, use <strong>Nodes → Add node</strong> to review and apply an invitation. Choose <strong>Start nodes</strong> to bring the new machine online. To remove a node, select its name and choose <strong>Preview removal</strong>. Check where its replicas will move. Keep at least three voters. Leave the view open while Desktop finishes cleanup. Copy roster changes into your local file before deploying it again.</p>
   <h2>Inspect a replica</h2>
@@ -185,12 +188,11 @@ page(1,'clusters','Clusters','Scale a service',
   <h2>Scale or update a cluster</h2>
   <p>In <strong>Services</strong>, choose <strong>Scale</strong> for a stateless service and enter the new count. Choose <strong>Preview placement</strong> to check which replicas will move, start or stop. Applying changes the live count. Edit <code>locker.toml</code> to keep it on the next deployment. Adjust autoscaling bounds in the file. Volume writers stay at one replica.</p>
   <p>For later updates, choose <strong>Deploy project</strong>. Use a trusted <code>locker.toml</code> in a directory named for the enrolled project. The preview sends the resolved workload and its files to the leader. Review the placements and membership changes, then choose <strong>Apply changes</strong>.</p>
-  <p>Follow <strong>Rollout</strong> until all replicas are ready. During an eligible update, <strong>Roll back</strong> restores the previous service revision. Volume writers can briefly restart and keep the latest data. Replaced containers lose their writable layers. ${source('docs/desktop-remotes.md','Remotes guide')}</p>`,'remotes cluster nodes fleet operator failover replicated storage rollback load balancing rolling updates replicas scaling')
+  <p>Follow <strong>Rollout</strong> until all replicas are ready. During an eligible update, <strong>Roll back</strong> restores the previous service revision. Volume writers can briefly restart and keep the latest data. Replaced containers lose their writable layers.</p>`,'remotes cluster nodes fleet operator failover replicated storage rollback load balancing rolling updates replicas scaling')
 page(2,'manifest','locker.toml','The Locker file',
   'Each top-level service table names a process to run. Use an image or describe a build. All paths are relative to the project directory.',
   `${snippet(sample+'\nmemory_mb = 128\ncpus = 0.5\npids = 64\nrestart = "unless-stopped"','toml')}
-  <h2>Service fields</h2><dl><dt>image / build</dt><dd>A public image reference, a Dockerfile context or a native <a href="../build/">build table</a>.</dd><dt>command / env</dt><dd>An array of process arguments and a table of environment strings. Native TOML strings are literal.</dd><dt>ports / volumes</dt><dd>Lists of host-to-service port mappings and volume-to-path mappings. Use <code>:ro</code> for a read-only mount.</dd><dt>after / wait_healthy</dt><dd>Start after named services, or wait for them to pass their health checks.</dd><dt>memory_mb / cpus / pids</dt><dd>Per-replica memory in MiB, CPU budget and process limit.</dd><dt>replicas / rolling</dt><dd>Request 1–64 workers on one host. Enable rolling updates to check replacements first, even at one worker.</dd></dl>
-  <p>${source('docs/workloads.md','Native workload reference')}</p>`,'manifest syntax configuration memory resource limits healthcheck restart')
+  <h2>Service fields</h2><dl><dt>image / build</dt><dd>A public image reference, a Dockerfile context or a native <a href="../build/">build table</a>.</dd><dt>command / env</dt><dd>An array of process arguments and a table of environment strings. Native TOML strings are literal.</dd><dt>ports / volumes</dt><dd>Lists of host-to-service port mappings and volume-to-path mappings. Use <code>:ro</code> for a read-only mount.</dd><dt>after / wait_healthy</dt><dd>Start after named services, or wait for them to pass their health checks.</dd><dt>memory_mb / cpus / pids</dt><dd>Per-replica memory in MiB, CPU budget and process limit.</dd><dt>replicas / rolling</dt><dd>Request 1–64 workers on one host. Enable rolling updates to check replacements first, even at one worker.</dd></dl>`,'manifest syntax configuration memory resource limits healthcheck restart')
 page(2,'cli','CLI commands','CLI commands',
   'Run these commands in the directory containing your project file. Use a consistent project name across commands.',
   `<h2>Plan and launch</h2>${snippet('locker plan\nlocker preview\nlocker up')}

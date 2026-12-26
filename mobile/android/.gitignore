@@ -1,0 +1,8 @@
+# Written by ../build-core.ps1 from the Rust core.
+/app/src/main/jniLibs/
+/app/src/main/java/wiki/locker/remote/core/
+.gradle/
+build/
+local.properties
+*.jks
+*.keystore

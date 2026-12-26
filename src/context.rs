@@ -212,7 +212,7 @@ pub fn build(
 ) -> Result<()> {
     let request = encode(dir, build, tag, no_cache)?;
     let budget = budget()?;
-    let mut child = linux_command(PROJECT, false)
+    let mut child = linux_command(PROJECT, false)?
         .args(["build", pull.to_possible_value().unwrap().get_name()])
         .arg(budget.to_string())
         .stdin(Stdio::piped())

@@ -2,6 +2,8 @@
 //! and file paths are scoped to a specific inspected guest launch.
 #[path = "remote.rs"]
 mod remote;
+#[path = "setup.rs"]
+mod setup;
 #[path = "terminal.rs"]
 mod terminal;
 use anyhow::{Context, Result, bail, ensure};
@@ -46,6 +48,7 @@ enum Op {
     Cancelrollout,
     Hostservice,
     Init,
+    Finishsetup,
     Pick,
     Select,
     Forget,
@@ -442,9 +445,11 @@ impl Bridge {
                     .collect::<Vec<_>>();
                 let remote = matches!(args.as_slice(),[file] if remote::operator_path(&env::current_dir()?.join(file)));
                 return Ok(
-                    json!({"paths":self.paths, "overview":args.len()!=1 && self.paths.len()!=1,"remote":remote}),
+                    json!({"paths":self.paths, "overview":args.len()!=1 && self.paths.len()!=1,"remote":remote,
+                    "setup":setup::waiting(&self.cli)}),
                 );
             }
+            Finishsetup => return Ok(json!({"setup":setup::finish(&self.cli)?})),
             Catalog => {
                 let mut args = vec!["local", "list"];
                 for path in &self.paths {

@@ -21,7 +21,7 @@ function remoteBytes(n) {
 }
 function remoteList() {
   const profiles=remote.list?.profiles || [];
-  if (!profiles.length) return `<div class="remote-empty"><img src="assets/mail.webp" alt=""><div>
+  if (!profiles.length) return `<div class="remote-empty"><img src="assets/pip-plug-in.webp" alt=""><div>
     <h2>Where’s your crew?</h2>
     <p>Create a cluster from locker.toml, import an existing operator file or add a Linux machine by SSH alias.</p>
     <p>Use Runtime to install Locker and choose which connections receive daily updates.</p></div></div>`;

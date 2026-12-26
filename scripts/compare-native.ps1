@@ -2,8 +2,8 @@
 # Compare the retained last source-edit snapshots on the same Locker disk.
 [CmdletBinding()]
 param(
-    [string]$Baseline = "$PSScriptRoot\..\docs\benchmarks\phase-4.9.json",
-    [string]$Candidate = "$PSScriptRoot\..\docs\benchmarks\phase-4.10.json"
+    [Parameter(Mandatory)][string]$Baseline,
+    [Parameter(Mandatory)][string]$Candidate
 )
 $ErrorActionPreference='Stop'
 $before = @(Get-Content -LiteralPath $Baseline -Raw | ConvertFrom-Json | ForEach-Object { $_ })

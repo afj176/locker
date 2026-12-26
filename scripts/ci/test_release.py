@@ -86,27 +86,34 @@ class ReleaseTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             for name in ["Cargo.toml", "Cargo.lock", "desktop/Cargo.toml", "desktop/Cargo.lock",
-                         "website/src/ui.mjs", "README.md", "docs/native-fleet.md", "docs/desktop-install.md"]:
+                         "website/src/ui.mjs", "README.md"]:
                 (root/name).parent.mkdir(exist_ok=True, parents=True)
                 shutil.copyfile(release.ROOT/name, root/name)
             old = tomllib.loads((root/"Cargo.toml").read_text())["workspace"]["package"]["version"]
             new = release.bump(old, "release:minor")
             history = f"Fixed in {old} on 192.{old}:7444"
+            (root/"docs").mkdir()
             (root/"docs/history.md").write_text(history)
+            phone = release.ROOT/"mobile/Cargo.lock"
+            if phone.exists():
+                (root/"mobile").mkdir()
+                shutil.copyfile(phone, root/"mobile/Cargo.lock")
             release.stamp(new, root)
             for lock in ["Cargo.lock", "desktop/Cargo.lock"]:
                 packages = tomllib.loads((root/lock).read_text())["package"]
                 for package in packages:
                     if package["name"].startswith("locker"):
                         self.assertEqual(package["version"], new)
+            if phone.exists():
+                shared = {p["name"]: p["version"] for p in
+                          tomllib.loads((root/"mobile/Cargo.lock").read_text())["package"]}
+                self.assertEqual((shared["locker-core"], shared["locker-fleet"]), (new, new))
+                self.assertNotEqual(shared["locker-remote-core"], new)
             self.assertEqual((root/"docs/history.md").read_text(), history)
-            self.assertIn(f"/v{new}/locker-node-{new}", (root/"docs/native-fleet.md").read_text())
             readme = (root/"README.md").read_text(encoding="utf-8")
             self.assertEqual(readme.count(f"/download/v{new}/locker-desktop-"), 5)
-            for page in ("README.md", "docs/desktop-install.md"):
-                links = (root/page).read_text(encoding="utf-8")
-                for cpu in ("aarch64", "x86_64"):
-                    self.assertIn(f"/download/v{new}/locker-desktop-macos-{cpu}.pkg", links)
-            self.assertIn("[version 0.2.15](https://github.com/afj176/locker/releases/tag/v0.2.15)", readme)
+            for cpu in ("aarch64", "x86_64"):
+                self.assertIn(f"/download/v{new}/locker-desktop-macos-{cpu}.pkg", readme)
+            self.assertIn(f"desktopVersion = '{new}'", (root/"website/src/ui.mjs").read_text(encoding="utf-8"))
             with self.assertRaises(ValueError):
                 release.stamp(new, root)

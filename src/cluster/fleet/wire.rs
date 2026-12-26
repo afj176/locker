@@ -6,8 +6,10 @@ use protobuf::Message as _;
 use raft::eraftpb::Message;
 use state::{Health, Shared, Task};
 use std::sync::atomic::{AtomicUsize, Ordering};
+#[cfg(target_os = "linux")]
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::{
-    io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, copy_bidirectional},
+    io::{AsyncReadExt, AsyncWriteExt, copy_bidirectional},
     net::{TcpListener, TcpStream},
     sync::{Semaphore, mpsc, oneshot},
     time::{sleep, timeout},
@@ -15,7 +17,7 @@ use tokio::{
 
 const RAFT: u8 = 1;
 const REPORT: u8 = 2;
-const API: u8 = 3;
+
 const OPEN: u8 = 4;
 const DISK: u8 = 5;
 const PUSH: u8 = 6;
@@ -25,8 +27,7 @@ const RETRY_DISK: u8 = 9;
 const TOOLS: u8 = 10;
 mod tools;
 pub(super) use tools::operator as replica_tools;
-const LIMIT: usize = 24 * 1024 * 1024;
-const DEADLINE: Duration = Duration::from_secs(6);
+
 
 // A report from B only proves B -> A. B must echo a recent challenge
 // sent on A's independent outbound stream before it counts towards health.
@@ -73,50 +74,11 @@ pub(super) enum Event {
     Client(Box<Request>, oneshot::Sender<Reply>),
 }
 
-async fn send<W: AsyncWrite + Unpin>(w: &mut W, kind: u8, data: &[u8]) -> Result<()> {
-    ensure!(data.len() <= LIMIT, "oversized fleet frame");
-    let mut header = [0; 5];
-    header[0] = kind;
-    header[1..].copy_from_slice(&(data.len() as u32).to_be_bytes());
-    if data.len() <= 16 * 1024 - 5 {
-        let mut frame = Vec::with_capacity(5 + data.len());
-        frame.extend(header);
-        frame.extend(data);
-        w.write_all(&frame).await?;
-    } else {
-        w.write_all(&header).await?;
-        w.write_all(data).await?;
-    }
-    w.flush().await?;
-    Ok(())
-}
-async fn read<R: AsyncRead + Unpin>(r: &mut R) -> Result<(u8, Vec<u8>)> {
-    let kind = r.read_u8().await?;
-    let n = r.read_u32().await? as usize;
-    ensure!(n <= LIMIT, "oversized fleet frame");
-    let mut bytes = vec![0; n];
-    r.read_exact(&mut bytes).await?;
-    Ok((kind, bytes))
-}
-
-pub(super) async fn admin(t: &Transport, node: &str, req: &Request) -> Result<Reply> {
-    timeout(DEADLINE, async {
-        let mut tls = timeout(Duration::from_millis(1200), t.connect(node)).await??;
-        send(&mut tls, API, &serde_json::to_vec(req)?).await?;
-        let (kind, data) = match read(&mut tls).await {
-            Ok(frame) => frame,
-            // A lost reply may hide a committed debit. Never resubmit it
-            // through a new leader, even if the first connection failed.
-            Err(_) if matches!(req, Request::Coordinate(_)) => {
-                return Ok(Reply::Error("gateway decision unknown".into()));
-            }
-            Err(e) => return Err(e),
-        };
-        ensure!(kind == API, "invalid admin reply");
-        Ok(serde_json::from_slice(&data)?)
-    })
-    .await?
-}
+// Operators and phones frame requests the same way, so the frame itself, the
+// operator's request and its limits are in the `locker-fleet` crate.
+#[cfg(any(test, target_os = "linux"))]
+pub(super) use locker_fleet::admin;
+use locker_fleet::wire::{API, DEADLINE, read, send};
 
 pub(super) type Outgoing = BTreeMap<u64, mpsc::Sender<Message>>;
 pub(super) fn links(t: &Arc<Transport>, shared: &Shared) -> Outgoing {
@@ -605,8 +567,7 @@ pub(super) async fn exchange(
 
 // Keep data connections separate from heartbeats. Return only completed
 // exchanges to the pool so cancellation cannot desynchronize a frame.
-type Stream = tokio_rustls::client::TlsStream<TcpStream>;
-pub(super) type Pool = std::sync::Mutex<BTreeMap<(u64, u8), (Instant, Stream)>>;
+
 async fn rpc(t: &Transport, n: &str, kind: u8, body: &[u8]) -> Result<Vec<u8>> {
     let id = t.number(n);
     ensure!(id > 0, "unknown storage peer");

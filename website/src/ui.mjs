@@ -44,7 +44,7 @@ export function examples(compact = false) {
       `<div class="step"><span>01</span><div><h2>Create a <code>${file}</code> file</h2>${snippet(text, id)}</div></div>`]
   ), 'Project format', compact)
 }
-export const desktopVersion = '0.2.16'
+export const desktopVersion = '0.2.17'
 const platforms = [
   ['windows', 'Windows', 'exe', [['x86_64','x64']]],
   ['macos', 'macOS', 'pkg', [['aarch64','Apple silicon'],['x86_64','Intel']]],
@@ -92,5 +92,7 @@ export function home() {
         ${examples(true)}
       </section>
     </main>
-    <footer><a href="./docs/examples/">Explore examples ${icon('arrow-right')}</a><a href="${repo}/releases/latest">Latest release</a></footer>`
+    <footer><a href="./docs/examples/">Explore examples ${icon('arrow-right')}</a>
+      <img class="bye" src="./assets/pip-wave.webp" width="480" height="480" alt="Pip waving" loading="lazy">
+      <a href="${repo}/releases/latest">Latest release</a></footer>`
 }

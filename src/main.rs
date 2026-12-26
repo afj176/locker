@@ -696,7 +696,7 @@ fn update(
             print!("{report}");
             return Ok(0);
         }
-        let mut cmd = linux_command(PROJECT, true);
+        let mut cmd = linux_command(PROJECT, true)?;
         #[cfg(windows)]
         let link = direct::Pending::prepare(&bundle.project, &busy);
         #[cfg(windows)]
@@ -862,7 +862,7 @@ fn manage(
 }
 
 fn query(args: &[&str], request: &[u8]) -> Result<Vec<u8>> {
-    let mut child = linux_command(PROJECT, false)
+    let mut child = linux_command(PROJECT, false)?
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -874,10 +874,48 @@ fn query(args: &[&str], request: &[u8]) -> Result<Vec<u8>> {
     Ok(result.stdout)
 }
 
-fn linux_command(program: &str, bootstrap: bool) -> Command {
+/// Windows setup can install Locker before WSL2 is ready. It leaves a note
+/// and a copy of itself. The first command that needs the runtime, run by a
+/// person, finishes the job. A program that calls Locker is told to ask one.
+#[cfg(windows)]
+fn runtime_ready() -> Result<()> {
+    use std::io::IsTerminal;
+    let exe = std::env::current_exe()?;
+    let Some(base) = exe.parent().and_then(Path::parent) else {
+        return Ok(());
+    };
+    let note = base.join("runtime-pending");
+    if !note.is_file() {
+        return Ok(());
+    }
+    let setup = base.join("finish-setup.exe");
+    ensure!(
+        setup.is_file(),
+        "Locker's runtime is not set up. Run the Locker installer again"
+    );
+    ensure!(
+        std::io::stdin().is_terminal() && std::io::stderr().is_terminal(),
+        "Locker's runtime is not set up yet. Open Locker Desktop, or run locker in a terminal, to finish"
+    );
+    eprintln!("Finishing Locker setup. Windows may ask for administrator approval.");
+    let done = Command::new(&setup)
+        .arg("--finish")
+        .status()
+        .context("could not start Locker setup")?;
+    ensure!(done.success(), "Locker setup did not finish");
+    ensure!(
+        !note.is_file(),
+        "Restart Windows to finish turning on WSL2, then run this command again"
+    );
+    let _ = std::fs::remove_file(setup);
+    Ok(())
+}
+
+fn linux_command(program: &str, bootstrap: bool) -> Result<Command> {
     // Do not route the user's arguments through PowerShell, cmd, or a Linux shell.
     #[cfg(windows)]
     {
+        runtime_ready()?;
         let mut wsl = Command::new("wsl.exe");
         let packaged = format!(
             "/opt/locker/releases/{}/{}",
@@ -901,7 +939,7 @@ fn linux_command(program: &str, bootstrap: bool) -> Command {
             "--exec",
             program,
         ]);
-        wsl
+        Ok(wsl)
     }
     #[cfg(not(windows))]
     {
@@ -930,20 +968,20 @@ fn linux_command(program: &str, bootstrap: bool) -> Command {
                 r#"exec "$HOME/.local/share/locker/current/$0" "$@""#,
             ])
             .arg(name);
-            vm
+            Ok(vm)
         }
         #[cfg(not(target_os = "macos"))]
         {
             let path = std::env::current_exe()
                 .expect("installed Locker CLI")
                 .with_file_name(name);
-            Command::new(path)
+            Ok(Command::new(path))
         }
     }
 }
 
 fn launch(program: &str, command: &[OsString]) -> Result<u8> {
-    let mut runtime = linux_command(program, false);
+    let mut runtime = linux_command(program, false)?;
     runtime.args(command);
     #[cfg(unix)]
     {

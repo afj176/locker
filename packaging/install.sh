@@ -33,6 +33,26 @@ version='@VERSION@'
 if [ -f "$base/release-floor" ]; then
     awk -v v="$version" 'BEGIN {split(v,n,"[.]")} {if (split($0,o,"[.]")!=3) exit 1; for(i=1;i<=3;i++){if(n[i]+0<o[i]+0) exit 1; if(n[i]+0>o[i]+0) exit 0}}' "$base/release-floor" || fail "Refusing to downgrade"
 fi
+# Dress the progress up only for a person at a terminal. Pipes, logs and the
+# macOS package keep the plain lines.
+pretty=0; tick='*'; tint=''; soft=''; plain=''
+if [ -t 1 ] && [ "${TERM:-dumb}" != dumb ]; then
+    pretty=1
+    case "${LC_ALL:-${LC_CTYPE:-${LANG-}}}" in *[Uu][Tt][Ff]-8*|*[Uu][Tt][Ff]8*) tick=$(printf '\342\234\223') ;; esac
+    if [ -z "${NO_COLOR-}" ]; then
+        case "${COLORTERM-}" in
+            truecolor|24bit) tint=$(printf '\033[38;2;98;228;178m') ;;
+            *) tint=$(printf '\033[38;5;79m') ;;
+        esac
+        soft=$(printf '\033[2m'); plain=$(printf '\033[0m')
+    fi
+    name=Locker
+    if [ "$desktop" = 1 ]; then name='Locker Desktop'; fi
+    printf '\n  %s%s%s %s\n  %sTiny crew. Real containers.%s\n\n' "$tint" "$name" "$plain" "$version" "$soft" "$plain"
+fi
+step() { [ "$pretty" = 0 ] || printf '  %s%s%s %s\n' "$tint" "$tick" "$plain" "$1"; }
+say() { if [ "$pretty" = 1 ]; then step "$1"; else echo "$1"; fi; }
+hint() { if [ "$pretty" = 1 ]; then printf '\n  %s\n' "$1"; else echo "$1"; fi; }
 bin="$HOME/.local/bin"
 cli="$bin/locker"
 if [ "$desktop" = 1 ]; then
@@ -81,6 +101,7 @@ line=$(LC_ALL=C awk '/^__LOCKER_PAYLOAD__$/ {print NR+1; exit}' "$0")
 [ -n "$line" ] || fail "Missing installer payload"
 tail -n "+$line" "$0" > "$tmp/payload.tgz"
 [ "$(digest "$tmp/payload.tgz")" = "$id" ] || fail "Installer checksum mismatch"
+step "Verified the download"
 if [ ! -x "$release/locker" ]; then
     mkdir "$tmp/release"
     tar -xzf "$tmp/payload.tgz" -C "$tmp/release"
@@ -108,7 +129,7 @@ ENTRY
         fi
         cpu=$(uname -m)
         url="https://github.com/lima-vm/lima/releases/download/v2.3.2/lima-2.3.2-Darwin-$cpu.tar.gz"
-        echo "Fetching Lima for the private Linux guest..."
+        say "Fetching Lima for the private Linux guest..."
         curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 "$url" -o "$tmp/lima.tgz"
         [ "$(digest "$tmp/lima.tgz")" = '@LIMA@' ] || fail "Lima checksum mismatch"
         mkdir "$tmp/release/lima"
@@ -122,6 +143,7 @@ ENTRY
         mv "$tmp/release" "$release"
     fi
 fi
+step "Unpacked this release"
 if [ '@OS@' = macos ]; then
     export LIMA_HOME="$HOME/.locker/lima"
     vm="$release/lima/bin/limactl"
@@ -143,9 +165,11 @@ if [ '@OS@' = macos ]; then
         ln -s "$base/releases/$1" "$base/.current-$$"
         mv -Tf "$base/.current-$$" "$base/current"
     ' locker "$id" < "$release/linux.tgz"
+    step "Private Linux guest is up"
 fi
 "$release/locker" run --builtin true ||
     fail "Isolation check failed. Check unprivileged user namespaces and the kernel mount policy."
+step "Isolation check passed"
 if [ "$desktop" = 1 ]; then
     mkdir -p "$(dirname "$app")" "$(dirname "$menu")"
     if [ '@OS@' = linux ]; then
@@ -189,14 +213,14 @@ if [ '@OS@' = macos ]; then
     ' locker "$id" </dev/null || echo "Keeping old guest versions for a later update." >&2
 fi
 if [ "${LOCKER_VERIFIED_INSTALL-}" != 1 ]; then "$cli" __locker_register; fi
-echo "Installed $cli"
+say "Installed $cli"
 if [ "$launch" = 1 ]; then
     if [ '@OS@' = macos ]; then open "$app"
     elif [ -n "${DISPLAY-}${WAYLAND_DISPLAY-}" ]; then "$app" </dev/null >/dev/null 2>&1 &
-    else echo "Start Locker Desktop from the application menu when you sign in."
+    else hint "Start Locker Desktop from the application menu when you sign in."
     fi
 fi
-case ":$PATH:" in *":$bin:"*) ;; *) echo 'For short commands, run export PATH="$HOME/.local/bin:$PATH"' ;; esac
+case ":$PATH:" in *":$bin:"*) ;; *) hint 'For short commands, run export PATH="$HOME/.local/bin:$PATH"' ;; esac
 case "$mode" in
     --install-only) ;;
     --demo)

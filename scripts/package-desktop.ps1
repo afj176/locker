@@ -104,7 +104,9 @@ try {
     $env:LOCKER_DESKTOP_LICENSES="$root\target\desktop-licenses.txt"
     if (!$RepackSignedWindows) { python scripts/desktop-notices.py }
     $setup="$dist\locker-desktop-windows-x86_64.exe"
-    rustc --edition=2024 --cfg desktop -C opt-level=s -C target-feature=+crt-static -C strip=symbols -C "link-arg=$env:LOCKER_WINDOWS_RES" packaging/windows.rs -o $setup
+    # The manifest lets Explorer open the setup window without a console behind it.
+    rustc --edition=2024 --cfg desktop -C opt-level=s -C target-feature=+crt-static -C strip=symbols -C "link-arg=$env:LOCKER_WINDOWS_RES" `
+        -C link-arg=/MANIFEST:EMBED -C "link-arg=/MANIFESTINPUT:$root\packaging\desktop\setup.manifest" packaging/windows.rs -o $setup
     Set-LockerPublisherSignature $setup
     if ($WindowsRehearsal) {
         python scripts/check-desktop.py $desktopVersion --windows-only

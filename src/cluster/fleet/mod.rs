@@ -30,7 +30,7 @@ mod wire;
 mod worker;
 use super::{Cluster, Deployment, Placement, Project, Row, Slot, report, slots};
 use anyhow::{Context, Result, bail, ensure};
-use identity::Transport;
+use identity::{Invite, Transport};
 use locker_core::Bundle;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -43,11 +43,10 @@ use std::{
 };
 use tokio::net::TcpListener;
 
+use locker_fleet::{contact, digest};
+use membership::Members;
+
 const STALE: Duration = Duration::from_secs(3);
-fn digest(bytes: &[u8]) -> String {
-    use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-    URL_SAFE_NO_PAD.encode(ring::digest::digest(&ring::digest::SHA256, bytes))
-}
 
 #[derive(clap::Subcommand)]
 pub(crate) enum Fleet {
@@ -503,33 +502,29 @@ fn request_id() -> Result<String> {
     Ok(digest(&bytes))
 }
 
-async fn contact(t: &Transport, req: &Request, preferred: &mut Option<String>) -> Result<Reply> {
-    let start = Instant::now();
-    let mut last = "no elected leader".to_string();
-    while start.elapsed() < Duration::from_secs(15) {
-        let roster = t.directory();
-        let mut names: Vec<_> = roster.voters().collect();
-        names.sort_by_key(|n| Some(*n) != preferred.as_ref());
-        for n in names {
-            match wire::admin(t, n, req).await {
-                Ok(Reply::Redirect(leader)) => {
-                    *preferred = leader;
-                }
-                Ok(Reply::Error(s)) if s == "no live majority" => last = s,
-                Ok(Reply::Error(s)) => bail!(s),
-                Ok(r) => {
-                    if let Reply::Status { roster, .. } | Reply::Dashboard { roster, .. } = &r {
-                        t.install(roster.clone())?;
-                    }
-                    *preferred = Some(n.clone());
-                    return Ok(r);
-                }
-                Err(e) => last = format!("{n}: {e:#}"),
-            }
-        }
-        tokio::time::sleep(Duration::from_millis(220)).await;
+// The loop that finds the leader is `locker_fleet::contact`. It needs to know
+// this much about the full set of requests and replies.
+impl locker_fleet::Ask for Request {
+    type Reply = Reply;
+    // A lost reply may hide a committed debit.
+    fn lost(&self) -> Option<Reply> {
+        matches!(self, Request::Coordinate(_))
+            .then(|| Reply::Error("gateway decision unknown".into()))
     }
-    bail!("cluster unavailable. {last}")
+}
+
+impl locker_fleet::Answer for Reply {
+    fn outcome(&self) -> locker_fleet::Outcome {
+        use locker_fleet::Outcome;
+        match self {
+            Reply::Redirect(leader) => Outcome::Redirect(leader.clone()),
+            Reply::Error(reason) => Outcome::Refused(reason.clone()),
+            Reply::Status { roster, .. } | Reply::Dashboard { roster, .. } => {
+                Outcome::Done(Some(roster.clone()))
+            }
+            _ => Outcome::Done(None),
+        }
+    }
 }
 
 fn execute(t: &Transport, req: Request) -> Result<u8> {

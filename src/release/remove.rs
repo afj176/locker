@@ -44,6 +44,23 @@ pub(super) fn desktop(paths: &Layout) -> Result<()> {
     for file in ["desktop.sha256", "shortcut.sha256"] {
         let _ = fs::remove_file(paths.base.join(file));
     }
+    // Setup lists the app under Installed apps. Older releases wrote no entry.
+    {
+        use std::os::windows::process::CommandExt;
+        let windows = std::env::var_os("SystemRoot").context("missing Windows directory")?;
+        let reg = std::path::PathBuf::from(windows).join(r"System32\reg.exe");
+        let _ = std::process::Command::new(reg)
+            .args([
+                "delete",
+                r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\LockerDesktop",
+                "/f",
+            ])
+            .creation_flags(0x08000000)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+    }
     Ok(())
 }
 
@@ -131,6 +148,10 @@ pub(super) fn installed(paths: &Layout) -> Result<()> {
         {
             let _ = fs::remove_file(entry.path());
         }
+    }
+    // Setup leaves these when it installs Locker before WSL2 is ready.
+    for file in ["runtime-pending", "finish-setup.exe", "finish-setup.lock"] {
+        let _ = fs::remove_file(paths.base.join(file));
     }
     // A live Windows port forwarder can still have this executable mapped.
     // Move it out of PATH and defer deletion until the last mapping closes.

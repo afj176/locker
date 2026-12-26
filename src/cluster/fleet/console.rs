@@ -266,18 +266,14 @@ pub(super) fn snapshot(s: &Data, roster: &Roster, t: &Transport, problem: Option
         "services":services,"tasks":tasks,"volumes":s.disks.len()})
 }
 
-async fn query(t: &Transport, req: &Request, leader: &mut Option<String>) -> Result<Reply> {
-    tokio::time::timeout(Duration::from_secs(8),contact(t,req,leader)).await
-        .context("No response from a majority. Check connectivity and that the nodes support fleet console.")?
-}
+// Reading a cluster is shared with the phone apps. Changing one is not.
+use locker_fleet::console::{Reports, info, query, read};
 
 async fn run_connected(t: &Transport, options: Options) -> Result<Value> {
     let mut leader = None;
     let project = &t.id.project;
     if options.identity_info {
-        return Ok(
-            json!({"version":1,"project":project,"pin":t.operator_pin(),"peers":t.directory().addresses(),"serials":t.directory().members.iter().map(|(n,p)|(n,p.id)).collect::<BTreeMap<_,_>>()}),
-        );
+        return Ok(info(t));
     }
     if let Some(expect) = options.cancel {
         ensure!(
@@ -329,31 +325,11 @@ async fn run_connected(t: &Transport, options: Options) -> Result<Value> {
         }
     } else {
         ensure!(options.expect.is_none(), "Select a change to submit");
-        let request = if options.traffic {
-            Request::TrafficDashboard
-        } else {
-            Request::Dashboard
+        let reports = Reports {
+            storage: options.storage,
+            traffic: options.traffic,
         };
-        let Reply::Dashboard { mut data, .. } = query(t, &request, &mut leader).await? else {
-            bail!("Unexpected dashboard reply")
-        };
-        ensure!(
-            data["project"] == *project && data["version"] == 1,
-            "Wrong fleet or console version"
-        );
-        if options.storage {
-            let Reply::Text(body) = query(t, &Request::Storage { json: true }, &mut leader).await?
-            else {
-                bail!("Unexpected storage reply")
-            };
-            let view: Value = serde_json::from_str(&body)?;
-            ensure!(
-                data["leader"] == view["leader"] && data["term"] == view["term"],
-                "Leader changed during storage check. Refresh again."
-            );
-            data["storage"] = view;
-        }
-        return Ok(data);
+        return read(t, reports, &mut leader).await;
     };
     let id = request_id()?;
     let mut req = Request::Operate {

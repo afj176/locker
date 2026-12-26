@@ -17,6 +17,25 @@ const catalog = pages.map(p => ({
   content:plain(p.body.replace(/<pre.*?<\/pre>/gs,'')).toLowerCase()
 }))
 
+// Pip does the page's job in its header. Pages without a pose keep the reader.
+const poses = {
+  '': ['rocket','Pip riding a rocket'],
+  desktop: ['wave','Pip waving hello'],
+  installation: ['coding','Pip typing on a laptop'],
+  build: ['repair','Pip holding up a wrench'],
+  compose: ['checklist','Pip ticking off a checklist'],
+  networking: ['plug-in','Pip carrying a power plug'],
+  volumes: ['guard','Pip standing behind a shield'],
+  clusters: ['treasure-map','Pip reading a map'],
+  cli: ['investigate','Pip looking through a magnifying glass'],
+  examples: ['carry-container','Pip carrying a mint container'],
+}
+function pose(page, root) {
+  const [name, alt] = poses[page.slug] || []
+  return name ? `<img class="reading pose" src="${root}assets/pip-${name}.webp" width="480" height="480" alt="${alt}">` :
+    `<img class="reading" src="${root}assets/reading.webp" width="432" height="402" alt="Pip reading the handbook">`
+}
+
 function handbook(page, root) {
   const link = p => root + url(p)
   const i = pages.indexOf(page)
@@ -39,7 +58,7 @@ function handbook(page, root) {
         <div class="kicker">${quick ? 'Quickstart' : page.group}</div>
         <h1>${page.title}</h1>
         <p>${page.intro}</p>${quick ? `<a class="first" href="./desktop/">Get Locker Desktop ${icon('arrow-up-right')}</a>` : ''}
-        <img class="reading" src="${root}assets/reading.webp" width="432" height="402" alt="Pip reading the handbook">
+        ${pose(page, root)}
       </header>
       <div class="body">${page.body}</div>
     </article>

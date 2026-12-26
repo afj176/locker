@@ -2,6 +2,8 @@
     <title>Locker Desktop</title>
     <options customize="never" hostArchitectures="arm64,x86_64"/>
     <domains enable_anywhere="false" enable_localSystem="false" enable_currentUserHome="true"/>
+    <background file="background.png" mime-type="image/png" alignment="bottomleft" scaling="none"/>
+    <background-darkAqua file="background.png" mime-type="image/png" alignment="bottomleft" scaling="none"/>
     <welcome file="welcome.txt" mime-type="text/plain"/>
     <conclusion file="conclusion.txt" mime-type="text/plain"/>
     <installation-check script="checkCPU()"/>
