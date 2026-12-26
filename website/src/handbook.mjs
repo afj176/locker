@@ -26,11 +26,13 @@ page(0, 'desktop','Locker Desktop','Get Locker Desktop',
   'The desktop app includes the Locker CLI and runtime. Choose your operating system and processor.',
   `${downloads()}
   <p><a href="${repo}/releases/tag/v${desktopVersion}">Version ${desktopVersion}</a> · <a href="${repo}/releases/download/v${desktopVersion}/SHA256SUMS-desktop">Checksums</a> · ${source('docs/desktop-install.md#verify-a-download','Verify a download')}</p>
-  <p>Locker signs these previews with its release key. Windows publisher signing and Apple notarization are pending, so your system may show a warning or block launch. The Mac builds and Linux ARM64 desktop still need hardware testing.</p>
+  <p>Locker signs every installer. The Windows app, CLI and installer have timestamped publisher signatures. Apple has notarized the app and CLI for Intel and Apple silicon.</p>
   <h2>Windows</h2><p>Open the downloaded .exe, then launch Locker Desktop from Start. Allow WSL2 setup if needed and repeat installation after any required restart.</p>
   <h2>macOS and Linux</h2><p>In your downloads folder, run <code>sh</code> followed by the filename of the verified package. For example, on Linux x64 use the following command.</p>
   ${snippet('sh ./locker-desktop-linux-x86_64.run')}
   <p>On Linux, use a glibc desktop with GTK 3, WebKitGTK 4.1 and unprivileged user namespaces. On macOS, first launch needs Apple virtualization and a download for the private Linux guest. ${source('docs/desktop-install.md','Full setup guide')}</p>
+  <h2>Updating an older installation</h2>
+  <p>If you’re on 0.2.14 or earlier, Locker first installs 0.2.15 so it can verify updates signed with the new key. The next check picks up the latest version. To check sooner, run <code>locker update</code> again. If Settings shows a newer installed version, choose <strong>Quit Locker</strong> and reopen the app. Your projects keep running.</p>
   <h2>Open projects</h2><p>Choose <strong>Open project</strong> and select one or more <code>locker.toml</code> or <a href="../compose/">Docker Compose</a> files. Review the proposed changes and choose <strong>Start project</strong> when ready. Opening a file leaves services untouched.</p>
   <p><strong>Projects</strong> shows saved files and active local supervisors. Switch between projects to view services, logs and resource usage. Files with the same project name control the same supervisor. Give independent projects different names.</p>
   <h2 id="remotes">Remote machines and clusters</h2>

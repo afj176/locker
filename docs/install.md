@@ -44,7 +44,7 @@ Use a regular account on a Mac with [Apple virtualization support](https://lima-
 
 The VM has two virtual CPUs, 2 GiB of RAM and a 16 GiB virtual disk. Both containerd options are off. There are no host directory shares or forwarded SSH agents. Use project files, build contexts and named volumes. Host bind mounts are rejected on Mac. The CLI uses [Lima shell](https://lima-vm.io/docs/reference/limactl_shell/) to send operations and [localhost forwarding](https://lima-vm.io/docs/config/port/) to publish ports. A newly published port can take a moment to appear.
 
-The CLI is `~/.local/bin/locker`. The private VM lives under `~/.locker/lima`. After stopping projects, use the installed release’s `lima/bin/limactl` with `LIMA_HOME="$HOME/.locker/lima"` and `stop locker` to release VM memory. The next runtime command starts the guest. The preview is neither Developer ID signed nor notarized. The CLI ran on Apple silicon with macOS 27.0.1. Intel Mac execution and browser download prompts remain unverified.
+The CLI is `~/.local/bin/locker`. The private VM lives under `~/.locker/lima`. After stopping projects, use the installed release’s `lima/bin/limactl` with `LIMA_HOME="$HOME/.locker/lima"` and `stop locker` to release VM memory. The next runtime command starts the guest. The standalone 0.2.2 CLI uses Locker’s signature only. The [CLI bundled with Desktop](desktop-install.md#verify-a-download) has Developer ID signing and Apple notarization starting with 0.2.15. The CLI ran on Apple silicon with macOS 27.0.1. Intel Mac execution and browser download prompts remain unverified.
 
 ## Verify a package
 

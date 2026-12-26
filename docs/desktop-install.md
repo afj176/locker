@@ -56,7 +56,9 @@ Choose **Quit Locker** and run `locker uninstall` to remove the managed launcher
 
 Locker signs each complete installer and the Desktop release manifest with RSA-PSS/SHA-256. Follow the [signing key transition](github-releases.md#one-time-transition-from-the-windows-key) for the key that applies to the version you are checking. The manifest binds each filename, byte length and digest to the product `locker-desktop-v1`, a stable version and an expiration. The CLI verifies the signed manifest, selects its own architecture and checks the downloaded bytes. It rejects a CLI-only manifest and downgrades. Starting with 0.2.10, the signed Desktop manifest also includes both Linux node archives. The detached `.sig` files are for independent verification of standalone installers.
 
-These preview builds have Locker signatures. Windows publisher signing and Apple Developer ID signing and notarization are pending. Your operating system may show an unknown-publisher warning or prevent launch. Follow your device’s security policy.
+Starting with 0.2.15, the Windows app, CLI and installer carry timestamped Authenticode signatures. Both Mac builds include the app and CLI, signed with Developer ID and notarized by Apple. The Mac app carries a stapled ticket. Use Locker’s detached signature to verify the complete `.run` download.
+
+**Upgrading from 0.2.14 or earlier?** The first update installs 0.2.15, which trusts the new signing key for later releases. Wait for the next automatic check or run `locker update` again. If the running version in Settings is older than the installed version, choose **Quit Locker** and reopen the app. Your projects keep running.
 
 From a trusted checkout, PowerShell 7.4 or later can check the entire version directory, including all five installers, the manifest and the checksum file. Add `-IncludeNodes` to check the two portable Linux archives and their detached signatures too.
 
@@ -76,23 +78,21 @@ openssl dgst -sha256 -verify locker-public.pem -signature "$file.sig" \
 
 ## Build and sign
 
-On the [Windows packaging workstation](install.md#build-the-packages), install the Windows SDK resource compiler and add the two GNU Linux Rust targets to the runtime build prerequisites. Keep the root and Desktop versions and lockfiles in sync. Use a fresh three-part version for each signing run.
+[GitHub Actions](github-releases.md) builds and signs production releases. The protected Apple and Windows jobs sign the native binaries before packaging. The protected Locker signing job uses Azure Key Vault to sign the five installers, two Linux node archives and update manifest for versions after 0.2.15. The original Windows key remains available for legacy manifest renewal.
+
+To build locally for inspection, use the [Windows packaging prerequisites](install.md#build-the-packages), install the Windows SDK resource compiler and keep both workspace versions and lockfiles in sync.
 
 ```powershell
 rustup target add x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu
 .\scripts\package-desktop.ps1
-.\scripts\sign-desktop.ps1
-.\scripts\verify-desktop.ps1 -Directory .\target\desktop-channel\download\v0.2.15 -IncludeNodes
 ```
 
-The build cross-links against Debian 12 libraries and Apple framework declarations. It checks CPU types, webview imports, bundles and guest payloads. `-ReuseRuntime` skips an already completed matching CLI build. `-ReuseDesktop` also skips rebuilding the four Unix GUI binaries. Only use these flags with matching, reviewed outputs. The signing step checks the existing Windows CNG key against the repository key, verifies the staged set and advances the local feed. It never uploads artifacts.
+### Local publisher checks
 
-### Optional publisher steps before Locker signing
-
-- For Windows, pass `-WindowsCertificate <thumbprint>` to `package-desktop.ps1` with a code signing certificate available to [SignTool](https://learn.microsoft.com/en-us/dotnet/framework/tools/signtool-exe). This signs, timestamps and verifies the app and setup executable before producing the final Locker signatures.
+- For Windows, pass `-WindowsCertificate <thumbprint>` to `package-desktop.ps1` with a certificate available to [SignTool](https://learn.microsoft.com/en-us/dotnet/framework/tools/signtool-exe).
 - For macOS, copy the two trusted, unsigned `.run` files to a Mac with Xcode, a Developer ID Application identity and a stored notarytool keychain profile. Set `DEVELOPER_ID_APPLICATION` and `NOTARY_PROFILE` to their names. Run `sh scripts/sign-desktop-macos.sh desktop-dist signed-apps` on that Mac. This signs the app and bundled Mac CLI for each CPU and submits both to [Apple’s notary service](https://developer.apple.com/macos/distribution). It staples the app ticket and checks Gatekeeper. Standalone executables use online ticket lookup. Return both architecture directories, each containing `Locker Desktop.app` and `locker`, to the builder and repackage with `-ReuseRuntime -ReuseDesktop -SignedMacApps <signed-apps>`. Include any Windows signing option again. This prepares the app for native trust. The outer shell installer uses Locker’s detached signature. A native signed Mac installer package would require its own Developer ID Installer workflow.
 
-Only after those optional steps, run `sign-desktop.ps1` once on the final files. For a Linux update regression test, use `sh scripts/test-desktop-update.sh /path/to/trusted/locker /old/channel /new/channel` as a regular user. The script works in a disposable home with two authentic signed releases and checks update failures, activation, rollback protection and removal.
+For a Linux update regression test, use `sh scripts/test-desktop-update.sh /path/to/trusted/locker /old/channel /new/channel` as a regular user. The script works in a disposable home with two authentic signed releases and checks update failures, activation, rollback protection and removal.
 
 ## Phase 7.1 validation
 
