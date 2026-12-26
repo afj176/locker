@@ -14,6 +14,7 @@ jobs:
           persist-credentials: false
       - run: python3 scripts/ci/release.py check
       - run: python3 -m unittest discover -s scripts/ci
+      - run: node --test scripts/ci/handoff.test.mjs
       - name: Check Azure permission scopes with local fixtures
         shell: pwsh
         run: ./scripts/ci/test-azure-setup.ps1
