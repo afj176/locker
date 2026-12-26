@@ -796,7 +796,7 @@ dependencies = [
 
 [[package]]
 name = "locker"
-version = "0.2.15"
+version = "0.2.16"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -832,7 +832,7 @@ dependencies = [
 
 [[package]]
 name = "locker-core"
-version = "0.2.15"
+version = "0.2.16"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -845,7 +845,7 @@ dependencies = [
 
 [[package]]
 name = "locker-images"
-version = "0.2.15"
+version = "0.2.16"
 dependencies = [
  "anyhow",
  "flate2",
@@ -860,7 +860,7 @@ dependencies = [
 
 [[package]]
 name = "locker-runtime"
-version = "0.2.15"
+version = "0.2.16"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
