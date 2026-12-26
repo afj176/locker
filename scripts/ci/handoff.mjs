@@ -7,12 +7,10 @@ import {pathToFileURL} from 'node:url'
 export function files(kind, version) {
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error('Missing release version')
   const cpus = ['x86_64', 'aarch64']
+  const mac = cpus.flatMap(cpu => ['run', 'pkg'].map(ext => 'locker-desktop-macos-'+cpu+'.'+ext))
   const installers = ['locker-desktop-windows-x86_64.exe',
-    ...cpus.flatMap(cpu => ['linux', 'macos'].map(os => 'locker-desktop-'+os+'-'+cpu+'.run'))]
-  if (kind === 'mac') return cpus.flatMap(cpu => [
-    cpu+'/locker', ...['MacOS/locker-desktop', 'Info.plist', 'Resources/Locker.icns',
-      'Resources/Licenses.txt', '_CodeSignature/CodeResources', 'CodeResources']
-      .map(path => cpu+'/Locker Desktop.app/Contents/'+path)])
+    ...cpus.map(cpu => 'locker-desktop-linux-'+cpu+'.run'), ...mac]
+  if (kind === 'mac') return mac
   if (kind === 'installers') return [
     ...installers.map(name => 'desktop-dist/'+name), 'desktop-stage/locker-desktop.exe',
     'x86_64-pc-windows-msvc/release/locker.exe', 'package/x86_64/windows.tgz',

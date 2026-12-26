@@ -92,11 +92,13 @@ test('one link per signed desktop package on the homepage and setup page', () =>
   const desktop = readFileSync(new URL('../desktop/Cargo.toml', import.meta.url),'utf8')
   assert.equal(desktopVersion, desktop.match(/^version = "([^"]+)"/m)[1])
   assert.ok(load('index.html').includes(`Version ${desktopVersion} · <a href="https://github.com/afj176/locker/releases/tag/v${desktopVersion}">Release notes</a>`))
+  assert.match(load('docs/desktop/index.html'), /Double-click the downloaded <code>\.pkg<\/code>/)
+  assert.doesNotMatch(load('docs/desktop/index.html'), /locker-desktop-macos-\w+\.run/)
   assert.doesNotMatch(load('index.html'), /Fixed in \d+\.\d+\.\d+/)
   for (const page of ['index.html','docs/desktop/index.html']) {
     assert.equal(load(page).split('/releases/download/v'+desktopVersion+'/locker-desktop-').length-1,5)
     const files = [...load(page).matchAll(/href="https:\/\/github.com\/afj176\/locker\/releases\/download\/v[\d.]+\/locker-desktop-([^"]+)"/g)].map(m=>m[1])
-    assert.deepEqual(files.sort(),['linux-aarch64.run','linux-x86_64.run','macos-aarch64.run','macos-x86_64.run','windows-x86_64.exe'])
+    assert.deepEqual(files.sort(),['linux-aarch64.run','linux-x86_64.run','macos-aarch64.pkg','macos-x86_64.pkg','windows-x86_64.exe'])
   }
 })
 test('suggest a matching download and handle masked CPUs and mobile browsers',()=>{

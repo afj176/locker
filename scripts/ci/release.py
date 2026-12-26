@@ -120,6 +120,11 @@ def stamp(new, root=ROOT):
         updated = re.sub(r'(Download (?:Locker )?Desktop |\[(?:Locker )?Desktop |'
                          r'/download/v|\\download\\v|locker-node-|desktop-key |= "locker |The v(?=\d+\.\d+\.\d+ Desktop release))'
                          + re.escape(old) + r'(?![\d.])', lambda m: m[1] + new, text)
+        # Keep published 0.2.16 links functional until the first release with native installers.
+        if old == "0.2.16":
+            for cpu in ("aarch64", "x86_64"):
+                name = f"/download/v{new}/locker-desktop-macos-{cpu}"
+                updated = updated.replace(name + ".run", name + ".pkg")
         if updated != text:
             replacements[path] = updated
     expected = {

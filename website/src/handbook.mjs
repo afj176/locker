@@ -26,11 +26,15 @@ page(0, 'desktop','Locker Desktop','Get Locker Desktop',
   'The desktop app includes the Locker CLI and runtime. Choose your operating system and processor.',
   `${downloads()}
   <p><a href="${repo}/releases/tag/v${desktopVersion}">Version ${desktopVersion}</a> · <a href="${repo}/releases/download/v${desktopVersion}/SHA256SUMS-desktop">Checksums</a> · ${source('docs/desktop-install.md#verify-a-download','Verify a download')}</p>
-  <p>Locker signs every installer. The Windows app, CLI and installer have timestamped publisher signatures. Apple has notarized the app and CLI for Intel and Apple silicon.</p>
+  <p>Locker signs every installer. The Windows app, CLI and installer have timestamped publisher signatures. Apple has notarized the Mac installer, app and CLI.</p>
   <h2>Windows</h2><p>Open the downloaded .exe, then launch Locker Desktop from Start. Allow WSL2 setup if needed and repeat installation after any required restart.</p>
-  <h2>macOS and Linux</h2><p>In your downloads folder, run <code>sh</code> followed by the filename of the verified package. For example, on Linux x64 use the following command.</p>
+  <h2>macOS</h2>
+  <p>Choose Apple silicon for a Mac with an Apple M-series chip, or Intel for a Mac with an Intel processor. You can check in <strong>Apple menu → About This Mac</strong>.</p>
+  <p>Double-click the downloaded <code>.pkg</code> and follow the instructions in Installer. Stay online while Locker downloads Lima and sets up its private Linux virtual machine. Apple virtualization is required.</p>
+  <p>In Finder, choose <strong>Go → Home → Applications</strong> and open <strong>Locker Desktop</strong>.</p>
+  <h2>Linux</h2><p>Open a terminal in your downloads folder and run <code>sh</code> followed by the verified filename. For Linux x64, use the following command.</p>
   ${snippet('sh ./locker-desktop-linux-x86_64.run')}
-  <p>On Linux, use a glibc desktop with GTK 3, WebKitGTK 4.1 and unprivileged user namespaces. On macOS, first launch needs Apple virtualization and a download for the private Linux guest. ${source('docs/desktop-install.md','Full setup guide')}</p>
+  <p>Use a glibc desktop with GTK 3, WebKitGTK 4.1 and unprivileged user namespaces. ${source('docs/desktop-install.md','Full setup guide')}</p>
   <h2>Updating an older installation</h2>
   <p>If you’re on 0.2.14 or earlier, Locker first installs 0.2.15 so it can verify updates signed with the new key. The next check picks up the latest version. To check sooner, run <code>locker update</code> again. If Settings shows a newer installed version, choose <strong>Quit Locker</strong> and reopen the app. Your projects keep running.</p>
   <h2>Open projects</h2><p>Choose <strong>Open project</strong> and select one or more <code>locker.toml</code> or <a href="../compose/">Docker Compose</a> files. Review the proposed changes and choose <strong>Start project</strong> when ready. Opening a file leaves services untouched.</p>

@@ -1,0 +1,5 @@
+Locker Desktop includes the app, the Locker command line tools and a private Linux virtual machine for running containers.
+
+This installer sets up Locker for your account. Quit Locker Desktop before upgrading. Your projects and volumes stay in place.
+
+Stay connected to the internet. Setup downloads Lima and, on first install, a Debian image. Starting the virtual machine can take several minutes.

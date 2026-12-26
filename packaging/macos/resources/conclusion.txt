@@ -1,0 +1,5 @@
+Locker Desktop is ready.
+
+In Finder, choose Go → Home, open Applications and double-click Locker Desktop.
+
+The Locker command line tool is available at ~/.local/bin/locker.

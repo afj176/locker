@@ -113,7 +113,7 @@ try {
     if ($SignedMacApps) {python scripts/desktop-unix.py $desktopVersion $SignedMacApps}
     else {python scripts/desktop-unix.py $desktopVersion}
     python scripts/check-desktop.py $desktopVersion
-    Get-ChildItem -LiteralPath $dist -File | Where-Object Extension -in '.exe','.run' | Select-Object Name,Length
+    Get-ChildItem -LiteralPath $dist -File | Where-Object Extension -in '.exe','.run','.pkg' | Select-Object Name,Length
 } finally {
     Pop-Location
     foreach ($key in $envBackup.Keys) { [Environment]::SetEnvironmentVariable($key,$envBackup[$key],'Process') }

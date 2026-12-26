@@ -31,7 +31,7 @@ if (!$pin.Cloud -or [version]$env:PREVIOUS.Substring(1) -lt [version]$pin.Bridge
 ./scripts/verify-desktop.ps1 -Directory $dir -IncludeNodes
 $envelope=Get-Content "$dir/locker-desktop-v2.json" -Raw | ConvertFrom-Json
 $manifest=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($envelope.payload)) | ConvertFrom-Json -AsHashtable
-if ($manifest.version -cne $version -or $manifest.files.Count -ne 7) {throw 'Wrong signed version or asset count'}
+if ($manifest.version -cne $version -or $manifest.files.Count -ne 9) {throw 'Wrong signed version or asset count'}
 ./scripts/ci/authenticode.ps1 -Files @("$dir/locker-desktop-windows-x86_64.exe")
 # Earlier clients hard-code both legacy URLs. Do not redirect them to a new signer.
 gh release download $env:PREVIOUS -p locker-release.json -p locker-desktop-release.json -D $dir
@@ -79,7 +79,9 @@ for ($i=0; $i -lt 36; $i++) {
     $build=gh api "repos/$repo/pages/builds/latest" |ConvertFrom-Json
     if ($build.commit -eq $site -and $build.status -eq 'built') {
         $html=(Invoke-WebRequest "https://locker.wiki/?release=$tag").Content
-        if ($html.Contains("/download/$tag/locker-desktop-windows-x86_64.exe")) {return}
+        if ($html.Contains("/download/$tag/locker-desktop-windows-x86_64.exe") -and
+            $html.Contains("/download/$tag/locker-desktop-macos-aarch64.pkg") -and
+            $html.Contains("/download/$tag/locker-desktop-macos-x86_64.pkg")) {return}
     }
     Start-Sleep -Seconds 5
 }

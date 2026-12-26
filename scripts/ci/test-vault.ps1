@@ -60,6 +60,10 @@ try {
             Copy-Item -LiteralPath $f.FullName -Destination $dest
         }
     }
+    # Unsigned builds precede the Apple job. Use inert package placeholders only here.
+    foreach ($cpu in 'x86_64','aarch64') {
+        Set-Content -LiteralPath "$work/target/desktop-dist/locker-desktop-macos-$cpu.pkg" -Value "xar!fixture-$cpu"
+    }
     $null=New-Item -ItemType Directory -Path "$work/desktop"
     Copy-Item -LiteralPath "$source/desktop/ui" -Destination "$work/desktop/ui" -Recurse
     $activeKey=$wrongKey
@@ -72,9 +76,19 @@ try {
     $activeKey=$testKey
     & "$work/scripts/sign-desktop.ps1" -ExpectedVersion $Version -VaultKeyId $fixtureId
     $result="$work/target/desktop-channel/download/v$Version"
-    if ($ledger.count -ne 9 -or !(Test-Path "$result/locker-desktop-v2.json") -or
+    if ($ledger.count -ne 11 -or !(Test-Path "$result/locker-desktop-v2.json") -or
         (Test-Path "$result/locker-desktop-release.json")) {throw 'Unexpected signing operations or feed'}
     & "$work/scripts/verify-desktop.ps1" -Directory $result -IncludeNodes
+    $pkg="$result/locker-desktop-macos-aarch64.pkg"
+    $valid=[IO.File]::ReadAllBytes($pkg)
+    [IO.File]::AppendAllText($pkg,'x')
+    try {
+        & "$work/scripts/verify-desktop.ps1" -Directory $result -IncludeNodes
+        throw 'Changed installer accepted'
+    } catch {
+        if ($_.Exception.Message -notlike 'Invalid installer signature or content*') {throw}
+    }
+    [IO.File]::WriteAllBytes($pkg,$valid)
     [IO.File]::AppendAllText("$result/locker-node-$Version-linux-aarch64.tgz",'x')
     try {
         & "$work/scripts/verify-desktop.ps1" -Directory $result -IncludeNodes

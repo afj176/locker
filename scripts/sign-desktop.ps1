@@ -25,6 +25,9 @@ $artifacts=@('locker-desktop-windows-x86_64.exe','locker-desktop-linux-x86_64.ru
 . "$PSScriptRoot/ci/trust.ps1"
 $pin=Get-LockerDesktopTrust $version
 if ($pin.Cloud -ne [bool]$VaultKeyId) {throw 'The signer is not authorized for this release version'}
+if ([version]$version -gt [version]'0.2.16') {
+    $artifacts+=@('locker-desktop-macos-x86_64.pkg','locker-desktop-macos-aarch64.pkg')
+}
 $metadata=$pin.Manifest
 if ($pin.Bridge -and !$VaultKeyId) {
     if ($version -cne $pin.Bridge) {throw 'Only the pinned bridge may use the workstation key'}

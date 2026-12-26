@@ -103,6 +103,10 @@ class ReleaseTest(unittest.TestCase):
             self.assertIn(f"/v{new}/locker-node-{new}", (root/"docs/native-fleet.md").read_text())
             readme = (root/"README.md").read_text(encoding="utf-8")
             self.assertEqual(readme.count(f"/download/v{new}/locker-desktop-"), 5)
+            for page in ("README.md", "docs/desktop-install.md"):
+                links = (root/page).read_text(encoding="utf-8")
+                for cpu in ("aarch64", "x86_64"):
+                    self.assertIn(f"/download/v{new}/locker-desktop-macos-{cpu}.pkg", links)
             self.assertIn("[version 0.2.15](https://github.com/afj176/locker/releases/tag/v0.2.15)", readme)
             with self.assertRaises(ValueError):
                 release.stamp(new, root)

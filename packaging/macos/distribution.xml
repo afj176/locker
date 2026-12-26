@@ -1,0 +1,22 @@
+<installer-gui-script minSpecVersion="2">
+    <title>Locker Desktop</title>
+    <options customize="never" hostArchitectures="arm64,x86_64"/>
+    <domains enable_anywhere="false" enable_localSystem="false" enable_currentUserHome="true"/>
+    <welcome file="welcome.txt" mime-type="text/plain"/>
+    <conclusion file="conclusion.txt" mime-type="text/plain"/>
+    <installation-check script="checkCPU()"/>
+    <script>
+        function checkCPU() {
+            var appleSilicon = system.sysctl('hw.optional.arm64') == 1;
+            if (appleSilicon == @ARM@) return true;
+            my.result.type = 'Fatal';
+            my.result.message = 'Download the ' + (appleSilicon ? 'Apple silicon' : 'Intel') +
+                ' installer for this Mac from locker.wiki.';
+            return false;
+        }
+    </script>
+    <volume-check><allowed-os-versions><os-version min="12.0"/></allowed-os-versions></volume-check>
+    <choices-outline><line choice="locker"/></choices-outline>
+    <choice id="locker" visible="false"><pkg-ref id="wiki.locker.desktop.setup"/></choice>
+    <pkg-ref id="wiki.locker.desktop.setup" version="@VERSION@">#Locker.pkg</pkg-ref>
+</installer-gui-script>

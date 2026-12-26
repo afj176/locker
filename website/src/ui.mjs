@@ -46,14 +46,14 @@ export function examples(compact = false) {
 }
 export const desktopVersion = '0.2.16'
 const platforms = [
-  ['windows', 'Windows', [['x86_64','x64']]],
-  ['macos', 'macOS', [['aarch64','Apple silicon'],['x86_64','Intel']]],
-  ['linux', 'Linux', [['x86_64','x64'],['aarch64','ARM64']]],
+  ['windows', 'Windows', 'exe', [['x86_64','x64']]],
+  ['macos', 'macOS', 'pkg', [['aarch64','Apple silicon'],['x86_64','Intel']]],
+  ['linux', 'Linux', 'run', [['x86_64','x64'],['aarch64','ARM64']]],
 ]
 export function downloads() {
-  return `<div class="systems">${platforms.map(([os,name,cpus])=>
+  return `<div class="systems">${platforms.map(([os,name,extension,cpus])=>
     `<div id="${os}"><b>${name}</b>${cpus.map(([cpu,label])=>{
-      const file=`locker-desktop-${os}-${cpu}.${os==='windows'?'exe':'run'}`
+      const file=`locker-desktop-${os}-${cpu}.${extension}`
       return `<a href="${repo}/releases/download/v${desktopVersion}/${file}" data-cpu="${cpu}" aria-label="Download Locker Desktop for ${name} ${label}">${label} ${icon('download-simple')}</a>`
     }).join('')}</div>`).join('')}</div>`
 }
