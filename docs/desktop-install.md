@@ -26,6 +26,8 @@ Open [Remotes → Runtime](desktop-maintenance.md) to install and update Locker 
 
 - **Windows** uses WebView2 and a dedicated `Locker-Runtime` WSL2 distribution. Setup checks for WebView2 and can download the Microsoft bootstrapper, verifying the publisher before launch. Enabling WSL2 may require administrator approval and a restart. Repeat setup after a restart. Development builds use a separate distribution named `Locker`. A recent file can appear in both windows even though each distribution has its own projects and volumes.
 - **Linux** needs a glibc desktop, GTK 3, WebKitGTK 4.1, working graphics drivers and unprivileged user namespaces. Debian 12 is the build baseline. On Debian 12, install missing webview libraries with `sudo apt install libgtk-3-0 libwebkit2gtk-4.1-0`. Run the installer without sudo. The launcher is `~/.local/bin/locker-desktop`.
+
+On Ubuntu 24.04, `mapping uid: Operation not permitted` during installation can mean AppArmor restricts user namespaces. Ask your administrator to allow `userns` for the installed `locker-runtime-v1` executable under `~/.local/share/locker/releases/` using [Ubuntu’s guidance](https://documentation.ubuntu.com/release-notes/24.04/). Keep the system-wide protection enabled.
 - **macOS** uses WebKit and a private Lima guest with Apple virtualization. The app targets macOS 12 or later. The host also needs to support the [pinned Lima version and guest configuration](install.md#macos). Setup downloads Lima and a pinned Debian image on first use. Host bind mounts are unavailable in this guest. See the [Apple silicon test results](desktop-readiness.md#apple-silicon-installation-test). Intel Mac testing remains open.
 
 ## Tray and menu bar
