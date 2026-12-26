@@ -54,7 +54,13 @@ On the same Mac, Apple accepted a single notarization submission containing loca
 
 The initial distribution check also found missing executable bits after extraction under `umask 077`. The signing and installation scripts now restore mode 0755 on the two binaries within the private directory. A local round trip through the Mac repackaging code and installer extraction steps preserved the signed bytes and tickets. Both architectures passed the same checks again.
 
-The published installers remain unchanged. Test a fresh release through the normal browser download and installation path, including quarantine prompts. Intel hardware execution remains open.
+Those local checks left the 0.2.13 downloads unchanged.
+
+### Published signing checks
+
+The [0.2.15 release](https://github.com/afj176/locker/releases/tag/v0.2.15) introduced timestamped Authenticode signatures for the Windows installer, Desktop app and bundled CLI. A Windows installation updated automatically from 0.2.14. Both installed executables matched the signed build and passed signature and timestamp checks.
+
+The [hosted build](https://github.com/afj176/locker/actions/runs/51874184410) verified Developer ID signatures and Apple notarization for both Mac architectures. Both apps passed Gatekeeper, and the final packages preserved the signed executables and stapled tickets. This check did not involve a browser download on a clean Mac.
 
 ## Open work
 
@@ -65,10 +71,10 @@ Two Desktop follow-ups and two cluster follow-ups remain. These are proposed wor
 | Order | Work | Completion test |
 | --- | --- | --- |
 | D2 | Finish the native platform matrix | On Intel Mac and Linux ARM64, install from scratch, launch, open and apply a project, close to the tray or menu bar, reopen, update and uninstall with preserved data. Repeat on Apple silicon, Windows and Linux x64 for the release candidate. Record OS versions and results for each build. |
-| D3 | Verify publisher trust on the release artifacts | Sign and timestamp the Windows binaries and verify the publisher on a clean account. Repeat Mac signing and notarization for the new release and check Gatekeeper after installation from a browser download. Verify the Locker manifest independently. |
+| D3 | Check browser downloads on clean systems | Verify the signed Windows installer on a clean account. Install each Mac build from a browser download and check the Gatekeeper assessment with the quarantine attribute present. Record any prompts. |
 | C2 | [Public DNS and ACME](public-acme.md) | The documentation DNS and HTTPS checks passed. A local ACME authority verified HTTP-01, renewal after issuer loss and restart with the CA offline. A dedicated hostname and approval are still needed for external staging issuance, failover and renewal. |
 | C3 | Repeat the physical storage and failure drills when machines are available | Use at least three independently powered Linux hosts and disks. Compare throughput and p50/p95/p99 write latency at rest and during rebuilds. Record failover gaps, confirm acknowledged writes survive, and check replica convergence after partition repair. |
 
 The [verification lag regression](storage-resilience.md#late-writes-during-a-scrub) reproduced the two-of-three reports during concurrent testing. A spare could win the write while the preferred owner missed subsequent pages and failed to recognize late arrivals. The fix in [0.2.14](https://github.com/afj176/locker/releases/tag/v0.2.14) preserves the copy requirement and checks late arrivals against their original digests. Include the sustained verification drill in C3 on independent hosts.
 
-Run D2 when the other platforms are available. Windows publisher signing still needs credentials. C2 and C3 require a separate test endpoint and independent machines respectively.
+Run D2 when the other platforms are available. C2 and C3 require a separate test endpoint and independent machines respectively.

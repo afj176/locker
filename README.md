@@ -244,7 +244,7 @@ For a reproducible run, replace the tag with `@sha256:…` using the full source
 
 Inside the guest, Locker's small supervisor is PID 1. Your program starts at PID 2 as UID and GID 1000. The image stays immutable beneath a private writable layer. Every run gets a new 16 MiB `/tmp`, a restricted read-only `/proc`, and four devices under `/dev`. A single `run` has its own isolated network and shares no host drives or project files. Use `run --network default IMAGE` to enable outbound IPv4 and DNS.
 
-**Use trusted images, project files and commands only.** Digest checks establish content integrity. Locker does not verify publisher signatures. This prototype shares a Linux kernel and has no seccomp policy. CPU, memory and task limits are opt-in per service under `up`. The runtime hasn't been audited for hostile workloads.
+**Use trusted images, project files and commands only.** Digest checks establish content integrity. Locker does not verify container image publisher signatures. This prototype shares a Linux kernel and has no seccomp policy. CPU, memory and task limits are opt-in per service under `up`. The runtime hasn't been audited for hostile workloads.
 
 ## Build and install
 
@@ -310,7 +310,7 @@ Use `up` to execute native Locker TOML and supported Compose files. Supported st
 
 ## Roadmap
 
-Platform-native code signing, Mac hardware testing and independent-host storage benchmarking remain open. [See the design, capability priorities and measurement plan](docs/direction.md).
+Windows signing and Mac notarization shipped in [Desktop 0.2.15](https://github.com/afj176/locker/releases/tag/v0.2.15). Remaining checks include fresh browser installs, native Intel Mac and Linux ARM64 testing, and storage benchmarks on independent hosts. [See the design, capability priorities and measurement plan](docs/direction.md).
 
 | Phase | Deliverable | Acceptance check |
 |---|---|---|
