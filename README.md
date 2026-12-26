@@ -6,9 +6,9 @@
 
 [Locker Desktop](https://locker.wiki/) runs containers on your machine with Locker’s own lightweight runtime. See what will change before you start your project. Use `locker.toml` or bring a Docker Compose file. The Rust CLI is included.
 
-## Download Locker Desktop 0.2.16
+## Download Locker Desktop 0.2.17
 
-[Windows x64](https://github.com/afj176/locker/releases/download/v0.2.16/locker-desktop-windows-x86_64.exe) · [Mac Apple silicon](https://github.com/afj176/locker/releases/download/v0.2.16/locker-desktop-macos-aarch64.run) · [Mac Intel](https://github.com/afj176/locker/releases/download/v0.2.16/locker-desktop-macos-x86_64.run) · [Linux x64](https://github.com/afj176/locker/releases/download/v0.2.16/locker-desktop-linux-x86_64.run) · [Linux ARM64](https://github.com/afj176/locker/releases/download/v0.2.16/locker-desktop-linux-aarch64.run)
+[Windows x64](https://github.com/afj176/locker/releases/download/v0.2.17/locker-desktop-windows-x86_64.exe) · [Mac Apple silicon](https://github.com/afj176/locker/releases/download/v0.2.17/locker-desktop-macos-aarch64.pkg) · [Mac Intel](https://github.com/afj176/locker/releases/download/v0.2.17/locker-desktop-macos-x86_64.pkg) · [Linux x64](https://github.com/afj176/locker/releases/download/v0.2.17/locker-desktop-linux-x86_64.run) · [Linux ARM64](https://github.com/afj176/locker/releases/download/v0.2.17/locker-desktop-linux-aarch64.run)
 
 [Setup and signatures](docs/desktop-install.md) · [Using Desktop](docs/desktop.md) · [GitHub releases](https://github.com/afj176/locker/releases)
 
