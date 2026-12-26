@@ -2,9 +2,9 @@
 
 Locker Desktop manages local projects, [remote Linux machines and native clusters](desktop-remotes.md). Each installer includes the app, the CLI and Locker’s own runtime. The window uses the system webview. You can close it while services continue to run.
 
-**[Download Desktop 0.2.14](https://locker.wiki/#downloads)**
+**[Download Desktop 0.2.15](https://locker.wiki/#downloads)**
 
-[Windows x64](https://github.com/afj176/locker/releases/download/v0.2.14/locker-desktop-windows-x86_64.exe) · [Mac Apple silicon](https://github.com/afj176/locker/releases/download/v0.2.14/locker-desktop-macos-aarch64.run) · [Mac Intel](https://github.com/afj176/locker/releases/download/v0.2.14/locker-desktop-macos-x86_64.run) · [Linux x64](https://github.com/afj176/locker/releases/download/v0.2.14/locker-desktop-linux-x86_64.run) · [Linux ARM64](https://github.com/afj176/locker/releases/download/v0.2.14/locker-desktop-linux-aarch64.run)
+[Windows x64](https://github.com/afj176/locker/releases/download/v0.2.15/locker-desktop-windows-x86_64.exe) · [Mac Apple silicon](https://github.com/afj176/locker/releases/download/v0.2.15/locker-desktop-macos-aarch64.run) · [Mac Intel](https://github.com/afj176/locker/releases/download/v0.2.15/locker-desktop-macos-x86_64.run) · [Linux x64](https://github.com/afj176/locker/releases/download/v0.2.15/locker-desktop-linux-x86_64.run) · [Linux ARM64](https://github.com/afj176/locker/releases/download/v0.2.15/locker-desktop-linux-aarch64.run)
 
 ## Install and open
 
@@ -61,14 +61,14 @@ These preview builds have Locker signatures. Windows publisher signing and Apple
 From a trusted checkout, PowerShell 7.4 or later can check the entire version directory, including all five installers, the manifest and the checksum file. Add `-IncludeNodes` to check the two portable Linux archives and their detached signatures too.
 
 ```powershell
-.\scripts\verify-desktop.ps1 -Directory .\target\desktop-channel\download\v0.2.14
+.\scripts\verify-desktop.ps1 -Directory .\target\desktop-channel\download\v0.2.15
 ```
 
 For a single installer on Unix, use a trusted checkout of the matching release, Python 3.11+ and OpenSSL with the [trusted public key and fingerprint](releases.md#verification-and-trust). Set `file` to the package for your machine, with its matching `.sig` beside it. Expect `Verified OK`. The standalone check authenticates the bytes. Use the CLI for freshness and downgrade checks.
 
 ```sh
-file=target/desktop-channel/download/v0.2.14/locker-desktop-linux-x86_64.run
-python3 scripts/ci/release.py desktop-key 0.2.14 > locker-public.der
+file=target/desktop-channel/download/v0.2.15/locker-desktop-linux-x86_64.run
+python3 scripts/ci/release.py desktop-key 0.2.15 > locker-public.der
 openssl rsa -RSAPublicKey_in -inform DER -in locker-public.der -pubout -out locker-public.pem
 openssl dgst -sha256 -verify locker-public.pem -signature "$file.sig" \
   -sigopt rsa_padding_mode:pss -sigopt rsa_pss_saltlen:32 "$file"
@@ -82,7 +82,7 @@ On the [Windows packaging workstation](install.md#build-the-packages), install t
 rustup target add x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu
 .\scripts\package-desktop.ps1
 .\scripts\sign-desktop.ps1
-.\scripts\verify-desktop.ps1 -Directory .\target\desktop-channel\download\v0.2.14 -IncludeNodes
+.\scripts\verify-desktop.ps1 -Directory .\target\desktop-channel\download\v0.2.15 -IncludeNodes
 ```
 
 The build cross-links against Debian 12 libraries and Apple framework declarations. It checks CPU types, webview imports, bundles and guest payloads. `-ReuseRuntime` skips an already completed matching CLI build. `-ReuseDesktop` also skips rebuilding the four Unix GUI binaries. Only use these flags with matching, reviewed outputs. The signing step checks the existing Windows CNG key against the repository key, verifies the staged set and advances the local feed. It never uploads artifacts.
