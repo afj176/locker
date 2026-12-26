@@ -1,6 +1,6 @@
 # Signed releases and maintenance
 
-Locker ships the Rust CLI and its own Linux runtime for [Windows, Linux and macOS](quickstart.md). [GitHub Releases](https://github.com/afj176/locker/releases) is the stable channel. The public source tree contains the verification key. The original private key stays in the Windows account that created it. [Desktop key migration](github-releases.md#one-time-transition-from-the-windows-key) describes the separately pinned cloud key and the legacy update path.
+Locker ships the Rust CLI and its own Linux runtime for [Windows, Linux and macOS](quickstart.md). [GitHub Releases](https://github.com/afj176/locker/releases) is the stable channel. The public source tree contains the verification keys. The original private key stays in the Windows account that created it. [Desktop key migration](github-releases.md#one-time-transition-from-the-windows-key) describes the separately pinned cloud key and the legacy update path.
 
 For label-driven Desktop releases, see [GitHub Actions setup and signing key migration](github-releases.md).
 
@@ -50,7 +50,7 @@ e7674201694e6922b4c10b2e3fedf5d479ce97aeaa79b5ad3f2912b8e69240d8
 
 [Latest release metadata](https://github.com/afj176/locker/releases/latest/download/locker-release.json) contains a base64 payload and signature. Locker verifies the exact payload bytes before parsing the product identifier, version, expiry, and the byte count and SHA-256 for each file. It constructs a version-specific download URL using the local OS and CPU, rejects older versions and validates the installer before execution. The same checks apply to local channels. Release metadata normally expires after 180 days. Expiry or an unavailable channel leaves the current installation usable.
 
-This is a signed distribution manifest. Windows Authenticode, Apple Developer ID and notarization are separate and still outstanding. Trust the source of the initial command. Substituting both a bootstrap and the hash in an untrusted copy of the instructions defeats the initial pin. Raw `.run` and `.exe` packages are also available for offline installation. Verify those first using the manifest. Their built-in payload checks alone cannot establish publisher identity.
+This manifest covers the standalone CLI. For the Desktop app and bundled CLI, see [publisher signatures and verification](desktop-install.md#verify-a-download). Trust the source of the initial command. Substituting both a bootstrap and the hash in an untrusted copy of the instructions defeats the initial pin. Raw `.run` and `.exe` packages are also available for offline installation. Verify those first using the manifest. Their built-in payload checks alone cannot establish publisher identity.
 
 To audit all downloaded assets offline, use a trusted checkout, PowerShell 7.4+ and a folder containing the five bootstraps, five installers, `SHA256SUMS` and `locker-release.json`.
 
@@ -58,7 +58,7 @@ To audit all downloaded assets offline, use a trusted checkout, PowerShell 7.4+ 
 .\scripts\verify-release.ps1 -Directory .\downloads
 ```
 
-## Release process
+## Standalone CLI release process
 
 Use [the packaging prerequisites](install.md#build-the-packages) on the signing workstation. Update the stable three-component workspace version and lockfile. Run the tests and review the source and asset list.
 

@@ -1,6 +1,6 @@
 # Release Locker Desktop from GitHub Actions
 
-[Release Locker Desktop](../.github/workflows/release.yml) uses GitHub-hosted runners. The initial configuration has **publishing disabled**. Leave `DESKTOP_RELEASES_ENABLED` unset until the bridge is published and verified. The [Desktop trust policy](../packaging/desktop-trust.json) designates **0.2.15** as the bridge. The existing public key must remain in place. Review these SHA-256 fingerprints of PKCS#1 DER public keys before signing.
+[Release Locker Desktop](../.github/workflows/release.yml) uses GitHub-hosted runners. The production repository has `DESKTOP_RELEASES_ENABLED=true` after publication and verification of the bridge. On a new installation, leave this variable unset until the bridge is live and verified. The [Desktop trust policy](../packaging/desktop-trust.json) designates **0.2.15** as the bridge. The existing public key must remain in place. Review these SHA-256 fingerprints of PKCS#1 DER public keys before signing.
 
 | Desktop version | Expected public key fingerprint |
 | --- | --- |
@@ -11,9 +11,9 @@
 
 Apply exactly one label to a PR before merging into `main`. Keep the label until the run finishes. Use a merge commit or squash merge and finish one release before merging another change. Leave infrastructure and version synchronization PRs unlabeled.
 
-| Label | Example from v0.2.14 |
+| Label | Example from v0.2.15 |
 | --- | --- |
-| `release:patch` | v0.2.15 |
+| `release:patch` | v0.2.16 |
 | `release:minor` | v0.3.0 |
 | `release:major` | v1.0.0 |
 
