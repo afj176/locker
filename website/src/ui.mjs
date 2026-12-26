@@ -76,7 +76,7 @@ export function home() {
       <section class="get" id="downloads">
         <div class="get-copy">
           <h2>Get Locker Desktop</h2>
-          <p>Fixed in 0.2.14 · <a href="./docs/clusters/#storage-verification">Storage verification</a> now keeps up with delayed writes during a disk scan.</p>
+          <p>Version ${desktopVersion} · <a href="${repo}/releases/tag/v${desktopVersion}">Release notes</a></p>
           ${downloads()}
           <div class="links"><a href="./docs/desktop/">Setup guide ${icon('arrow-right')}</a><a href="./docs/installation/">Prefer the CLI?</a></div>
         </div>
