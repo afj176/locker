@@ -12,7 +12,7 @@
 
 [Setup and signatures](docs/desktop-install.md) · [Using Desktop](docs/desktop.md) · [GitHub releases](https://github.com/afj176/locker/releases)
 
-Each download includes the app, CLI and runtime. Windows uses WSL2, Linux runs directly on the host and macOS uses a private Lima guest. Locker signs every installer. The Windows app, CLI and installer carry timestamped publisher signatures. Apple has notarized the app and CLI for both Mac architectures. See [how to verify a download](docs/desktop-install.md#verify-a-download) and [which systems have been tested](docs/desktop-readiness.md).
+Each download includes the app, CLI and runtime. Windows uses WSL2, Linux runs directly on the host and macOS uses a private Lima guest. Locker signs every installer. The Windows app, CLI and installer carry timestamped publisher signatures. The Mac app and CLI are notarized for both architectures. For releases after 0.2.16, double-click the signed and notarized `.pkg` in Finder, then open Locker Desktop from your home folder’s Applications directory. See [how to verify a download](docs/desktop-install.md#verify-a-download) and [which systems have been tested](docs/desktop-readiness.md).
 
 ![Locker Desktop showing live resource graphs and service logs for a sample project](website/assets/desktop.webp)
 

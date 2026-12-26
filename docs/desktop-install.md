@@ -8,15 +8,15 @@ Locker Desktop manages local projects, [remote Linux machines and native cluster
 
 ## Install and open
 
-Use a trusted copy of the installer for your CPU. [Verify the signature](#verify-a-download) before running a standalone download. Run setup as your regular user. The default action opens the app. Add `--install-only` for unattended setup.
+Use a trusted copy of the installer for your CPU. [Verify the signature](#verify-a-download) before running a standalone download. Run setup as your regular user. For macOS releases after 0.2.16, quit Locker Desktop, double-click the signed and notarized `.pkg` and follow Installer. Stay online during setup. Then choose **Go → Home → Applications** in Finder and open **Locker Desktop**. For 0.2.16 and earlier, run `sh` followed by the verified Mac `.run` filename in Terminal. Shell installers open the app by default and accept `--install-only` for unattended setup.
 
-| Platform | Run from the version directory | Open again |
+| Platform | Install | Open again |
 | --- | --- | --- |
 | Windows x64 | Double-click `locker-desktop-windows-x86_64.exe` | Start → Locker Desktop |
 | Linux x64 | `sh ./locker-desktop-linux-x86_64.run` | Applications → Locker Desktop |
 | Linux ARM64 | `sh ./locker-desktop-linux-aarch64.run` | Applications → Locker Desktop |
-| Mac with Apple silicon | `sh ./locker-desktop-macos-aarch64.run` | `~/Applications/Locker Desktop.app` |
-| Mac with Intel | `sh ./locker-desktop-macos-x86_64.run` | `~/Applications/Locker Desktop.app` |
+| Mac with Apple silicon | Double-click `locker-desktop-macos-aarch64.pkg` | `~/Applications/Locker Desktop.app` |
+| Mac with Intel | Double-click `locker-desktop-macos-x86_64.pkg` | `~/Applications/Locker Desktop.app` |
 
 Choose **Open project** to select one or more `.toml`, `.yaml` or `.yml` files. Review the plan before starting services. See [using Desktop](desktop.md) for projects, logs and local resources.
 
@@ -58,11 +58,11 @@ Choose **Quit Locker** and run `locker uninstall` to remove the managed launcher
 
 Locker signs each complete installer and the Desktop release manifest with RSA-PSS/SHA-256. Follow the [signing key transition](github-releases.md#one-time-transition-from-the-windows-key) for the key that applies to the version you are checking. The manifest binds each filename, byte length and digest to the product `locker-desktop-v1`, a stable version and an expiration. The CLI verifies the signed manifest, selects its own architecture and checks the downloaded bytes. It rejects a CLI-only manifest and downgrades. Starting with 0.2.10, the signed Desktop manifest also includes both Linux node archives. The detached `.sig` files are for independent verification of standalone installers.
 
-Starting with 0.2.15, the Windows app, CLI and installer carry timestamped Authenticode signatures. Both Mac builds include the app and CLI, signed with Developer ID and notarized by Apple. The Mac app carries a stapled ticket. Use Locker’s detached signature to verify the complete `.run` download.
+Starting with 0.2.15, the Windows app, CLI and installer carry timestamped Authenticode signatures. Both Mac builds include the app and CLI, signed with Developer ID and notarized by Apple. The Mac app carries a stapled ticket. After 0.2.16 the Mac downloads also carry a timestamped Developer ID Installer signature and a stapled Apple notarization ticket. The `.pkg` runs the same per-user setup as the matching `.run` update. Existing installations continue to use the signed `.run` files for unattended updates. To check a package on a Mac, run `pkgutil --check-signature` and `spctl --assess --type install --verbose=2` with its path. Both formats also have Locker detached signatures in the release.
 
 **Upgrading from 0.2.14 or earlier?** The first update installs 0.2.15, which trusts the new signing key for later releases. Wait for the next automatic check or run `locker update` again. If the running version in Settings is older than the installed version, choose **Quit Locker** and reopen the app. Your projects keep running.
 
-From a trusted checkout, PowerShell 7.4 or later can check the entire version directory, including all five installers, the manifest and the checksum file. Add `-IncludeNodes` to check the two portable Linux archives and their detached signatures too.
+From a trusted checkout, PowerShell 7.4 or later can check the entire version directory, including all installers and update bundles, the manifest and the checksum file. Add `-IncludeNodes` to check the two portable Linux archives and their detached signatures too.
 
 ```powershell
 .\scripts\verify-desktop.ps1 -Directory .\target\desktop-channel\download\v0.2.16
@@ -80,7 +80,7 @@ openssl dgst -sha256 -verify locker-public.pem -signature "$file.sig" \
 
 ## Build and sign
 
-[GitHub Actions](github-releases.md) builds and signs production releases. The protected Apple and Windows jobs sign the native binaries before packaging. The protected Locker signing job uses Azure Key Vault to sign the five installers, two Linux node archives and update manifest for versions after 0.2.15. The original Windows key remains available for legacy manifest renewal.
+[GitHub Actions](github-releases.md) builds and signs production releases. The protected Apple and Windows jobs sign the native binaries before packaging. The protected Locker signing job uses Azure Key Vault to sign five desktop downloads, two Mac updater bundles, two Linux node archives and update manifest for versions after 0.2.15. The original Windows key remains available for legacy manifest renewal.
 
 To build locally for inspection, use the [Windows packaging prerequisites](install.md#build-the-packages), install the Windows SDK resource compiler and keep both workspace versions and lockfiles in sync.
 
@@ -92,7 +92,7 @@ rustup target add x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu
 ### Local publisher checks
 
 - For Windows, pass `-WindowsCertificate <thumbprint>` to `package-desktop.ps1` with a certificate available to [SignTool](https://learn.microsoft.com/en-us/dotnet/framework/tools/signtool-exe).
-- For macOS, copy the two trusted, unsigned `.run` files to a Mac with Xcode, a Developer ID Application identity and a stored notarytool keychain profile. Set `DEVELOPER_ID_APPLICATION` and `NOTARY_PROFILE` to their names. Run `sh scripts/sign-desktop-macos.sh desktop-dist signed-apps` on that Mac. This signs the app and bundled Mac CLI for each CPU and submits both to [Apple’s notary service](https://developer.apple.com/macos/distribution). It staples the app ticket and checks Gatekeeper. Standalone executables use online ticket lookup. Return both architecture directories, each containing `Locker Desktop.app` and `locker`, to the builder and repackage with `-ReuseRuntime -ReuseDesktop -SignedMacApps <signed-apps>`. Include any Windows signing option again. This prepares the app for native trust. The outer shell installer uses Locker’s detached signature. A native signed Mac installer package would require its own Developer ID Installer workflow.
+- For macOS, copy the two trusted, unsigned Desktop `.run` files to a Mac with Xcode and Python 3.9 or newer. Set `VERSION`, `DEVELOPER_ID_APPLICATION`, `DEVELOPER_ID_INSTALLER` and `NOTARY_PROFILE` to the release version, the respective identity names and the stored notarytool profile. Run `sh scripts/sign-desktop-macos.sh desktop-dist signed-apps`. It signs and notarizes both native executables, staples the app and builds a timestamped, notarized and stapled per-user `.pkg` for each CPU. Return both `.pkg` and both `.run` files from `signed-apps` to the builder. Repackage with `-ReuseRuntime -ReuseDesktop -SignedMacApps <signed-apps>` and any Windows signing option. See [Apple signing](github-releases.md#apple-signing).
 
 For a Linux update regression test, use `sh scripts/test-desktop-update.sh /path/to/trusted/locker /old/channel /new/channel` as a regular user. The script works in a disposable home with two authentic signed releases and checks update failures, activation, rollback protection and removal.
 

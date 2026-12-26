@@ -34,7 +34,7 @@ After reviewing and merging the automation, open **Actions → Release Locker De
 | `platform` | Build plus Apple and Windows signing with approval at each stage. | Inspect notarization, stapling, trusted timestamps and the encrypted `sealed-installers` artifact. Use this for the bridge. |
 | `signed` | Also sign in Key Vault after approval. Builds a version later than the bridge. | Decrypt `sealed-cloud` and verify the result independently with the matching reviewed checkout. Never distribute a rehearsal artifact. |
 
-The Ubuntu job uses the hosted Docker tool for a disposable Alpine build environment. Locker itself runs without Docker. Windows builds the installers. macOS signs and notarizes both Mac architectures. Intermediate artifacts are visible to people with repository read access. They must contain no credentials. Signing never imports a key from a release asset.
+The Ubuntu job uses the hosted Docker tool for a disposable Alpine build environment. Locker itself runs without Docker. Windows builds the cross-platform bundles. macOS signs and notarizes the app, CLI and native installer for each Mac architecture. Intermediate artifacts are visible to people with repository read access. They must contain no credentials. Signing never imports a key from a release asset.
 
 ## Protect the repository
 
@@ -68,7 +68,7 @@ Before dispatching `platform` or `signed`, provision three independent temporary
 
 | Secret | Protected environments | Content |
 | --- | --- | --- |
-| `LOCKER_MAC_HANDOFF_KEY` | apple-signing, windows-signing | Notarized apps and CLIs |
+| `LOCKER_MAC_HANDOFF_KEY` | apple-signing, windows-signing | Notarized Mac packages and their matching updater bundles |
 | `LOCKER_INSTALLERS_HANDOFF_KEY` | windows-signing, locker-signing | Authenticode-signed components, installers and node packages |
 | `LOCKER_CLOUD_HANDOFF_KEY` | locker-signing | Short-lived cloud-signed test release |
 
@@ -76,7 +76,16 @@ The manual jobs upload only encrypted copies of signed files. Ordinary unsigned 
 
 ## Apple signing
 
-The existing `apple-signing` environment contains four secrets. `APPLE_P12_BASE64` is the encrypted Developer ID Application export, `APPLE_P12_PASSWORD` unlocks that export, `APPLE_ID` is the Apple Account email and `APPLE_APP_PASSWORD` is a dedicated app-specific notarization password. Keep `APPLE_TEAM_ID` and `DEVELOPER_ID_APPLICATION` as variables. Never submit these values to a Microsoft prompt. Only the Apple job imports the certificate into a temporary keychain. It signs the app and CLI, submits both to Apple, staples the app and verifies Gatekeeper.
+The protected `apple-signing` environment needs two Developer ID identities for the same team. Export each certificate with its private key as a separate password-protected PKCS#12 file. Store the base64-encoded files and passwords as environment secrets. Keep them out of logs, repository files and artifacts.
+
+| Identity | Export secret | Password secret | Identity name variable |
+| --- | --- | --- | --- |
+| Developer ID Application | `APPLE_P12_BASE64` | `APPLE_P12_PASSWORD` | `DEVELOPER_ID_APPLICATION` |
+| Developer ID Installer | `APPLE_INSTALLER_P12_BASE64` | `APPLE_INSTALLER_P12_PASSWORD` | `DEVELOPER_ID_INSTALLER` |
+
+Keep `APPLE_TEAM_ID` as a variable and `APPLE_ID` and `APPLE_APP_PASSWORD` as secrets for notarytool. The Apple job imports both identities into a temporary keychain, signs and notarizes the app and CLI, then builds the matching updater. It checks the updater inside each signed package byte for byte before submitting the package to Apple. Only accepted, stapled packages that pass Installer and Gatekeeper checks proceed. After keychain cleanup the audit checks the team, timestamps and tickets again.
+
+Before the first package release, run the protected **platform** rehearsal. Test the appropriate package on each CPU and check that the app opens under `~/Applications`, the CLI reports the correct version and automatic updates remain enabled. The website links to the `.pkg` files. Retain both Mac `.run` files for existing clients.
 
 ## One-time transition from the Windows key
 
@@ -96,6 +105,6 @@ Later releases carry the original bridge manifest unchanged and the current Vaul
 
 Only after the bridge, real end-to-end tests and explicit approval, set `DESKTOP_RELEASES_ENABLED=true`. A labeled merge builds, signs and verifies a release. The unprivileged [Linux upgrade check](../scripts/ci/test-upgrade.sh) starts from the pinned 0.2.14 installer, updates through the published bridge and automatically applies the candidate in a disposable home. On restricted Ubuntu runners, the job temporarily grants user namespace access to the Locker runtime under that home. Only loading and removing the AppArmor profile require elevated privileges during the test. The installer and all three versions run as a regular user. Before approving `github-releases`, compare the SHA, previous stable version and signed artifact set. A manual run cannot publish.
 
-The publisher stamps both Cargo workspaces, both lockfiles, the README, release documentation and website. It creates a version tag and a `release-sync/vX.Y.Z` branch pointing to the same versioned commit. It creates a draft with generated notes, verifies the lengths and SHA-256 hashes of all 18 files against GitHub, then publishes and checks the latest release. It pushes the generated site to `gh-pages`, requests a Pages build explicitly and checks the live download link. Use the run summary link to open an unlabeled version-only PR for protected main. Merge that review before another release.
+The publisher stamps both Cargo workspaces, both lockfiles, the README, release documentation and website. It creates a version tag and a `release-sync/vX.Y.Z` branch pointing to the same versioned commit. It creates a draft with generated notes, verifies the lengths and SHA-256 hashes of all 22 files against GitHub, then publishes and checks the latest release. It pushes the generated site to `gh-pages`, requests a Pages build explicitly and checks the live Windows and both Mac package links. Use the run summary link to open an unlabeled version-only PR for protected main. Merge that review before another release.
 
 If a step fails, inspect the existing tag, draft and artifacts before proceeding. Never overwrite a tag, replace a signed installer, or republish to fix a Pages delay. Disable the repository switch and cancel pending runs to suspend publishing.

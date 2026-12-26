@@ -35,6 +35,7 @@ try {
     }
     for(const suffix of ['windows-x86_64.exe','linux-x86_64.run','linux-aarch64.run','macos-x86_64.run','macos-aarch64.run']){
       const name='locker-desktop-'+suffix
+      if (k === cloud && suffix.startsWith('macos-')) files[name.replace('.run','.pkg')]=info('installer')
       files[name]=info(data)
       save(path+name,data)
     }

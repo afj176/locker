@@ -42,6 +42,12 @@ jobs:
           node website/build.mjs
           node --test desktop/tests/*.mjs website/test.mjs
 
+  mac-installer:
+    runs-on: macos-latest
+    steps:
+      - *checkout
+      - run: bash scripts/ci/test-macos-package.sh
+
   migration:
     needs: plan
     runs-on: ubuntu-latest
@@ -142,7 +148,7 @@ jobs:
           ./scripts/package.ps1 -BundleStage Finish
           ./scripts/package-desktop.ps1 -ReuseRuntime
           python scripts/ci/check-pins.py
-      - name: Test all seven artifacts with an ephemeral offline signing fixture
+      - name: Test all nine artifacts with an ephemeral offline signing fixture
         run: ./scripts/ci/test-vault.ps1 -Version $env:VERSION
       - uses: *upload
         with:

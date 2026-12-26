@@ -1,0 +1,11 @@
+#!/bin/sh
+# Installer runs this component in the current user's home domain.
+set -eu
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+[ "$(id -u)" != 0 ] && [ -n "${HOME:-}" ] && [ "$HOME" = "$2" ] || {
+    echo "Install Locker Desktop for the current user only." >&2
+    exit 1
+}
+unset LOCKER_VERIFIED_INSTALL LOCKER_EXPECTED_VERSION
+cd "$HOME"
+exec /bin/sh "$(dirname "$0")/setup.run" --install-only
