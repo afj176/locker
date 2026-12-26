@@ -43,7 +43,7 @@ jobs:
       version: ${{ needs.plan.outputs.version }}
 
   apple:
-    needs: build
+    needs: [plan, build]
     if: >-
       github.ref == 'refs/heads/main' &&
       ((github.event_name == 'push' && vars.DESKTOP_RELEASES_ENABLED == 'true') ||
@@ -69,10 +69,23 @@ jobs:
         env:
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
       - uses: &upload actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.event_name == 'push' || inputs.stage == 'platform' || inputs.stage == 'signed'
+        if: github.event_name == 'push'
         with:
           name: notarized
           path: signed/
+          if-no-files-found: error
+          retention-days: 2
+      - name: Protect notarized apps for the Windows runner
+        if: &private github.event_name == 'workflow_dispatch' && (inputs.stage == 'platform' || inputs.stage == 'signed')
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+          HANDOFF_KEY: ${{ secrets.LOCKER_MAC_HANDOFF_KEY }}
+        run: node scripts/ci/handoff.mjs seal mac signed sealed
+      - uses: *upload
+        if: *private
+        with:
+          name: sealed-mac
+          path: sealed/
           if-no-files-found: error
           retention-days: 2
 
@@ -97,10 +110,19 @@ jobs:
         with:
           name: staging
       - uses: *download
-        if: needs.apple.result == 'success'
+        if: github.event_name == 'push'
         with:
           name: notarized
           path: signed
+      - uses: *download
+        if: *private
+        with:
+          name: sealed-mac
+          path: sealed-in
+      - if: *private
+        env:
+          HANDOFF_KEY: ${{ secrets.LOCKER_MAC_HANDOFF_KEY }}
+        run: node scripts/ci/handoff.mjs open mac sealed-in signed
       - run: python scripts/ci/release.py stamp $env:VERSION
       - &login
         uses: Azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
@@ -157,7 +179,7 @@ jobs:
             "- $(Split-Path -Leaf $path) SHA-256 $((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash)" >> $env:GITHUB_STEP_SUMMARY
           }
       - uses: *upload
-        if: needs.apple.result == 'success' && inputs.stage != 'windows'
+        if: github.event_name == 'push'
         with:
           name: installers
           if-no-files-found: error
@@ -171,6 +193,18 @@ jobs:
             target/package/x86_64/windows.tgz
             target/dist/locker-linux-*.run
             target/desktop-licenses.txt
+      - name: Protect the signed installers for private verification
+        if: *private
+        env:
+          HANDOFF_KEY: ${{ secrets.LOCKER_INSTALLERS_HANDOFF_KEY }}
+        run: node scripts/ci/handoff.mjs seal installers target sealed
+      - uses: *upload
+        if: *private
+        with:
+          name: sealed-installers
+          path: sealed/
+          if-no-files-found: error
+          retention-days: 2
 
   locker:
     needs: [plan, windows]
@@ -182,23 +216,47 @@ jobs:
     steps:
       - *checkout
       - uses: *download
+        if: github.event_name == 'push'
         with:
           name: installers
           path: target
+      - uses: *download
+        if: &cloud-test github.event_name == 'workflow_dispatch' && inputs.stage == 'signed'
+        with:
+          name: sealed-installers
+          path: sealed-in
+      - if: *cloud-test
+        env:
+          HANDOFF_KEY: ${{ secrets.LOCKER_INSTALLERS_HANDOFF_KEY }}
+        run: node scripts/ci/handoff.mjs open installers sealed-in target
       - run: python scripts/ci/check-pins.py
       - *login
       - env:
           KEY_ID: ${{ vars.LOCKER_VAULT_KEY_ID }}
         run: |
           if (!$env:KEY_ID) { throw 'Missing Key Vault key version' }
-          ./scripts/sign-desktop.ps1 -VaultKeyId $env:KEY_ID -ExpectedVersion $env:VERSION
+          $days = if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') { 2 } else { 180 }
+          ./scripts/sign-desktop.ps1 -VaultKeyId $env:KEY_ID -ExpectedVersion $env:VERSION -LifetimeDays $days
           ./scripts/verify-desktop.ps1 -Directory "target/desktop-channel/download/v$env:VERSION" -IncludeNodes
       - uses: *upload
+        if: github.event_name == 'push'
         with:
           name: verified
           path: target/desktop-channel/download/v${{ env.VERSION }}/
           if-no-files-found: error
           retention-days: 7
+      - name: Protect the short-lived cloud update for the operator
+        if: *cloud-test
+        env:
+          HANDOFF_KEY: ${{ secrets.LOCKER_CLOUD_HANDOFF_KEY }}
+        run: node scripts/ci/handoff.mjs seal cloud "target/desktop-channel/download/v$env:VERSION" sealed
+      - uses: *upload
+        if: *cloud-test
+        with:
+          name: sealed-cloud
+          path: sealed/
+          if-no-files-found: error
+          retention-days: 2
 
   # On demand only. These jobs never consume artifacts or accept a message to sign.
   windows-connection:
