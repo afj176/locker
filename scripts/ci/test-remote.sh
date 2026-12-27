@@ -14,6 +14,10 @@ cli="$HOME/.local/bin/locker"
 profile_loaded=0
 cleanup() {
   local status=$?
+  if (( status )); then
+    echo '--- what the kernel refused ---'
+    sudo -n dmesg | grep -i 'apparmor="DENIED"' | tail -n 12 || :
+  fi
   if [[ -x $cli ]]; then "$cli" down -p shop || :; fi
   if (( profile_loaded )); then sudo -n apparmor_parser -R -K "$work/runtime.profile" || status=1; fi
   rm -rf -- "$work"
@@ -22,17 +26,19 @@ cleanup() {
 trap cleanup EXIT
 
 # Ubuntu 24.04 restricts user namespace mappings by default. Allow them for the
-# runtime of this install only, as scripts/ci/test-upgrade.sh does.
+# programs of this install only, as scripts/ci/test-upgrade.sh does for the
+# runtime. The builder and the project supervisor make user namespaces as well.
 policy=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
 if [[ -r $policy && $(<"$policy") == 1 ]]; then
   cat > "$work/runtime.profile" <<EOF
 abi <abi/4.0>,
-profile locker-remote-${work##*.} "$HOME/.local/share/locker/releases/*/locker-runtime-v1" flags=(unconfined) {
+profile locker-remote-${work##*.} "$HOME/.local/share/locker/releases/*/locker{,-project,-images,-runtime-v1}" flags=(unconfined) {
   userns,
 }
 EOF
   sudo -n apparmor_parser -a -K "$work/runtime.profile"
   profile_loaded=1
+  echo 'Loaded the temporary user namespace profile for this Locker install'
 fi
 
 # A published release, pinned by the digest GitHub lists for the file.
