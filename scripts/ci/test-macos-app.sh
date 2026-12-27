@@ -70,7 +70,7 @@ fail() {
     ls -la "$HOME/Applications" "$base/releases" "$base"/releases/*/
     cat "$calls"
     lsappinfo list | grep -i -A6 locker
-    cat "$work/app.log"
+    [[ ! -f $work/app.log ]] || cat "$work/app.log"
     # Why the app stopped, where macOS wrote a report: the cause, then the
     # calls that led to it.
     for report in "$HOME"/Library/Logs/DiagnosticReports/locker-desktop*; do
