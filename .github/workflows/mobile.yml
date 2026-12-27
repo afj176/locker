@@ -17,6 +17,7 @@ on:
       - packaging/install.sh
       - packaging/smoke/**
       - scripts/ci/test-remote.sh
+      - scripts/ci/testflight.sh
       - Cargo.toml
       - .github/workflows/mobile.yml
   workflow_dispatch:
@@ -90,3 +91,9 @@ jobs:
           xcodegen generate
           xcodebuild -project LockerRemote.xcodeproj -scheme LockerRemote \
             -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+      # The store build's own archive step, for an iPhone and unsigned. The simulator
+      # build above cannot show that the app archives for a device.
+      - name: Archive the app the way the store build does
+        env:
+          VERSION: 0.0.1
+        run: bash scripts/ci/testflight.sh archive
