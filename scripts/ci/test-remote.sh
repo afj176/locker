@@ -47,9 +47,11 @@ curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 --max-time 120 -o "
   "https://github.com/afj176/locker/releases/download/v0.2.17/$bundle"
 echo "9d1a49b19530a9b7b62fd4fccfc6fd4a7a9463c666e0be81416e1c4766420b1e  $work/$bundle" | sha256sum -c -
 
-# The folder name is the project name.
+# The folder name is the project name. The service says a line for the log.
 mkdir -p "$work/shop"
-cp "$repo/packaging/smoke/locker.toml" "$work/shop/locker.toml"
+sed 's|^command = .*|command = ["sh", "-c", "echo shop is open; exec httpd -f -p 8000 -h /site"]|' \
+  "$repo/packaging/smoke/locker.toml" > "$work/shop/locker.toml"
+grep -q 'shop is open' "$work/shop/locker.toml"
 sh "$work/$bundle" "$work/shop/locker.toml"
 for _ in $(seq 30); do
   [[ $(curl -fsS --max-time 2 http://127.0.0.1:18091/ || :) != 'Locker unpacked' ]] || break
@@ -67,7 +69,8 @@ printf 'PasswordAuthentication yes\nKbdInteractiveAuthentication no\n' |
 sudo -n systemctl restart ssh
 
 cd "$repo/mobile"
-LOCKER_REMOTE_HOST=127.0.0.1 LOCKER_REMOTE_USER=$user LOCKER_REMOTE_PASSWORD=$password LOCKER_REMOTE_RESTART=shop/web \
+LOCKER_REMOTE_HOST=127.0.0.1 LOCKER_REMOTE_USER=$user LOCKER_REMOTE_PASSWORD=$password \
+LOCKER_REMOTE_RESTART=shop/web LOCKER_REMOTE_LOG='shop is open' \
   cargo test --locked -p locker-remote-core --test real -- --ignored --nocapture
 # The test trusts its key twice. The account must hold it once.
 test "$(grep -c 'locker-remote' "$HOME/.ssh/authorized_keys")" = 1

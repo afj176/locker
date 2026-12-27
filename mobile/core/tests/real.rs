@@ -8,7 +8,8 @@
 //! machine does not know it, set `LOCKER_REMOTE_PASSWORD` and the test adds the
 //! key to the account's `authorized_keys`: remove the `locker-remote` line
 //! afterwards. The test only reads, unless `LOCKER_REMOTE_RESTART` names one
-//! `project/service` to restart.
+//! `project/service` to restart. `LOCKER_REMOTE_LOG` is text the first
+//! service's log must hold.
 use anyhow::{Context, Result};
 use locker_remote_core::{Remote, explain};
 use std::env;
@@ -71,10 +72,14 @@ async fn reads_a_real_machine() -> Result<()> {
         );
         let seen = view["revision_id"].as_u64().unwrap();
         let log = app.logs(0, seen, project, name).await?;
-        println!(
-            "log       {} bytes from {project}/{name}",
-            log["log"].as_str().map_or(0, str::len)
-        );
+        let text = log["log"].as_str().unwrap_or_default();
+        println!("log       {} bytes from {project}/{name}", text.len());
+        if let Ok(expected) = env::var("LOCKER_REMOTE_LOG") {
+            assert!(
+                text.contains(&expected),
+                "the log of {project}/{name} lacks {expected:?}"
+            );
+        }
     }
 
     if let Ok(target) = env::var("LOCKER_REMOTE_RESTART") {
@@ -93,9 +98,14 @@ async fn reads_a_real_machine() -> Result<()> {
         println!("restarted {target}, now {state:?}");
         // A restart answers before the service is up: it reports "starting", then
         // "running", or "checking" and "healthy" when it has a health check.
-        let state = state.and_then(|s| s.as_str().map(str::to_owned)).unwrap_or_default();
+        let state = state
+            .and_then(|s| s.as_str().map(str::to_owned))
+            .unwrap_or_default();
         assert!(
-            matches!(state.as_str(), "starting" | "running" | "checking" | "healthy"),
+            matches!(
+                state.as_str(),
+                "starting" | "running" | "checking" | "healthy"
+            ),
             "{target} is {state} after a restart"
         );
     }
