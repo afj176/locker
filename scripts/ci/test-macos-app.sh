@@ -49,6 +49,10 @@ trap 'pkill -f "/Contents/MacOS/locker-desktop$" || true' EXIT
 running() {
   ps -axo comm= | grep '/Contents/MacOS/locker-desktop$' | head -1 | sed 's:/Contents/MacOS/[^/]*$::'
 }
+# Open an app the way Finder does, keeping what it prints.
+launch() {
+  open --stdout "$work/app.log" --stderr "$work/app.log" "$1"
+}
 # The folder macOS holds for the app that is running, or nothing.
 held() {
   lsappinfo info -only bundlepath 'Locker Desktop' 2>/dev/null | sed -n 's/^"LSBundlePath"="\(.*\)"$/\1/p'
@@ -61,8 +65,13 @@ fail() {
     ls -la "$HOME/Applications" "$base/releases" "$base"/releases/*/
     cat "$calls"
     lsappinfo list | grep -i -A6 locker
+    cat "$work/app.log"
+    # Why the app stopped, where macOS wrote a report: the cause, then the
+    # calls that led to it.
     for report in "$HOME"/Library/Logs/DiagnosticReports/locker-desktop*; do
-      [[ ! -f $report ]] || head -40 "$report"
+      [[ -f $report ]] || continue
+      grep -E '"(exception|termination|asi|osVersion|cpuType|modelCode)" ?:' "$report" | cut -c1-600
+      grep -E '"triggered" ?: ?true' "$report" | grep -o '"symbol":"[^"]*"' | head -30
     done
   } >&2 2>&1 || true
   exit 1
@@ -123,7 +132,7 @@ install "$old"
 was=$prepared
 confirm 'the 0.2.20 command is installed' '[[ $("$cli" --version) == "locker 0.2.20" ]]'
 confirm 'the app is a link into that release' '[[ -L $app && $(readlink "$app") == "$was/Locker Desktop.app" ]]'
-open "$app"
+launch "$app"
 await '[[ -n $(running) && -n $(held) ]]' || fail 'Locker Desktop 0.2.20 did not open'
 folder=$(held)
 confirm 'macOS holds the folder of the release, not the link' '[[ $folder == "$was/Locker Desktop.app" ]]'
@@ -145,7 +154,7 @@ quit
 confirm 'the old release keeps only its marker and the link' \
   '[[ $(ls -A "$was" | LC_ALL=C sort | tr "\n" " ") == ".locker-release Locker Desktop.app " ]]'
 : > "$calls"
-open "$folder"
+launch "$folder"
 await '[[ $(running) == "$app" ]]' || fail 'the folder macOS held did not open the app in Applications'
 echo 'ok  it opens the app in Applications'
 await '[[ $(held) == "$app" ]]' || fail 'macOS does not hold the folder in Applications'
@@ -159,7 +168,7 @@ confirm 'the app is still one real folder' \
   '[[ -d $app && ! -L $app ]] && ! compgen -G "$HOME/Applications/.locker-desktop.*" > /dev/null'
 confirm 'the open app kept running' '[[ $(running) == "$app" ]]'
 quit
-open "$app"
+launch "$app"
 await '[[ $(running) == "$app" && $(held) == "$app" ]]' || fail 'the app did not reopen from Applications'
 echo 'ok  it reopens from Applications'
 
