@@ -11,6 +11,7 @@ import tarfile
 spec = importlib.util.spec_from_file_location('base', Path(__file__).with_name('check-packages.py'))
 base = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(base)
+import mac_header
 require, member = base.require, base.member
 root = base.ROOT
 desktop = root/'target/desktop-dist'
@@ -24,6 +25,12 @@ def check_ui(blob):
     for path in [*ui.iterdir(), *(ui/'assets').iterdir()]:
         if path.suffix in {'.js', '.html', '.css', '.svg', '.webp', '.woff2'} or path.name == 'peek.png':
             require(path.read_bytes() in blob, 'wrong embedded UI asset: ' + path.name)
+
+
+def check_header(blob, name):
+    # Signing adds to the header. Without room, it overwrites the code after it.
+    found = mac_header.problem(blob, False)
+    require(not found, f'Mac {name}: {found}')
 
 
 def check_gui(blob, arch, mac):
@@ -41,6 +48,7 @@ def check_gui(blob, arch, mac):
             signature |= cmd==29
             offset+=size
         require(signature or arch=='x86_64','missing arm64 signature')
+        check_header(blob, 'Desktop')
         require({b'WebKit',b'AppKit',b'Foundation',b'libobjc.A.dylib'}.issubset(needs),'Mac frameworks')
     else:
         require(blob[:6]==b'\x7fELF\x02\x01' and struct.unpack_from('<H',blob,18)[0]==base.CPUS[arch][0], 'wrong Linux CPU')
@@ -90,6 +98,7 @@ for arch in (base.CPUS if not sys.argv[2:] else []):
             if os=='macos':
                 prefix='Locker Desktop.app/Contents/'
                 require(struct.unpack_from('<II',member(archive,'locker')) == (0xfeedfacf,base.CPUS[arch][1]), 'wrong Mac CLI CPU')
+                check_header(member(archive,'locker'), 'CLI')
                 for executable in ('locker', entry):
                     require(archive.getmember('./'+executable).mode & 0o111 == 0o111, 'missing Mac execute bits')
                 info=plistlib.loads(member(archive,prefix+'Info.plist'))

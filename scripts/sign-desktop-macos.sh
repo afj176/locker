@@ -10,6 +10,7 @@ umask 077
 : "${VERSION:?Set the release version}"
 : "${NOTARY_PROFILE:?Set the name of a notarytool keychain profile}"
 src=$(cd "$1" && pwd -P)
+scripts=$(cd "$(dirname "$0")" && pwd -P)
 mkdir "$2"
 out=$(cd "$2" && pwd -P)
 for cpu in x86_64 aarch64; do
@@ -43,6 +44,8 @@ for cpu in x86_64 aarch64; do
     codesign --verify --strict --verbose=2 "$dest/locker"
     codesign --force --timestamp --options runtime --sign "$DEVELOPER_ID_APPLICATION" "$app"
     codesign --verify --deep --strict --verbose=2 "$app"
+    # codesign also passes a program whose code it wrote its own header over.
+    python3 "$scripts/mac_header.py" --signed "$dest/locker" "$app/Contents/MacOS/locker-desktop"
     # Submit the CLI with the app. Only the app can carry a stapled ticket.
     archive="$out/Locker-$cpu.zip"
     ditto -c -k --norsrc --keepParent "$dest" "$archive"
@@ -55,7 +58,6 @@ for cpu in x86_64 aarch64; do
     spctl --assess --type execute --verbose=2 "$app"
     rm "$archive"
 done
-scripts=$(cd "$(dirname "$0")" && pwd -P)
 python3 "$scripts/desktop-unix.py" "$VERSION" --repack-mac "$src" "$out"
 for cpu in x86_64 aarch64; do
     bash "$scripts/package-macos.sh" "$out" "$cpu" "$VERSION"
