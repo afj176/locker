@@ -17,7 +17,7 @@ profile="/etc/apparmor.d/locker-$(id -u)"
 cli=
 cleanup() {
   local status=$?
-  if [[ -n $cli ]]; then "$cli" down -p shop > /dev/null 2>&1 || :; fi
+  if [[ -n $cli ]]; then for project in shop plain; do "$cli" down -p "$project" > /dev/null 2>&1 || :; done; fi
   if [[ -f $profile ]]; then sudo apparmor_parser -R "$profile" || :; sudo rm -f "$profile"; fi
   rm -rf -- "$work"
   exit "$status"
@@ -84,4 +84,14 @@ done
 echo '=== The undo line from the script puts the refusal back ==='
 sudo apparmor_parser -R "$profile" && sudo rm "$profile"
 if check 2> /dev/null; then echo 'The isolation check still passed after the undo' >&2; exit 1; fi
+# A project with nothing to build is refused in its supervisor, not the runtime.
+mkdir -p "$work/plain"
+cat > "$work/plain/locker.toml" <<'EOF'
+[web]
+image = "busybox:1.37"
+command = ["httpd", "-f", "-p", "8000"]
+EOF
+if "$cli" up -f "$work/plain/locker.toml" 2> "$work/refused"; then echo 'A project started without a profile' >&2; exit 1; fi
+cat "$work/refused"
+grep -qxF "  $release/locker apparmor | sudo sh" "$work/refused"
 echo 'Ubuntu refuses Locker without the profile and runs it with the profile'
