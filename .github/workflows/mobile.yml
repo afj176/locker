@@ -3,8 +3,20 @@ name: Locker Remote
 # publishes or releases: stores.yml makes the store builds after a release.
 on:
   pull_request:
-    # The phone core links the cluster client and data model from the main workspace.
-    paths: [mobile/**, crates/fleet/**, crates/core/**, Cargo.toml, .github/workflows/mobile.yml]
+    # The phone core links the cluster client and data model from the main workspace,
+    # and its contract test reads the code that prints what the phone parses.
+    paths:
+      - mobile/**
+      - crates/fleet/**
+      - crates/core/**
+      - crates/runtime/src/project/**
+      - crates/runtime/src/bin/locker-project.rs
+      - src/main.rs
+      - src/local.rs
+      - desktop/src/ssh.rs
+      - packaging/install.sh
+      - Cargo.toml
+      - .github/workflows/mobile.yml
   workflow_dispatch:
 permissions:
   contents: read

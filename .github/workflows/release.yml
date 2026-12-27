@@ -391,6 +391,10 @@ jobs:
   stores:
     needs: [plan, publish]
     uses: ./.github/workflows/stores.yml
+    # The Microsoft Store job signs in with the job's GitHub identity.
+    permissions:
+      contents: read
+      id-token: write
     with:
       version: ${{ needs.plan.outputs.version }}
     secrets: inherit

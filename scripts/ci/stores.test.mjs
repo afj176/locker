@@ -190,8 +190,14 @@ test('phone build numbers grow with the version and the attempt, and match on bo
 })
 
 const product = '/submission/v1/product/prod-9'
-const storeEnv = { MSSTORE_TENANT_ID: 'tenant-1', MSSTORE_CLIENT_ID: 'client-2', MSSTORE_CLIENT_SECRET: 'secret-3',
-  MSSTORE_SELLER_ID: 'seller-4', MSSTORE_PRODUCT_ID: 'prod-9' }
+// The job's GitHub identity stands in for a stored secret: GitHub hands the job a
+// signed token, and Microsoft swaps it for a Store token.
+const proof = 'GET /idtoken?api-version=2.0&audience=api%3A%2F%2FAzureADTokenExchange'
+const signIn = { [proof]: { body: { value: 'github-jwt' } },
+  'POST /tenant-1/oauth2/v2.0/token': { body: { access_token: 'store-token' } } }
+const storeEnv = url => ({ MSSTORE_TENANT_ID: 'tenant-1', MSSTORE_CLIENT_ID: 'client-2',
+  MSSTORE_SELLER_ID: 'seller-4', MSSTORE_PRODUCT_ID: 'prod-9',
+  ACTIONS_ID_TOKEN_REQUEST_URL: `${url}/idtoken?api-version=2.0`, ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'runner-token' })
 const ok = responseData => ({ body: { isSuccess: true, errors: [], responseData } })
 const release = version => `https://github.com/afj176/locker/releases/download/v${version}/locker-desktop-windows-x86_64.exe`
 const listing = version => ({ packageId: 'pack1', packageUrl: release(version), languages: ['en-us'], architectures: ['X64'],
@@ -206,7 +212,7 @@ test('Microsoft Store: replaces only the installer address, waits, then submits'
       return ok({ ongoingSubmissionId: '', isReady: seen.some(c => c.path.endsWith('/commit')) ? ++checks > 1 : true })
     }
     return ({
-      'POST /tenant-1/oauth2/v2.0/token': { body: { access_token: 'store-token' } },
+      ...signIn,
       [`GET ${product}/packages`]: ok({ packages: [listing('0.2.18')] }),
       [`PUT ${product}/packages`]: ok({}),
       [`POST ${product}/packages/commit`]: ok({ pollingUrl: `${product}/status` }),
@@ -217,27 +223,29 @@ test('Microsoft Store: replaces only the installer address, waits, then submits'
   t.after(store.close)
   const summary = join(scratch(t), 'summary.md')
   const result = await run('microsoft-store.ps1', ['-Version', '0.2.19', '-PollSeconds', '0', '-Api', store.url, '-Login', store.url],
-    { ...storeEnv, GITHUB_STEP_SUMMARY: summary })
+    { ...storeEnv(store.url), GITHUB_STEP_SUMMARY: summary })
   assert.equal(result.code, 0, result.output)
   assert.deepEqual(store.calls(), [
-    'POST /tenant-1/oauth2/v2.0/token', `GET ${product}/status`, `GET ${product}/packages`, `PUT ${product}/packages`,
+    proof, 'POST /tenant-1/oauth2/v2.0/token', `GET ${product}/status`, `GET ${product}/packages`, `PUT ${product}/packages`,
     `POST ${product}/packages/commit`, `GET ${product}/status`, `GET ${product}/status`, `POST ${product}/submit`,
     `GET ${product}/submission/777/status`])
-  assert.deepEqual(store.seen[0].form, { grant_type: 'client_credentials', client_id: 'client-2',
-    client_secret: 'secret-3', scope: 'https://api.store.microsoft.com/.default' })
-  for (const call of store.seen.slice(1)) {
+  assert.equal(store.seen[0].headers.authorization, 'Bearer runner-token')
+  assert.deepEqual(store.seen[1].form, { grant_type: 'client_credentials', client_id: 'client-2',
+    client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer', client_assertion: 'github-jwt',
+    scope: 'https://api.store.microsoft.com/.default' })
+  for (const call of store.seen.slice(2)) {
     assert.equal(call.headers.authorization, 'Bearer store-token')
     assert.equal(call.headers['x-seller-account-id'], 'seller-4')
   }
   const { packageId, errorDetails, ...kept } = listing('0.2.19')
-  assert.deepEqual(store.seen[3].json, { packages: [kept] })
+  assert.deepEqual(store.seen[4].json, { packages: [kept] })
   assert.ok(readFileSync(summary, 'utf8').includes('submission 777'))
-  assert.ok(!result.output.includes('secret-3'))
+  for (const hidden of ['runner-token', 'github-jwt', 'store-token']) assert.ok(!result.output.includes(hidden))
 })
 
 test('Microsoft Store: stops rather than disturb a submission in certification', async t => {
   const busy = version => stub(call => ({
-    'POST /tenant-1/oauth2/v2.0/token': { body: { access_token: 'store-token' } },
+    ...signIn,
     [`GET ${product}/status`]: ok({ isReady: false, ongoingSubmissionId: '555' }),
     [`GET ${product}/packages`]: ok({ packages: [listing(version)] }),
   })[`${call.method} ${call.path}`])
@@ -245,21 +253,21 @@ test('Microsoft Store: stops rather than disturb a submission in certification',
 
   const other = await busy('0.2.18')
   t.after(other.close)
-  let result = await run('microsoft-store.ps1', args(other.url), storeEnv)
+  let result = await run('microsoft-store.ps1', args(other.url), storeEnv(other.url))
   assert.notEqual(result.code, 0)
   assert.ok(result.output.includes('Submission 555 is still in certification'))
-  assert.ok(other.seen.slice(1).every(call => call.method === 'GET'))
+  assert.ok(other.seen.slice(2).every(call => call.method === 'GET'))
 
   const same = await busy('0.2.19')
   t.after(same.close)
-  result = await run('microsoft-store.ps1', args(same.url), { ...storeEnv, GITHUB_STEP_SUMMARY: join(scratch(t), 's.md') })
+  result = await run('microsoft-store.ps1', args(same.url), { ...storeEnv(same.url), GITHUB_STEP_SUMMARY: join(scratch(t), 's.md') })
   assert.equal(result.code, 0, result.output)
   assert.ok(result.output.includes('already in certification'))
 })
 
 test('Microsoft Store: reports a refusal and a listing that was never submitted by hand', async t => {
   const answers = packages => stub(call => ({
-    'POST /tenant-1/oauth2/v2.0/token': { body: { access_token: 'store-token' } },
+    ...signIn,
     [`GET ${product}/status`]: ok({ isReady: true, ongoingSubmissionId: '' }),
     [`GET ${product}/packages`]: ok({ packages }),
     [`PUT ${product}/packages`]: { body: { isSuccess: false, responseData: {},
@@ -269,20 +277,27 @@ test('Microsoft Store: reports a refusal and a listing that was never submitted 
 
   const refused = await answers([listing('0.2.18')])
   t.after(refused.close)
-  let result = await run('microsoft-store.ps1', args(refused.url), storeEnv)
+  let result = await run('microsoft-store.ps1', args(refused.url), storeEnv(refused.url))
   assert.notEqual(result.code, 0)
   assert.ok(result.output.includes('The installer address is not reachable'))
   assert.ok(!refused.calls().includes(`POST ${product}/submit`))
 
   const empty = await answers([])
   t.after(empty.close)
-  result = await run('microsoft-store.ps1', args(empty.url), storeEnv)
+  result = await run('microsoft-store.ps1', args(empty.url), storeEnv(empty.url))
   assert.notEqual(result.code, 0)
   assert.ok(result.output.includes('first submission by hand'))
 
-  result = await run('microsoft-store.ps1', args(empty.url), { ...storeEnv, MSSTORE_SELLER_ID: '' })
+  result = await run('microsoft-store.ps1', args(empty.url), { ...storeEnv(empty.url), MSSTORE_SELLER_ID: '' })
   assert.notEqual(result.code, 0)
   assert.ok(result.output.includes('Set MSSTORE_SELLER_ID'))
+
+  // Outside a job that may ask GitHub for its identity there is nothing to sign in with.
+  const before = empty.seen.length
+  result = await run('microsoft-store.ps1', args(empty.url), { ...storeEnv(empty.url), ACTIONS_ID_TOKEN_REQUEST_TOKEN: '' })
+  assert.notEqual(result.code, 0)
+  assert.ok(result.output.includes('id-token: write'))
+  assert.equal(empty.seen.length, before)
 })
 
 test('Google Play: signs in with the service account, uploads the bundle and releases it to a track', async t => {

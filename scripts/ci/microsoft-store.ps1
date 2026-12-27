@@ -3,6 +3,10 @@
 # and send it for certification. The Store API cannot create a listing: reserve
 # the name and make the first submission by hand in Partner Center. This script
 # keeps every setting of that submission and replaces only the installer address.
+#
+# There is no stored secret. GitHub vouches for the job, and Microsoft swaps that
+# for a Store token: the Entra application trusts this repository's `stores`
+# environment. The job needs `id-token: write`.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+$')][string] $Version,
@@ -14,17 +18,24 @@ param(
     [string] $Login = 'https://login.microsoftonline.com'
 )
 $ErrorActionPreference='Stop'
-foreach ($name in 'MSSTORE_TENANT_ID','MSSTORE_CLIENT_ID','MSSTORE_CLIENT_SECRET','MSSTORE_SELLER_ID','MSSTORE_PRODUCT_ID') {
+foreach ($name in 'MSSTORE_TENANT_ID','MSSTORE_CLIENT_ID','MSSTORE_SELLER_ID','MSSTORE_PRODUCT_ID') {
     if (![Environment]::GetEnvironmentVariable($name)) {throw "Set $name"}
+}
+if (!$env:ACTIONS_ID_TOKEN_REQUEST_URL -or !$env:ACTIONS_ID_TOKEN_REQUEST_TOKEN) {
+    throw 'Run this from a GitHub job that has id-token: write'
 }
 # The Store needs the Installed apps entry that setup writes only after 0.2.17.
 if ([version]$Version -le [version]'0.2.17') {throw 'The Microsoft Store needs a release after 0.2.17'}
 $address="https://github.com/afj176/locker/releases/download/v$Version/locker-desktop-windows-x86_64.exe"
 
+$proof=(Invoke-RestMethod -Uri "$($env:ACTIONS_ID_TOKEN_REQUEST_URL)&audience=$([uri]::EscapeDataString('api://AzureADTokenExchange'))" `
+    -Headers @{Authorization="Bearer $($env:ACTIONS_ID_TOKEN_REQUEST_TOKEN)"}).value
+if (!$proof) {throw 'GitHub returned no identity token'}
 $token=(Invoke-RestMethod -Method Post -Uri "$Login/$($env:MSSTORE_TENANT_ID)/oauth2/v2.0/token" `
     -ContentType 'application/x-www-form-urlencoded; charset=utf-8' -Body @{
         grant_type='client_credentials'; client_id=$env:MSSTORE_CLIENT_ID
-        client_secret=$env:MSSTORE_CLIENT_SECRET; scope='https://api.store.microsoft.com/.default'}).access_token
+        client_assertion_type='urn:ietf:params:oauth:client-assertion-type:jwt-bearer'; client_assertion=$proof
+        scope='https://api.store.microsoft.com/.default'}).access_token
 if (!$token) {throw 'Microsoft sign-in returned no token'}
 function Store([string] $Method, [string] $Path, $Body) {
     $request=@{Method=$Method; Uri="$Api$Path"; Headers=@{

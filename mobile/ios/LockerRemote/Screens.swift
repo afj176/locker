@@ -347,7 +347,7 @@ private struct InventoryList: View {
         VStack(alignment: .leading, spacing: 0) {
             Text("\(machine.user)@\(machine.address)").font(Face.mono()).foregroundStyle(Paint.soft)
             HStack(spacing: 8) {
-                Chip(count: "\(view.services.filter { $0.state == "running" }.count)/\(view.services.count)", label: "running")
+                Chip(count: "\(view.services.filter { up($0.state) }.count)/\(view.services.count)", label: "running")
                 Chip(count: "\(view.images)", label: view.images == 1 ? "image" : "images")
                 Chip(count: "\(view.volumes)", label: view.volumes == 1 ? "volume" : "volumes")
             }
@@ -396,21 +396,23 @@ private struct Chip: View {
     }
 }
 
+// A service with a health check reports "healthy" where one without reports "running".
+private func up(_ state: String) -> Bool { state == "running" || state == "healthy" }
+private func idle(_ state: String) -> Bool { state == "stopped" || state == "exited" }
+
 private struct ServiceRow: View {
     let service: Service
 
     private var dot: Color {
-        switch service.state {
-        case "running": return Paint.dot
-        case "stopped": return Color(hex: 0xB9C4C2)
-        default: return Paint.amber
-        }
+        if up(service.state) { return Paint.dot }
+        if idle(service.state) { return Color(hex: 0xB9C4C2) }
+        return service.state == "unhealthy" ? Paint.danger : Paint.amber
     }
 
     var body: some View {
         HStack(spacing: 12) {
             ZStack {
-                Circle().fill(service.state == "stopped" ? Color.clear : dot.opacity(0.16)).frame(width: 20, height: 20)
+                Circle().fill(idle(service.state) ? Color.clear : dot.opacity(0.16)).frame(width: 20, height: 20)
                 Circle().fill(dot).frame(width: 12, height: 12)
             }
             .accessibilityLabel(service.state)
@@ -419,7 +421,7 @@ private struct ServiceRow: View {
                 Text(service.image ?? "").font(Face.mono()).foregroundStyle(Paint.soft).lineLimit(1)
             }
             Spacer(minLength: 8)
-            Text(service.state == "running" ? readable(service.memoryBytes) : service.state).font(Face.mono()).foregroundStyle(Paint.soft)
+            Text(up(service.state) ? readable(service.memoryBytes) : service.state).font(Face.mono()).foregroundStyle(Paint.soft)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -468,7 +470,7 @@ private struct ServiceSheet: View {
                     model.path.append(.logs(index, service))
                 }
                 .buttonStyle(Pill(kind: .quiet))
-                if service.state == "stopped" {
+                if idle(service.state) {
                     Button("Start") { act("start", "Started") }.buttonStyle(Pill()).disabled(model.working)
                 } else {
                     Armed(label: "Restart", confirm: "Tap again to restart \(service.name)") { act("restart", "Restarted") }

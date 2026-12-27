@@ -5,7 +5,8 @@ name: Publish to stores
 #
 # A store stays off until its repository variable is 'true':
 #   STORE_WINGET, STORE_MICROSOFT, STORE_GOOGLE_PLAY, STORE_TESTFLIGHT
-# Credentials come from the `stores` environment. Nothing here can change a
+# Credentials come from the `stores` environment. The Microsoft Store job stores
+# none: it signs in with the job's own GitHub identity. Nothing here can change a
 # release: the jobs only read the published files.
 on:
   workflow_call:
@@ -48,6 +49,9 @@ jobs:
     runs-on: ubuntu-latest
     environment: stores
     timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - *checkout
       - name: Point the listing at this release and send it for certification
@@ -57,7 +61,6 @@ jobs:
           MSSTORE_CLIENT_ID: ${{ vars.MSSTORE_CLIENT_ID }}
           MSSTORE_SELLER_ID: ${{ vars.MSSTORE_SELLER_ID }}
           MSSTORE_PRODUCT_ID: ${{ vars.MSSTORE_PRODUCT_ID }}
-          MSSTORE_CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
         run: ./scripts/ci/microsoft-store.ps1 -Version $env:VERSION
 
   # Builds Locker Remote for Android with the upload key and sends it to a Play track.

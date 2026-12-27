@@ -91,7 +91,13 @@ async fn reads_a_real_machine() -> Result<()> {
             .find(|i| i["project"] == project && i["name"] == name)
             .map(|i| i["state"].clone());
         println!("restarted {target}, now {state:?}");
-        assert_eq!(state, Some("running".into()));
+        // A restart answers before the service is up: it reports "starting", then
+        // "running", or "checking" and "healthy" when it has a health check.
+        let state = state.and_then(|s| s.as_str().map(str::to_owned)).unwrap_or_default();
+        assert!(
+            matches!(state.as_str(), "starting" | "running" | "checking" | "healthy"),
+            "{target} is {state} after a restart"
+        );
     }
     Ok(())
 }

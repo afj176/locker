@@ -338,7 +338,7 @@ private fun Problem(model: RemoteModel, index: Int, machine: Machine, trouble: T
 private fun Inventory(model: RemoteModel, index: Int, machine: Machine, view: MachineView, onPick: (Service) -> Unit) {
     Text("${machine.user}@${machine.address}", style = Type.mono)
     Row(Modifier.padding(top = 6.dp, bottom = 20.dp), Arrangement.spacedBy(8.dp)) {
-        Chip("${view.services.count { it.state == "running" }}/${view.services.size}", "running")
+        Chip("${view.services.count { up(it.state) }}/${view.services.size}", "running")
         Chip("${view.images}", if (view.images == 1uL) "image" else "images")
         Chip("${view.volumes}", if (view.volumes == 1uL) "volume" else "volumes")
     }
@@ -368,20 +368,25 @@ private fun Chip(count: String, label: String) {
     }
 }
 
+// A service with a health check reports "healthy" where one without reports "running".
+private fun up(state: String) = state == "running" || state == "healthy"
+private fun idle(state: String) = state == "stopped" || state == "exited"
+
 @Composable
 private fun ServiceRow(service: Service, onClick: () -> Unit) {
-    val running = service.state == "running"
+    val running = up(service.state)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 68.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
     ) {
-        val dot = when (service.state) {
-            "running" -> Paint.dot
-            "stopped" -> Color(0xFFB9C4C2)
+        val dot = when {
+            running -> Paint.dot
+            idle(service.state) -> Color(0xFFB9C4C2)
+            service.state == "unhealthy" -> Paint.danger
             else -> Paint.amber
         }
         Box(
-            Modifier.size(20.dp).background(if (service.state == "stopped") Color.Transparent else dot.copy(alpha = .16f), CircleShape)
+            Modifier.size(20.dp).background(if (idle(service.state)) Color.Transparent else dot.copy(alpha = .16f), CircleShape)
                 .semantics { contentDescription = service.state },
             Alignment.Center,
         ) { Box(Modifier.size(12.dp).background(dot, CircleShape)) }
@@ -417,7 +422,7 @@ private fun ServiceSheet(model: RemoteModel, index: Int, service: Service, onDis
             onDismiss()
             model.open(Screen.Logs(index, service))
         }
-        if (service.state == "stopped") {
+        if (idle(service.state)) {
             Go("Start", enabled = !model.working) { act("start", "Started") }
         } else {
             Armed("Restart", "Tap again to restart ${service.name}") { act("restart", "Restarted") }
