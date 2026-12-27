@@ -38,9 +38,16 @@ async function stub(answer) {
     close: () => new Promise(done => server.close(done)) }
 }
 
+// Runs a script the way a GitHub step does: the step dot-sources it and then
+// exits with the last program's exit code, so a script that finishes can still
+// fail its step.
 function run(script, args, env = {}) {
+  const quote = text => `'${String(text).replaceAll("'", "''")}'`
+  const words = args.map(arg => /^-[A-Za-z]/.test(arg) ? arg : quote(arg)).join(' ')
+  const step = `$ErrorActionPreference='stop'; . ${quote(join(here, script))} ${words}; ` +
+    'if (Test-Path -LiteralPath variable:\\LASTEXITCODE) { exit $LASTEXITCODE }'
   return new Promise(done => {
-    const child = spawn('pwsh', ['-NoProfile', '-NonInteractive', '-File', join(here, script), ...args],
+    const child = spawn('pwsh', ['-NoProfile', '-NonInteractive', '-Command', step],
       { env: { ...process.env, ...env } })
     let output = ''
     child.stdout.on('data', text => { output += text })
@@ -117,7 +124,8 @@ test('winget: a first release opens one pull request with three manifest files',
 })
 
 // The release runner's winget can be older than the manifest schema. It then
-// passes the manifests with a warning and its own exit code, 0x8A150028.
+// passes the manifests with a warning and its own exit code, 0x8A150028, which
+// must neither stop the script nor become the exit code of its step.
 test('winget: a warning from an older winget passes and a refusal stops the script',
   { skip: process.platform !== 'win32' && 'winget only runs on Windows' }, async t => {
   const folder = scratch(t)
@@ -176,10 +184,15 @@ test('winget: nothing is sent twice, and never for a release without the Install
   assert.ok(open.seen.every(call => call.method === 'GET'))
   assert.ok(decodeURIComponent(open.seen.at(-1).path).includes('repo:microsoft/winget-pkgs is:pr is:open in:title Locker.LockerDesktop'))
 
-  // An older version still waiting for review blocks the next one instead of piling up.
-  result = await run('winget.ps1', [...args('0.2.19'), '-Api', open.url], env)
-  assert.notEqual(result.code, 0)
-  assert.ok(result.output.includes('Another pull request'))
+  // An older version still waiting for review holds back the next one instead of piling up.
+  // That is not a failure of the release: the run says what was left out and how to send it.
+  const before = open.seen.length
+  result = await run('winget.ps1', [...args('0.2.19'), '-Api', open.url], { ...env, GITHUB_ACTIONS: 'true' })
+  assert.equal(result.code, 0, result.output)
+  assert.ok(result.output.includes('::warning title=winget::winget is still reviewing https://github.test/pull/7'))
+  assert.ok(result.output.includes('0.2.19 was not sent'))
+  assert.ok(open.seen.slice(before).every(call => call.method === 'GET'))
+  assert.ok(readFileSync(env.GITHUB_STEP_SUMMARY, 'utf8').includes('Run Publish to stores for 0.2.19'))
 
   const quiet = await stub(() => undefined)
   t.after(quiet.close)
