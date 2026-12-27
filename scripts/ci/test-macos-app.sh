@@ -11,6 +11,10 @@
 # a stand-in answers for Lima. Both installers, the command and the app are the
 # real ones.
 #
+# On an Intel Mac it also shows that the app opens at all. Signing the Intel
+# app used to write over the start of its program, and through 0.2.21 it
+# stopped as it opened. So there the update starts with no app open.
+#
 # It installs Locker for the current user, so it only runs in GitHub Actions.
 set -euo pipefail
 umask 077
@@ -19,6 +23,7 @@ if [[ $(uname -s) != Darwin || ${GITHUB_ACTIONS:-} != true || $(id -u) == 0 ]]; 
   exit 1
 fi
 dist=${1:?Usage: test-macos-app.sh FOLDER-OF-MAC-INSTALLERS}
+tools=$(cd "$(dirname "$0")/.." && pwd -P)
 [[ ${VERSION:-} =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 cpu=$(uname -m)
 # Known-good hashes of the last release that linked the app, checked against
@@ -132,21 +137,30 @@ install "$old"
 was=$prepared
 confirm 'the 0.2.20 command is installed' '[[ $("$cli" --version) == "locker 0.2.20" ]]'
 confirm 'the app is a link into that release' '[[ -L $app && $(readlink "$app") == "$was/Locker Desktop.app" ]]'
-launch "$app"
-await '[[ -n $(running) && -n $(held) ]]' || fail 'Locker Desktop 0.2.20 did not open'
-folder=$(held)
-confirm 'macOS holds the folder of the release, not the link' '[[ $folder == "$was/Locker Desktop.app" ]]'
+if [[ $cpu == x86_64 ]]; then
+  opened=
+  folder="$was/Locker Desktop.app"
+  echo '    the 0.2.20 app for Intel stops as it opens, so the update starts without it'
+else
+  opened=1
+  launch "$app"
+  await '[[ -n $(running) && -n $(held) ]]' || fail 'Locker Desktop 0.2.20 did not open'
+  folder=$(held)
+  confirm 'macOS holds the folder of the release, not the link' '[[ $folder == "$was/Locker Desktop.app" ]]'
+fi
 
-echo "== Update to $VERSION while the app is open"
+echo "== Update to $VERSION${opened:+ while the app is open}"
 install "$new"
 confirm "the $VERSION command is installed" '[[ $("$cli" --version) == "locker $VERSION" ]]'
 confirm 'the app is a real folder in Applications' '[[ -d $app && ! -L $app ]]'
 confirm "it is Locker Desktop $VERSION" \
   '[[ $(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist") == "$VERSION" ]]'
 confirm 'its signature holds after the copy' 'codesign --verify --deep --strict "$app"'
+confirm 'signing left the code of the app and the command whole' \
+  'python3 "$tools/mac_header.py" --signed "$app/Contents/MacOS/locker-desktop" "$cli" > /dev/null'
 confirm 'setup left nothing else beside it' '! compgen -G "$HOME/Applications/.locker-desktop.*" > /dev/null'
 confirm 'the folder macOS holds is now a link to the app' '[[ -L $folder && $(readlink "$folder") == "$app" ]]'
-confirm 'the open app kept running' '[[ $(running) == "$folder" ]]'
+[[ -z $opened ]] || confirm 'the open app kept running' '[[ $(running) == "$folder" ]]'
 
 echo '== Quit, then open the folder macOS held'
 quit

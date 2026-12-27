@@ -204,10 +204,15 @@ jobs:
 
   # The app a Mac reopens, from the Dock or after a restart, has to be the one
   # the update installed. Updates an installation of the last release that
-  # linked the app. A stand-in answers for the Linux guest.
+  # linked the app. A stand-in answers for the Linux guest. The Intel Mac also
+  # shows that the Intel app, signed there, opens at all.
   mac-app:
     needs: [plan, package]
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     env: *version
     steps:
