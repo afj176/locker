@@ -116,6 +116,23 @@ test('winget: a first release opens one pull request with three manifest files',
   assert.ok(readFileSync(summary, 'utf8').includes('https://github.test/pull/7'))
 })
 
+// The release runner's winget can be older than the manifest schema. It then
+// passes the manifests with a warning and its own exit code, 0x8A150028.
+test('winget: a warning from an older winget passes and a refusal stops the script',
+  { skip: process.platform !== 'win32' && 'winget only runs on Windows' }, async t => {
+  const folder = scratch(t)
+  writeFileSync(join(folder, 'setup.exe'), 'x')
+  writeFileSync(join(folder, 'winget.cmd'), '@echo %FAKE_WINGET_SAYS%\r\n@exit /b %FAKE_WINGET_EXIT%\r\n')
+  const check = (code, says) => run('winget.ps1', ['-Version', '0.2.18', '-Installer', join(folder, 'setup.exe'), '-DryRun'],
+    { PATH: `${folder};${process.env.PATH}`, FAKE_WINGET_EXIT: String(code), FAKE_WINGET_SAYS: says })
+  const warned = await check(-1978335192, 'Manifest validation succeeded with warnings.')
+  assert.equal(warned.code, 0, warned.output)
+  assert.ok(warned.output.includes('succeeded with warnings') && warned.output.includes('Dry run.'))
+  const refused = await check(-1978335191, 'Manifest validation failed.')
+  assert.notEqual(refused.code, 0)
+  assert.ok(refused.output.includes('winget refused the manifests') && !refused.output.includes('Dry run.'))
+})
+
 test('winget: a later release is titled as an update and reuses an existing branch', async t => {
   const folder = scratch(t)
   writeFileSync(join(folder, 'setup.exe'), 'x')

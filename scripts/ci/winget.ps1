@@ -27,7 +27,12 @@ if ($Installer) {$manifest.Installer=$Installer}
 & "$PSScriptRoot/../winget-manifest.ps1" @manifest
 $validated=$false
 if (Get-Command winget -ErrorAction SilentlyContinue) {
+    # A winget older than the manifests' schema passes them with a warning about
+    # the schema header, and reports that warning as an exit code of its own.
+    $PSNativeCommandUseErrorActionPreference=$false
     winget validate --manifest $work | Out-Host
+    $PSNativeCommandUseErrorActionPreference=$true
+    if ($LASTEXITCODE -notin 0, -1978335192) {throw "winget refused the manifests (exit code $LASTEXITCODE)"}
     $validated=$true
 } else {
     Write-Host 'winget is not installed here, so the manifests were not validated before sending.'
