@@ -1,7 +1,8 @@
-import { downloads, desktopVersion, examples, icon, repo, sample, compose, snippet } from './ui.mjs'
+import { downloads, desktopVersion, examples, icon, remote, remoteLinks, repo, sample, compose, snippet } from './ui.mjs'
 
 const group = ['Getting started', 'Guides', 'Reference', 'About']
 const source = (path, label) => `<a href="${repo}/blob/main/${path}">${label}${icon('arrow-up-right')}</a>`
+const issues = `<a href="${repo}/issues">Locker issue tracker${icon('arrow-up-right')}</a>`
 const pages = []
 function page(section, slug, label, title, intro, body, tags = '') {
   pages.push({ group: group[section], slug, label, title, intro, body, tags })
@@ -53,7 +54,7 @@ openssl dgst -sha256 -verify locker-public.pem -signature "$file.sig" \\
   <h2>Open projects</h2><p>Choose <strong>Open project</strong> and select one or more <code>locker.toml</code> or <a href="../compose/">Docker Compose</a> files. Review the proposed changes and choose <strong>Start project</strong> when ready. Opening a file leaves services untouched.</p>
   <p><strong>Projects</strong> shows saved files and active local supervisors. Switch between projects to view services, logs and resource usage. Files with the same project name control the same supervisor. Give independent projects different names.</p>
   <h2 id="remotes">Remote machines and clusters</h2>
-  <p>Open <strong>Remotes</strong> to connect to a Linux machine or an enrolled Locker cluster. Choose <strong>Forget</strong> to remove the connection and its update schedule. Remote services keep running.</p>
+  <p>Open <strong>Remotes</strong> to connect to a Linux machine or an enrolled Locker cluster. Choose <strong>Forget</strong> to remove the connection and its update schedule. Remote services keep running. On an Android phone, <a href="../remote/">Locker Remote</a> starts, stops and checks the services on one machine.</p>
   <p>For one machine, configure a trusted OpenSSH alias and verify its host key. Choose <strong>Add machine</strong>, enter the alias and save it. In the connection list, choose <strong>Runtime → Install Locker</strong>. Check the destination and version, then confirm. Choose <strong>Open</strong> to manage the machine.</p>
   <p>Choose <strong>Deploy project</strong> to review a trusted <code>locker.toml</code> or Compose project. Preview sends resolved settings, environment values and declared files to that machine. Use published images. Local builds and host bind mounts are unsupported. Confirm the machine, project and service changes before deploying. Choose <strong>Logs</strong> on an instance to inspect it or open <strong>Terminal</strong>.</p>
   <p>For a cluster, choose <strong>Create cluster</strong> with a native project, or <strong>Import cluster</strong> with a private <code>operator.locker-id</code> file. <a href="../clusters/#remotes">Prepare the Linux hosts and deploy your project</a>.</p>
@@ -112,6 +113,40 @@ page(0, 'installation','Install the CLI','Install the CLI',
   <p>Next, <a href="../">start your first container</a>.</p>
   <h2>Update or uninstall</h2>${snippet('locker update --check\nlocker update')}
   <p>Use <code>locker uninstall</code> to remove the installation. Running workloads and named volumes stay in place. To stop a project first, run <code>locker down</code> in its directory.</p>`,'download windows wsl linux macos unix apple setup update uninstall signed terminal command ubuntu apparmor')
+// Locker Remote. `state` says which ways to get the app exist yet: see `remote` in ui.mjs.
+function remotePage(state = remote) {
+  const out = (href, label) => `<a href="${href}">${label}${icon('arrow-up-right')}</a>`
+  const step = (number, title, html) => `<div class="step"><span>0${number}</span><div><h2>${title}</h2>${html}</div></div>`
+  const get = state.play ? `<h2 id="get">Get the app</h2>
+  <p>${out(remoteLinks.play, 'Get Locker Remote on Google Play')}.</p>` :
+  `<h2 id="test">Become a tester</h2>
+  <p>Google Play lets a new app go public once 12 people have tested it for 14 days. Joining is free and takes about two minutes. Leave whenever you like.</p>
+  ${step(1, 'Join the testers group', `<p>Open the ${out(remoteLinks.group, 'Locker Remote testers group')} and choose <strong>Join group</strong>. Use the Google account your phone signs in to Google Play with.</p>
+    <p>The group is only the list of who may install the test. It sends no email, and other members cannot see your address.</p>`)}
+  ${step(2, 'Accept the test', `<p>Open the ${out(remoteLinks.test, 'Locker Remote test page')} with the same account and choose <strong>Become a tester</strong>.</p>`)}
+  ${step(3, 'Install the app', `<p>${out(remoteLinks.play, 'Get Locker Remote on Google Play')} and stay in the test for 14 days. Google counts only the testers who stay for the whole two weeks.</p>
+    <p>If Google Play says the app is not available, Google may still be reviewing the test, or your membership has not reached Google Play yet. Try again in a few hours.</p>`)}`
+  const direct = state.apk ? `<h2 id="download">Install without Google Play</h2>
+  <p><a href="${remoteLinks.apk}">Download locker-remote-android.apk ${icon('download-simple')}</a> from the latest Locker release. Open it on your phone and let Android install it.</p>
+  <p>This copy does not update itself, so come back here for new versions. Google signs its own copy of the app, and Android will not install one copy over the other. Remove the first one, which also removes the machines saved in it.${state.play ? '' : ' Installing this way does not count toward the 12 testers.'}</p>` : ''
+  return [
+    'Start, stop and check the services on your Locker machines from an Android phone.' +
+      (state.play ? '' : ' The app is in testing before it reaches Google Play, and it needs testers.'),
+    `${get}${direct}
+  <h2 id="needs">What you need</h2>
+  <p>A 64-bit phone with Android 9 or newer. To use the app you also need a Linux machine that runs Locker and accepts SSH from your phone, with the Ed25519 host key OpenSSH creates by default.${state.play ? '' : ' Without one you can still join the test, and you count as a tester either way.'} An iPhone version is not out yet.</p>
+  <h2 id="does">What it does</h2>
+  <div class="tour"><div><dl><dt>Machines</dt><dd>Save up to 32 machines by name, address, port and account.</dd>
+  <dt>Host keys</dt><dd>Check a machine’s host key fingerprint before you save it. The app refuses to connect if the machine later presents a different key.</dd>
+  <dt>Sign-in</dt><dd>The app makes one key on your phone. Paste it into <code>~/.ssh/authorized_keys</code>, or type the account password once and the app adds the key for you. The password is not stored.</dd>
+  <dt>Services</dt><dd>List projects and services with their state and memory. Start, stop or restart a service and read its log.</dd></dl>
+  <p>Clusters, the terminal, files and deploys stay in <a href="../desktop/#remotes">Locker Desktop</a> for now. Your phone connects straight to your machines, as the <a href="../privacy/#remote">privacy page</a> describes.</p></div>
+  <img src="../../assets/locker-remote.webp" width="540" height="920" loading="lazy" alt="Locker Remote listing the services of two projects on a machine named atlas. Five of six are running."></div>
+  <h2 id="report">Report a problem</h2>
+  <p>Open an issue on the ${issues} and include your phone model and Android version.</p>`]
+}
+page(0, 'remote', 'Locker Remote', 'Locker on your phone', ...remotePage(),
+  'android phone mobile app google play apk testers beta closed test ssh remote ios iphone')
 page(0,'concepts','Core concepts','How Locker works',
   'A project is a directory of services that Locker manages together. Each service describes an image, a command and the resources it needs.',
   `<h2>One project, one file</h2><p>Use a <a href="../manifest/">locker.toml</a> table for each service or import a supported <a href="../compose/">Compose file</a>. Locker converts both into the same workload model. The directory name identifies the project unless you set a name explicitly.</p>
@@ -220,7 +255,6 @@ page(2,'examples','Examples','Example projects',
     ['yard','Parcel Yard','Use Compose with Redis, networks, a bind mount and an environment file.']
   ].map(([dir, title, desc]) => `<dt><a href="${repo}/tree/main/examples/${dir}">${title} ${icon('arrow-up-right')}</a></dt><dd>${desc} Open <code>examples/${dir}</code>.</dd>`).join('')}</dl>`,'tutorials demo welcome server examples')
 
-const issues = `<a href="${repo}/issues">Locker issue tracker${icon('arrow-up-right')}</a>`
 page(3,'privacy','Privacy','Privacy',
   'Locker runs on your own machines. It has no accounts, no analytics and no ads. This page lists what leaves your device and why.',
   `<p>Last updated December 26, 2026. This page covers Locker Desktop, the <code>locker</code> command, Locker Remote for Android and iOS, and this website. Locker is published by Antonio Fernandes, the name on its signed installers.</p>
@@ -259,4 +293,4 @@ page(3,'terms','Terms','Terms of use',
   <p>These terms can change. The date at the top shows the current version, and using Locker after a change means you accept it. Send questions to the ${issues}. See also the <a href="../privacy/">privacy page</a>.</p>`,
   'terms of service conditions license warranty liability legal agreement eula')
 
-export { pages, group }
+export { pages, group, remotePage }

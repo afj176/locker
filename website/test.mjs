@@ -3,7 +3,8 @@ import { readFileSync, statSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
-import { sample, compose, desktopVersion } from './src/ui.mjs'
+import { sample, compose, desktopVersion, home, remote, remoteLinks } from './src/ui.mjs'
+import { remotePage } from './src/handbook.mjs'
 
 const base = new URL('https://afj176.github.io/locker/')
 const dist = new URL('./dist/', import.meta.url)
@@ -52,7 +53,7 @@ test('Remotes has searchable setup guidance and signed node packages matching De
   }
 })
 test('all local links, snippets, search results and assets work on a project subpath', () => {
-  assert.equal(new Set(pages).size,15)
+  assert.equal(new Set(pages).size,16)
   assert.ok(pages.includes('docs/privacy/') && pages.includes('docs/terms/'))
   assert.ok(load('index.html').includes('./docs/privacy/') && load('index.html').includes('./docs/terms/'))
   for (const page of pages) {
@@ -103,6 +104,22 @@ test('one link per signed desktop package on the homepage and setup page', () =>
     const files = [...load(page).matchAll(/href="https:\/\/github.com\/afj176\/locker\/releases\/download\/v[\d.]+\/locker-desktop-([^"]+)"/g)].map(m=>m[1])
     assert.deepEqual(files.sort(),['linux-aarch64.run','linux-x86_64.run','macos-aarch64.pkg','macos-x86_64.pkg','windows-x86_64.exe'])
   }
+})
+test('Locker Remote asks for testers and shows each way to get the app once it exists', () => {
+  const page = load('docs/remote/index.html')
+  assert.deepEqual(remote, { play: false, apk: false })
+  for (const link of [remoteLinks.group, remoteLinks.test, remoteLinks.play]) assert.ok(page.includes(`href="${link}"`), link)
+  assert.ok(page.includes('id="test"') && !page.includes('id="get"') && !page.includes('.apk'))
+  assert.ok(load('index.html').includes('<a class="news" href="./docs/remote/"><b>Testers wanted</b>'))
+  assert.ok(load('docs/desktop/index.html').includes('href="../remote/"'))
+  assert.ok(docs.find(p=>p.path==='docs/remote/').content.includes('become a tester'))
+  const [, direct] = remotePage({ play: false, apk: true })
+  assert.ok(direct.includes('id="test"') && direct.includes('does not count toward the 12 testers'))
+  assert.ok(direct.includes('href="https://github.com/afj176/locker/releases/latest/download/locker-remote-android.apk"'))
+  const [intro, open] = remotePage({ play: true, apk: true })
+  assert.ok(open.includes('id="get"') && open.includes('id="download"') && open.includes(`href="${remoteLinks.play}"`))
+  for (const text of [intro, open]) assert.doesNotMatch(text, /tester|groups\.google|apps\/testing/)
+  assert.ok(home({ play: true, apk: true }).includes('<b>New</b>') && !home({ play: true, apk: true }).includes('Testers wanted'))
 })
 test('suggest a matching download and handle masked CPUs and mobile browsers',()=>{
   const source=load('site.js')

@@ -398,3 +398,50 @@ jobs:
     with:
       version: ${{ needs.plan.outputs.version }}
     secrets: inherit
+
+  # Builds Locker Remote for Android from the released commit and adds the signed
+  # file to the published release, for phones that install it without Google Play.
+  # It adds one file and replaces none. A failure here leaves the release itself
+  # public and complete.
+  remote-apk:
+    needs: [plan, publish]
+    if: github.repository == 'afj176/locker' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: stores
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env: *version
+    steps:
+      - *checkout
+      - name: Build the core and its Kotlin bindings
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference=$true
+          rustup target add aarch64-linux-android x86_64-linux-android
+          cargo install cargo-ndk --locked
+          ./mobile/build-core.ps1 -Android
+      - name: Build and sign the app
+        shell: pwsh
+        working-directory: mobile/android
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference=$true
+          if (!$env:KEYSTORE) {throw 'Set ANDROID_KEYSTORE_BASE64'}
+          $env:ANDROID_KEYSTORE=Join-Path $env:RUNNER_TEMP 'upload.jks'
+          [IO.File]::WriteAllBytes($env:ANDROID_KEYSTORE, [Convert]::FromBase64String($env:KEYSTORE))
+          $env:JAVA_HOME=$env:JAVA_HOME_17_X64
+          $build=& ../../scripts/ci/build-number.ps1 -Version $env:VERSION -Attempt $env:ATTEMPT
+          bash ./gradlew :app:assembleRelease "-PlockerVersion=$env:VERSION" "-PlockerBuild=$build"
+      - name: Check the signed app and add it to the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          ./scripts/ci/remote-apk.ps1 -Version $env:VERSION
+          -Apk mobile/android/app/build/outputs/apk/release/app-release.apk
