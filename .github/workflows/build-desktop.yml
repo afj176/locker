@@ -181,3 +181,23 @@ jobs:
             target/desktop-dist/*.run
             target/desktop-dist/*.exe
             target/package/*/linux.tgz
+
+  # Microsoft's package checks for the Store, on clean machines old and new.
+  # Windows Server 2022 opens a console for a program that has none, as Windows
+  # did before 11 24H2. Windows Server 2025 has WSL2 on and never used.
+  store-install:
+    needs: [plan, package]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env: *version
+    steps:
+      - *checkout
+      - uses: *download
+        with:
+          name: unsigned-rehearsal
+          path: target
+      - run: ./scripts/ci/store-install.ps1 -Installer target/desktop-dist/locker-desktop-windows-x86_64.exe -Version $env:VERSION
