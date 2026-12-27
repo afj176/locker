@@ -81,38 +81,42 @@ quit() {
 }
 
 # Unpack an installer's release the way the installer does, with a stand-in
-# where it would fetch Lima. The installer finds its release in place and goes
-# on from there. Sets $prepared to the release.
-prepare() {
-  local line id
+# where it would fetch Lima, and run the installer. It finds its release in
+# place and goes on from there. Sets $prepared to the release.
+#
+# An open Locker Desktop removes a release that nothing uses, so the release
+# only takes its name the moment before the installer starts.
+install() {
+  local line id draft="$base/releases/.prepared"
   line=$(LC_ALL=C awk '/^__LOCKER_PAYLOAD__$/ {print NR+1; exit}' "$1")
   tail -n "+$line" "$1" > "$work/payload.tgz"
   id=$(shasum -a 256 < "$work/payload.tgz" | awk '{print $1}')
   prepared="$base/releases/$id"
-  mkdir -p "$prepared/lima/bin"
-  tar -xzf "$work/payload.tgz" -C "$prepared"
-  chmod 755 "$prepared/locker" "$prepared/Locker Desktop.app/Contents/MacOS/locker-desktop"
-  echo "$id" > "$prepared/.locker-release"
-  cat > "$prepared/lima/bin/limactl" <<VM
+  mkdir -p "$draft/lima/bin"
+  tar -xzf "$work/payload.tgz" -C "$draft"
+  chmod 755 "$draft/locker" "$draft/Locker Desktop.app/Contents/MacOS/locker-desktop"
+  echo "$id" > "$draft/.locker-release"
+  cat > "$draft/lima/bin/limactl" <<VM
 #!/bin/sh
 # Stands in for Lima. A GitHub Mac runs no Linux guest.
 echo "\$*" >> "$calls"
 [ "\${1-}" != list ] || echo Stopped
 VM
-  chmod 755 "$prepared/lima/bin/limactl"
+  chmod 755 "$draft/lima/bin/limactl"
   # A build that Apple has not signed yet still needs a signature to run here.
-  codesign --verify "$prepared/locker" 2>/dev/null || codesign --force --sign - "$prepared/locker"
-  codesign --verify --deep "$prepared/Locker Desktop.app" 2>/dev/null ||
-    codesign --force --deep --sign - "$prepared/Locker Desktop.app"
+  codesign --verify "$draft/locker" 2>/dev/null || codesign --force --sign - "$draft/locker"
+  codesign --verify --deep "$draft/Locker Desktop.app" 2>/dev/null ||
+    codesign --force --deep --sign - "$draft/Locker Desktop.app"
+  mv "$draft" "$prepared"
+  sh "$1" --install-only
 }
 
 echo '== Install 0.2.20, the last release that made the app a link'
 curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 --max-time 300 -o "$old" \
   "https://github.com/afj176/locker/releases/download/v0.2.20/locker-desktop-macos-$cpu.run"
 echo "$sum  $old" | shasum -a 256 -c -
-prepare "$old"
+install "$old"
 was=$prepared
-sh "$old" --install-only
 confirm 'the 0.2.20 command is installed' '[[ $("$cli" --version) == "locker 0.2.20" ]]'
 confirm 'the app is a link into that release' '[[ -L $app && $(readlink "$app") == "$was/Locker Desktop.app" ]]'
 open "$app"
@@ -121,8 +125,7 @@ folder=$(held)
 confirm 'macOS holds the folder of the release, not the link' '[[ $folder == "$was/Locker Desktop.app" ]]'
 
 echo "== Update to $VERSION while the app is open"
-prepare "$new"
-sh "$new" --install-only
+install "$new"
 confirm "the $VERSION command is installed" '[[ $("$cli" --version) == "locker $VERSION" ]]'
 confirm 'the app is a real folder in Applications' '[[ -d $app && ! -L $app ]]'
 confirm "it is Locker Desktop $VERSION" \
