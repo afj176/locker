@@ -78,11 +78,25 @@ pub(super) fn desktop(paths: &Layout) -> Result<()> {
             release.join("locker-desktop.desktop"),
         ),
     ];
+    // The Mac app is a real copy. Earlier releases made it a link into the release.
     #[cfg(target_os = "macos")]
-    let links = [(
-        paths.desktop().ancestors().nth(3).unwrap().to_owned(),
-        release.join("Locker Desktop.app"),
-    )];
+    let links = {
+        let app = paths.desktop().ancestors().nth(3).unwrap().to_owned();
+        if app.is_dir() && !app.is_symlink() {
+            let about = fs::read_to_string(app.join("Contents/Info.plist")).unwrap_or_default();
+            ensure!(
+                about
+                    .split_once("<key>CFBundleIdentifier</key>")
+                    .is_some_and(|(_, rest)| rest
+                        .trim_start()
+                        .starts_with("<string>wiki.locker.desktop</string>")),
+                "unrecognized Desktop app {}",
+                app.display()
+            );
+            fs::remove_dir_all(&app)?;
+        }
+        [(app, release.join("Locker Desktop.app"))]
+    };
     for (link, expected) in &links {
         if link.is_symlink() || link.try_exists()? {
             ensure!(

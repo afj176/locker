@@ -70,6 +70,10 @@ if [ "$desktop" = 1 ]; then
                 "$base"/releases/*/"$(basename "$link")") ;;
                 *) fail "Another application owns $link" ;;
             esac
+        elif [ '@OS@' = macos ] && [ -d "$link" ]; then
+            # The Mac app is a real copy. Each release replaces it.
+            owner=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$link/Contents/Info.plist" 2>/dev/null) || owner=
+            [ "$owner" = wiki.locker.desktop ] || fail "Another application owns $link"
         elif [ -e "$link" ]; then
             fail "Refusing to overwrite $link"
         fi
@@ -85,8 +89,10 @@ elif [ -e "$cli" ]; then
 fi
 mkdir -p "$base/releases" "$bin"
 tmp=$(mktemp -d "$base/releases/.install.XXXXXXXX")
+stage=
 cleanup() {
     case "$tmp" in "$base"/releases/.install.????????) rm -rf -- "$tmp" ;; esac
+    case "$stage" in "$HOME"/Applications/.locker-desktop.????????) rm -rf -- "$stage" ;; esac
 }
 trap cleanup EXIT
 trap 'exit 1' INT TERM HUP
@@ -180,8 +186,42 @@ if [ "$desktop" = 1 ]; then
         mv -Tf "$tmp/menu" "$menu"
     else
         [ -x "$release/Locker Desktop.app/Contents/MacOS/locker-desktop" ] || fail "Incomplete app bundle"
-        ln -s "$release/Locker Desktop.app" "$tmp/desktop"
-        mv -fh "$tmp/desktop" "$app"
+        # macOS remembers the folder an app runs from: the Dock does, and so
+        # does the list of apps to reopen after a restart. A link here would
+        # make that the folder of one release, and the next update would leave
+        # an old app behind it. So the app is one real copy in a fixed place,
+        # and an update replaces it. A copy that is running keeps its files
+        # until it quits. Staging beside it keeps each move on one volume.
+        before=file
+        if [ -L "$app" ]; then before=link; fi
+        stage=$(mktemp -d "$(dirname "$app")/.locker-desktop.XXXXXXXX")
+        /usr/bin/ditto "$release/Locker Desktop.app" "$stage/new.app"
+        if [ "$before" = link ]; then
+            rm "$app"
+        elif [ -e "$app" ]; then
+            mv "$app" "$stage/old.app" ||
+                fail "macOS did not let this installer replace $app. Quit Locker Desktop, move it to the Trash and run this again."
+        fi
+        if ! mv "$stage/new.app" "$app"; then
+            [ ! -d "$stage/old.app" ] || mv "$stage/old.app" "$app"
+            fail "Could not place $app"
+        fi
+        rm -rf -- "$stage" || true
+        if [ "$before" = link ]; then
+            # Until now the app ran from inside its release. Leave a link to the
+            # app in every release that is here, so that an old folder which
+            # macOS still holds opens this app.
+            n=0
+            for old in "$base"/releases/*/'Locker Desktop.app'; do
+                [ -d "$old" ] && [ ! -L "$old" ] && [ "$old" != "$release/Locker Desktop.app" ] || continue
+                parent=${old%/*}
+                [ "$(cat "$parent/.locker-release" 2>/dev/null)" = "${parent##*/}" ] || continue
+                n=$((n+1))
+                if mv "$old" "$tmp/earlier.$n"; then
+                    ln -s "$app" "$old" || mv "$tmp/earlier.$n" "$old"
+                fi
+            done
+        fi
     fi
     export LOCKER_DESKTOP_INSTALL=1
 fi
