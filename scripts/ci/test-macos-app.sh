@@ -43,11 +43,11 @@ work=$(mktemp -d)
 calls="$work/vm-calls"
 old="$work/locker-desktop-macos-$cpu.run"
 unset LOCKER_NO_UPDATE LOCKER_EXPECTED_VERSION LOCKER_VERIFIED_INSTALL
-trap 'pkill -f "Contents/MacOS/locker-desktop" || true' EXIT
+trap 'pkill -f "/Contents/MacOS/locker-desktop$" || true' EXIT
 
 # The folder of the app that is running, or nothing.
 running() {
-  ps -axo command= | grep '[C]ontents/MacOS/locker-desktop' | head -1 | sed 's:/Contents/MacOS/locker-desktop.*::'
+  ps -axo comm= | grep '/Contents/MacOS/locker-desktop$' | head -1 | sed 's:/Contents/MacOS/[^/]*$::'
 }
 # The folder macOS holds for the app that is running, or nothing.
 held() {
@@ -60,6 +60,10 @@ fail() {
     echo "held: $(held)"
     ls -la "$HOME/Applications" "$base/releases" "$base"/releases/*/
     cat "$calls"
+    lsappinfo list | grep -i -A6 locker
+    for report in "$HOME"/Library/Logs/DiagnosticReports/locker-desktop*; do
+      [[ ! -f $report ]] || head -40 "$report"
+    done
   } >&2 2>&1 || true
   exit 1
 }
@@ -76,7 +80,7 @@ await() {
   done
 }
 quit() {
-  pkill -f 'Contents/MacOS/locker-desktop' || true
+  pkill -f '/Contents/MacOS/locker-desktop$' || true
   await '[[ -z $(running) ]]' || fail 'Locker Desktop did not quit'
 }
 
