@@ -251,6 +251,10 @@ dialog input:focus-visible{outline:0}
 .systems a:hover{text-decoration:underline;text-underline-offset:.2em}
 .systems>div{scroll-margin-top:8em}
 .systems>div:target{background:#dcf8e8;box-shadow:0 0 0 .3em #dcf8e8}
+.news{display:flex;align-items:center;justify-content:center;gap:.3em .65em;flex-wrap:wrap;margin:calc(var(--unit)*1.4) 0 0;padding:.45em 1.1em;border-radius:3em;background:#dcf8e8;font-size:.78em;font-weight:650;text-align:center}
+.news b{padding:.1em .8em;border-radius:3em;background:var(--ink);color:var(--paper);font:800 .88em/1.6 Nunito,sans-serif;letter-spacing:0;white-space:nowrap}
+.tour{display:grid;grid-template-columns:minmax(0,1fr) min(31%,270px);gap:2em;align-items:start}
+.tour img{margin:1.1em .4em 0 0;border:2px solid var(--ink);border-radius:1.3em;box-shadow:.3em .36em 0 #91e6bd}
 @media(max-width:900px){.home .actions{font-size:1.8vw}.get{grid-template-columns:43% 53%;gap:4%}.systems>div{gap:.7em}}
 @media(max-width:700px){
 .home .hero p{margin-bottom:1.3em;font-size:1.06em;max-width:34em}
@@ -262,4 +266,6 @@ dialog input:focus-visible{outline:0}
 .systems b{font-size:1em}
 .systems a,.links{font-size:.9em}
 .get h2{font-size:7.6vw}
-.get p{font-size:1em}}
+.get p{font-size:1em}
+.news{margin-top:1.1em;border-radius:1.2em;font-size:.86em}}
+@media(max-width:560px){.tour{display:block}.tour img{width:min(62%,270px);margin:1.5em auto .6em}}

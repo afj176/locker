@@ -57,8 +57,22 @@ export function downloads() {
       return `<a href="${repo}/releases/download/v${desktopVersion}/${file}" data-cpu="${cpu}" aria-label="Download Locker Desktop for ${name} ${label}">${label} ${icon('download-simple')}</a>`
     }).join('')}</div>`).join('')}</div>`
 }
-export function home() {
-  return `<header class="site-head">
+// Locker Remote, the phone app. Each way to get it shows on the site once it is
+// switched on here: `play` when Google Play lists the app for everyone, `apk`
+// when the latest release carries locker-remote-android.apk.
+export const remote = { play: false, apk: false }
+const remoteId = 'wiki.locker.remote'
+export const remoteLinks = {
+  group: 'https://groups.google.com/g/locker-remote-testers',
+  test: `https://play.google.com/apps/testing/${remoteId}`,
+  play: `https://play.google.com/store/apps/details?id=${remoteId}`,
+  apk: `${repo}/releases/latest/download/locker-remote-android.apk`,
+}
+export function home(state = remote) {
+  return `<a class="news" href="./docs/remote/">${state.play ?
+      '<b>New</b><span>Locker Remote for Android is on Google&nbsp;Play' :
+      '<b>Testers wanted</b><span>Try Locker Remote for Android before it reaches Google&nbsp;Play'}&nbsp;${icon('arrow-right')}</span></a>
+    <header class="site-head">
       ${logo('./')}
       <button class="menu" aria-controls="nav" aria-expanded="false" aria-label="Menu">${icon('list')}</button>
       <nav id="nav" aria-label="Main"><a href="./docs/">Docs</a><a href="#downloads">Downloads</a><a href="./docs/installation/">CLI</a>${gitLink}</nav>
