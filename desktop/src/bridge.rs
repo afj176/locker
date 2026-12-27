@@ -138,16 +138,24 @@ impl Bridge {
     pub fn new(data: &Path) -> Result<Self> {
         let exe = env::current_exe()?;
         let cli = exe.with_file_name(format!("locker{}", env::consts::EXE_SUFFIX));
-        // The Mac app bundle is nested in the release. Resolve the installed
-        // Unix entry so an open window follows a subsequent atomic upgrade.
+        // An installed app is away from its command: the Linux one sits in its
+        // release, the Mac one is a copy in the user's Applications folder.
+        // Resolve the installed Unix entry so an open window follows a
+        // subsequent atomic upgrade.
         #[cfg(unix)]
         let cli = {
             let home = PathBuf::from(env::var_os("HOME").context("Missing HOME")?);
-            let releases = home.join(".local/share/locker/releases");
-            if releases
-                .canonicalize()
-                .is_ok_and(|dir| exe.starts_with(dir))
-            {
+            let installed = [
+                ".local/share/locker/releases",
+                #[cfg(target_os = "macos")]
+                "Applications/Locker Desktop.app",
+            ];
+            let real = exe.canonicalize().unwrap_or_else(|_| exe.clone());
+            if installed.iter().any(|dir| {
+                home.join(dir)
+                    .canonicalize()
+                    .is_ok_and(|dir| real.starts_with(dir))
+            }) {
                 home.join(".local/bin/locker")
             } else {
                 cli

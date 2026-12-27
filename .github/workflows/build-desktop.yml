@@ -201,3 +201,24 @@ jobs:
           name: unsigned-rehearsal
           path: target
       - run: ./scripts/ci/store-install.ps1 -Installer target/desktop-dist/locker-desktop-windows-x86_64.exe -Version $env:VERSION
+
+  # The app a Mac reopens, from the Dock or after a restart, has to be the one
+  # the update installed. Updates an installation of the last release that
+  # linked the app. A stand-in answers for the Linux guest. The Intel Mac also
+  # shows that the Intel app, signed there, opens at all.
+  mac-app:
+    needs: [plan, package]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env: *version
+    steps:
+      - *checkout
+      - uses: *download
+        with:
+          name: mac-inputs
+          path: target/desktop-dist
+      - run: bash scripts/ci/test-macos-app.sh target/desktop-dist
