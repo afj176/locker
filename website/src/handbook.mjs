@@ -97,7 +97,7 @@ openssl dgst -sha256 -verify locker-public.pem -signature "$file.sig" \\
   <p><strong>Networks</strong> shows members, addresses and aliases. Pause a private bridge to test how services handle an interruption. Resume it before applying changes. Older supervisors may need a project restart to report networks.</p>
   <h2>Close, reopen and quit</h2><p>Closing the window keeps Locker in the system tray or Mac menu bar. Select <strong>Open Locker</strong> to restore it. If no tray is available, look for the minimized window. Choose <strong>Quit Locker</strong> in Settings or the tray menu to leave the app. Your projects keep running.</p>
   <h2>Updates</h2><p>Leave <strong>Settings → Daily updates</strong> on to receive signed releases from GitHub. Desktop checks when due on launch or while running in the tray. Use <strong>Update now</strong> for an immediate check. After an upgrade, choose <strong>Quit Locker</strong> and reopen the app to load the new version. Locker removes unused application versions and keeps your workloads and volumes.</p>
-  <p>Prefer the command line? <a href="../installation/">Install the CLI</a>.</p>`,'downloads app macos windows linux tray updates installer system requirements terminal shell file explorer resources graphs logs filters remotes ssh machines operator')
+  <p>Prefer the command line? <a href="../installation/">Install the CLI</a>.</p>`,'downloads app macos windows linux tray updates installer system requirements terminal shell file explorer resources graphs logs filters remotes ssh machines operator ubuntu apparmor user namespaces')
 page(0, 'installation','Install the CLI','Install the CLI',
   'Already using <a href="../desktop/">Locker Desktop</a>? The CLI is included. For a standalone installation, choose your terminal below.',
   `<h2>Windows PowerShell</h2>
@@ -111,7 +111,7 @@ page(0, 'installation','Install the CLI','Install the CLI',
   <h2>Check the installation</h2>${snippet('locker --version')}
   <p>Next, <a href="../">start your first container</a>.</p>
   <h2>Update or uninstall</h2>${snippet('locker update --check\nlocker update')}
-  <p>Use <code>locker uninstall</code> to remove the installation. Running workloads and named volumes stay in place. To stop a project first, run <code>locker down</code> in its directory.</p>`,'download windows wsl linux macos unix apple setup update uninstall signed terminal command')
+  <p>Use <code>locker uninstall</code> to remove the installation. Running workloads and named volumes stay in place. To stop a project first, run <code>locker down</code> in its directory.</p>`,'download windows wsl linux macos unix apple setup update uninstall signed terminal command ubuntu apparmor')
 page(0,'concepts','Core concepts','How Locker works',
   'A project is a directory of services that Locker manages together. Each service describes an image, a command and the resources it needs.',
   `<h2>One project, one file</h2><p>Use a <a href="../manifest/">locker.toml</a> table for each service or import a supported <a href="../compose/">Compose file</a>. Locker converts both into the same workload model. The directory name identifies the project unless you set a name explicitly.</p>
