@@ -29,7 +29,7 @@ function Invoke-RestMethod {
     @{kid=$fixtureId;value=[Convert]::ToBase64String($sig).TrimEnd('=').Replace('+','-').Replace('/','_')}
 }
 try {
-    foreach ($s in 'ci/trust.ps1','ci/vault.ps1','ci/test-cloud-migration.ps1','sign-desktop.ps1','verify-desktop.ps1','check-desktop.py','check-packages.py') {
+    foreach ($s in 'ci/trust.ps1','ci/vault.ps1','ci/test-cloud-migration.ps1','sign-desktop.ps1','verify-desktop.ps1','check-desktop.py','check-packages.py','mac_header.py') {
         Copy-Item -LiteralPath "$source/scripts/$s" -Destination "$work/scripts/$s"
     }
     Copy-Item "$source/packaging/release-public.der" "$work/packaging/"
