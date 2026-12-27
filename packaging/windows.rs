@@ -13,8 +13,9 @@ const DISTRO: &str = env!("LOCKER_WSL_DISTRO");
 const CLI: &[u8] = include_bytes!(env!("LOCKER_CLI"));
 const GUEST: &[u8] = include_bytes!(env!("LOCKER_GUEST"));
 const DEMO: &str = include_str!("../examples/welcome/locker.toml");
-// Setup can install the programs on a PC where WSL2 is not ready. It leaves
-// this note and a copy of itself, and `--finish` sets up the runtime later.
+// Setup can install the programs without the runtime: on a PC where WSL2 is
+// not ready, and whenever a store starts it. It leaves this note and a copy
+// of itself, and `--finish` sets up the runtime later.
 const PENDING: &str = "runtime-pending";
 const FINISHER: &str = "finish-setup.exe";
 #[cfg(desktop)]
@@ -26,6 +27,34 @@ mod desktop;
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn GetConsoleProcessList(list: *mut u32, count: u32) -> u32;
+    fn FreeConsole() -> i32;
+    fn GetStdHandle(which: u32) -> isize;
+    fn SetStdHandle(which: u32, handle: isize) -> i32;
+    fn GetConsoleMode(handle: isize, mode: *mut u32) -> i32;
+}
+
+// A store starts setup with no console and nobody watching. Before Windows 11
+// 24H2, Windows opens a console window for it anyway. Close that window at
+// once. Then forget the handles that pointed at it, so that nothing setup
+// prints or starts later can reach whatever reuses their numbers.
+fn leave_own_console() {
+    let mut ids = [0u32; 2];
+    if unsafe { GetConsoleProcessList(ids.as_mut_ptr(), 2) } != 1 {
+        return;
+    }
+    // Input, output and error. One that a launcher redirected stays as it is.
+    let console: Vec<u32> = [-10i32, -11, -12]
+        .into_iter()
+        .map(|which| which as u32)
+        .filter(|&which| {
+            let mut mode = 0;
+            unsafe { GetConsoleMode(GetStdHandle(which), &mut mode) != 0 }
+        })
+        .collect();
+    unsafe { FreeConsole() };
+    for which in console {
+        unsafe { SetStdHandle(which, 0) };
+    }
 }
 
 // A double-clicked Desktop installer reports to its setup window.
@@ -160,10 +189,10 @@ enum Wsl {
 }
 
 fn wsl_ready() -> bool {
-    // A test build can pretend this PC has no WSL2. A release build cannot.
+    // A test build takes the state of WSL2 from its caller. A release build cannot.
     #[cfg(test_wsl)]
-    if env::var_os("LOCKER_TEST_WSL").is_some() {
-        return false;
+    if let Some(state) = env::var_os("LOCKER_TEST_WSL") {
+        return state == "ready";
     }
     system("wsl.exe")
         .arg("--version")
@@ -283,6 +312,10 @@ fn finish(base: &Path, cli: &Path) -> io::Result<ExitCode> {
 }
 
 fn guest(base: &Path) -> io::Result<()> {
+    // A test build never starts WSL, so the Locker on the test PC is left alone.
+    if cfg!(test_wsl) {
+        return Err(io::Error::other("A test build sets up no runtime."));
+    }
     let home = base.join("guest");
     if !home.join("ext4.vhdx").is_file() {
         if home.try_exists()? && fs::read_dir(&home)?.next().is_some() {
@@ -458,8 +491,8 @@ fn run() -> io::Result<ExitCode> {
         if cfg!(desktop) {
             println!("With no arguments, install and open Locker Desktop.");
         }
-        println!("--install-only never asks for approval. Without WSL2 it installs the programs,");
-        println!("and Locker sets up its runtime the first time you use it.");
+        println!("--install-only never asks for approval and opens no window. A first install");
+        println!("sets up the programs, and Locker sets up its runtime the first time you use it.");
         return Ok(if mode == "--help" || mode == "-h" {
             ExitCode::SUCCESS
         } else {
@@ -506,7 +539,15 @@ fn run() -> io::Result<ExitCode> {
     // Stores, winget and the updater install with nobody watching, so
     // --install-only never asks for approval. A project needs the runtime now.
     let wsl = ensure_wsl(mode != "--install-only")?;
-    let ready = wsl == Wsl::Ready;
+    // A store or winget starts --install-only itself. A new runtime is the
+    // first use of WSL2 on many PCs, and Windows greets that with a window of
+    // its own, so a new runtime waits for the first use of Locker. Locker's own
+    // install command says it verified this file, and needs the runtime at
+    // once. An update keeps setting up the runtime it already has.
+    let later = mode == "--install-only"
+        && env::var_os("LOCKER_VERIFIED_INSTALL").is_none()
+        && !base.join(r"guest\ext4.vhdx").is_file();
+    let ready = wsl == Wsl::Ready && !later;
     if !ready && mode != "--install-only" && mode != "--desktop" {
         return Err(io::Error::other(
             "Restart Windows to finish enabling WSL2 and repeat this command.",
@@ -525,8 +566,9 @@ fn run() -> io::Result<ExitCode> {
         // a runtime that is not there.
         keep_setup(&base)?;
         // An update must not forget that Windows was already asked to restart.
+        // Once WSL2 answers, that restart has happened.
         let noted = fs::read_to_string(base.join(PENDING)).unwrap_or_default();
-        if wsl == Wsl::Restart || noted.trim() != "restart" {
+        if wsl != Wsl::Missing || noted.trim() != "restart" {
             mark(&base, waiting(wsl))?;
         }
     }
@@ -567,11 +609,11 @@ fn run() -> io::Result<ExitCode> {
     }
     note(&format!("Installed {}", cli.display()));
     if !ready {
-        let restart = fs::read_to_string(base.join(PENDING)).is_ok_and(|noted| noted.trim() == "restart");
-        note(if restart {
-            "Restart Windows to finish turning on WSL2. Locker sets up its runtime the next time you use it."
-        } else {
-            "Locker's runtime needs WSL2. Locker offers to turn it on the first time you use it."
+        let noted = fs::read_to_string(base.join(PENDING)).unwrap_or_default();
+        note(match noted.trim() {
+            "restart" => "Restart Windows to finish turning on WSL2. Locker sets up its runtime the next time you use it.",
+            "runtime" => "Locker sets up its runtime the first time you use it.",
+            _ => "Locker's runtime needs WSL2. Locker offers to turn it on the first time you use it.",
         });
         // After a restart there is something to open. Before it, the setup
         // window says so and stays up.
@@ -611,6 +653,10 @@ fn run() -> io::Result<ExitCode> {
 }
 
 fn main() -> ExitCode {
+    // Stores and winget pass --install-only. Nobody reads what it prints there.
+    if env::args_os().any(|arg| arg == "--install-only") {
+        leave_own_console();
+    }
     #[cfg(desktop)]
     if env::args_os().len() == 1 {
         let shown = desktop::window::run(VERSION, |window| {

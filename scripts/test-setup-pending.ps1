@@ -1,11 +1,12 @@
 #Requires -Version 7.4
-# Rehearse Windows setup on a PC without WSL2, on a PC that has it.
+# Rehearse Windows setup that installs the programs without the runtime: on a
+# PC without WSL2, and when a store starts it. Runs on a PC that has WSL2.
 #
-# A test build of the Desktop installer (--cfg test_wsl) pretends WSL2 is off.
-# It installs into a temporary profile folder, never asks for approval, never
-# starts WSL and writes no Installed-apps entry, so the Locker on this PC is
-# left alone. The step that cannot be rehearsed is the real one: turning WSL2
-# on and importing the runtime. That is the same code a normal install runs.
+# A test build of the Desktop installer (--cfg test_wsl) is told whether WSL2
+# is on. It installs into temporary profile folders, never asks for approval,
+# never starts WSL and writes no Installed-apps entry, so the Locker on this PC
+# is left alone. The step that cannot be rehearsed is the real one: turning
+# WSL2 on and importing the runtime. That is the same code a normal install runs.
 #
 # Needs the runtime archive from scripts/package.ps1 and the WebView2 Runtime.
 [CmdletBinding()]
@@ -62,14 +63,20 @@ try {
     rustc --edition=2024 --cfg desktop --cfg test_wsl -C opt-level=s -C target-feature=+crt-static packaging/windows.rs -o $setup
 
     $sandbox=Join-Path ([IO.Path]::GetTempPath()) ('locker-setup-test-' + [guid]::NewGuid().ToString('N').Substring(0,8))
-    New-Item -ItemType Directory -Path "$sandbox\Local","$sandbox\Roaming" | Out-Null
     $before=Get-Entry
-    $env:LOCALAPPDATA="$sandbox\Local"
-    $env:APPDATA="$sandbox\Roaming"
+    # Each case installs into a temporary profile of its own. Returns its package folder.
+    $script:profiles=0
+    function New-Profile {
+        $folder="$sandbox\$((++$script:profiles))"
+        New-Item -ItemType Directory -Path "$folder\Local","$folder\Roaming" | Out-Null
+        $env:LOCALAPPDATA="$folder\Local"
+        $env:APPDATA="$folder\Roaming"
+        "$folder\Local\Locker\package"
+    }
+    $base=New-Profile
     $env:LOCKER_TEST_WSL='missing'
     $env:LOCKER_VERIFIED_INSTALL='1'
     $env:LOCKER_NO_UPDATE='1'
-    $base="$sandbox\Local\Locker\package"
     $note="$base\runtime-pending"
 
     # A store or winget install: nobody is watching and WSL2 is off.
@@ -77,7 +84,7 @@ try {
     Confirm-That ($LASTEXITCODE -eq 0) 'unattended setup succeeds without WSL2'
     Confirm-That ((Get-FileHash -LiteralPath "$base\bin\locker.exe").Hash -eq $env:LOCKER_CLI_HASH) 'the command is installed'
     Confirm-That ((Get-FileHash -LiteralPath "$base\bin\locker-desktop.exe").Hash -eq $env:LOCKER_DESKTOP_HASH) 'Locker Desktop is installed'
-    Confirm-That (Test-Path -LiteralPath "$sandbox\Roaming\Microsoft\Windows\Start Menu\Programs\Locker Desktop.lnk") 'the Start menu shortcut exists'
+    Confirm-That (Test-Path -LiteralPath "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Locker Desktop.lnk") 'the Start menu shortcut exists'
     Confirm-That ((Get-Content -LiteralPath $note -Raw) -eq 'wsl') 'the note says WSL2 is off'
     Confirm-That ((Get-FileHash -LiteralPath "$base\finish-setup.exe").Hash -eq (Get-FileHash -LiteralPath $setup).Hash) 'setup kept a copy of itself'
     Confirm-That (!(Test-Path -LiteralPath "$base\guest")) 'no runtime was unpacked'
@@ -101,8 +108,49 @@ try {
     & $setup --no-path --install-only
     Confirm-That ($LASTEXITCODE -eq 0) 'setup runs again while the runtime is pending'
     Confirm-That ((Get-Content -LiteralPath $note -Raw) -eq 'restart') 'the restart is not forgotten'
+
+    # A store install on a PC where WSL2 is ready. Setting up the runtime there
+    # is the first use of WSL2 on many PCs, and Windows shows a welcome window
+    # for it, so setup leaves the runtime for the first use of Locker. A store
+    # starts setup directly and with no console. Before Windows 11 24H2, Windows
+    # opens a console for it. This test build has no manifest, so it gets one.
+    $base=New-Profile
+    $note="$base\runtime-pending"
+    $env:LOCKER_TEST_WSL='ready'
+    Remove-Item Env:LOCKER_VERIFIED_INSTALL
+    $own=Start-Process -FilePath $setup -ArgumentList '--no-path','--install-only' -PassThru -Wait
+    Confirm-That ($own.ExitCode -eq 0) 'a store install succeeds where WSL2 is ready, in a console of its own'
+    Confirm-That ((Get-FileHash -LiteralPath "$base\bin\locker.exe").Hash -eq $env:LOCKER_CLI_HASH) 'the command is installed'
+    Confirm-That ((Get-Content -LiteralPath $note -Raw) -eq 'runtime') 'the note says only the runtime is missing'
+    Confirm-That ((Get-FileHash -LiteralPath "$base\finish-setup.exe").Hash -eq (Get-FileHash -LiteralPath $setup).Hash) 'setup kept a copy of itself'
+    Confirm-That (!(Test-Path -LiteralPath "$base\guest")) 'no runtime was unpacked'
+    $said=(& $setup --no-path --install-only | Out-String)
+    Confirm-That ($LASTEXITCODE -eq 0 -and $said -match 'sets up its runtime the first time you use it') 'setup says when the runtime comes'
+    Confirm-That ((Get-Content -LiteralPath $note -Raw) -eq 'runtime') 'a second store install changes nothing'
+
+    # Opening Locker finishes the job. A test build stops where WSL would start.
+    $PSNativeCommandUseErrorActionPreference=$false
+    $said=(& "$base\finish-setup.exe" --finish 2>&1 | Out-String)
+    $code=$LASTEXITCODE
+    Confirm-That ($code -ne 0 -and $said -match 'A test build sets up no runtime') 'finishing goes on to the runtime'
+    Confirm-That ((Get-Content -LiteralPath $note -Raw) -eq 'runtime') 'the note stays until the runtime is there'
+
+    # Locker's own install command needs the runtime at once, as before.
+    $base=New-Profile
+    $env:LOCKER_VERIFIED_INSTALL='1'
+    $said=(& $setup --no-path --install-only 2>&1 | Out-String)
+    Confirm-That ($LASTEXITCODE -ne 0 -and $said -match 'A test build sets up no runtime') "Locker's own install command sets up the runtime at once"
+
+    # So does a store update of an installation that has its runtime.
+    $base=New-Profile
+    Remove-Item Env:LOCKER_VERIFIED_INSTALL
+    New-Item -ItemType File -Force -Path "$base\guest\ext4.vhdx" | Out-Null
+    $said=(& $setup --no-path --install-only 2>&1 | Out-String)
+    Confirm-That ($LASTEXITCODE -ne 0 -and $said -match 'A test build sets up no runtime') 'an update keeps setting up the runtime it has'
+    $PSNativeCommandUseErrorActionPreference=$true
+
     Confirm-That ((Get-Entry) -eq $before) 'the Installed-apps entry on this PC is untouched'
-    Write-Host 'Setup without WSL2: all checks passed.'
+    Write-Host 'Setup without its runtime: all checks passed.'
 } finally {
     Pop-Location
     foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name,$saved[$name],'Process') }
