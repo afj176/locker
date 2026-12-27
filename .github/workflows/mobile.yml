@@ -15,6 +15,8 @@ on:
       - src/local.rs
       - desktop/src/ssh.rs
       - packaging/install.sh
+      - packaging/smoke/**
+      - scripts/ci/test-remote.sh
       - Cargo.toml
       - .github/workflows/mobile.yml
   workflow_dispatch:
@@ -31,6 +33,20 @@ jobs:
         with:
           persist-credentials: false
       - run: cargo test --locked --manifest-path mobile/Cargo.toml
+
+  # The same core against a real Locker install over real OpenSSH. The runner is
+  # thrown away afterwards, so the script may open password sign-in on it.
+  real:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends libgtk-3-0t64 libwebkit2gtk-4.1-0 openssh-server
+          bash scripts/ci/test-remote.sh
 
   android:
     runs-on: ubuntu-latest
