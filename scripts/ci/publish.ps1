@@ -52,12 +52,12 @@ git commit -m "Release Locker Desktop $version"
 $revision=git rev-parse HEAD
 git fetch --no-tags origin gh-pages
 git worktree add --detach target/site FETCH_HEAD
-# Keep the Pages worktree and its history. Refuse concurrent changes via a normal push.
-git -C target/site rm -qr -- .
-Copy-Item -Path website/dist/* -Recurse -Force -Destination target/site
-git -C target/site add -f -- .
-git -C target/site diff --cached --check
-git -C target/site commit -m "Publish Locker Desktop $version"
+$pages=git -C target/site rev-parse HEAD
+# The website also serves the Windows installer, for the Microsoft Store. Each
+# publish is one commit without a parent, so the branch does not keep every
+# installer ever published. The push below refuses a branch that moved since.
+$site=@(./scripts/ci/site-commit.ps1 -Site target/site -Dist website/dist -Version $version -Installer "$dir/locker-desktop-windows-x86_64.exe")[-1]
+if ($site -notmatch '^[0-9a-f]{40,64}$') {throw 'No website commit'}
 if (git ls-remote origin "refs/tags/$tag" "refs/heads/release-sync/$tag") {throw 'Tag or version branch exists'}
 Assert-ReleaseHead
 git tag $tag
@@ -70,11 +70,10 @@ Assert-ReleaseHead
 if ((gh api "repos/$repo/git/refs/tags/$tag" --jq .object.sha) -cne $revision) {throw 'Tag changed'}
 gh release edit $tag --draft=false --latest
 Assert-Assets (gh api "repos/$repo/releases/latest" | ConvertFrom-Json) $false
-git -C target/site push origin HEAD:refs/heads/gh-pages
+git -C target/site push "--force-with-lease=refs/heads/gh-pages:$pages" origin "${site}:refs/heads/gh-pages"
 # GITHUB_TOKEN pushes do not trigger the legacy Pages build automatically.
 gh api --method POST "repos/$repo/pages/builds" --silent
 "Review the version-only changes on [release-sync/$tag](https://github.com/$repo/compare/main...release-sync/$tag?expand=1). Leave the PR unlabeled." >> $env:GITHUB_STEP_SUMMARY
-$site=git -C target/site rev-parse HEAD
 for ($i=0; $i -lt 36; $i++) {
     $build=gh api "repos/$repo/pages/builds/latest" |ConvertFrom-Json
     if ($build.commit -eq $site -and $build.status -eq 'built') {

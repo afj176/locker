@@ -1,9 +1,9 @@
 // Run the store scripts against stand-ins for GitHub, the Microsoft Store and
 // Google Play, and check every request they make. No real service is contacted.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { createHash, createVerify, generateKeyPairSync } from 'node:crypto'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -216,8 +216,11 @@ const storeEnv = url => ({ MSSTORE_TENANT_ID: 'tenant-1', MSSTORE_CLIENT_ID: 'cl
   MSSTORE_SELLER_ID: 'seller-4', MSSTORE_PRODUCT_ID: 'prod-9',
   ACTIONS_ID_TOKEN_REQUEST_URL: `${url}/idtoken?api-version=2.0`, ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'runner-token' })
 const ok = responseData => ({ body: { isSuccess: true, errors: [], responseData } })
-const release = version => `https://github.com/afj176/locker/releases/download/v${version}/locker-desktop-windows-x86_64.exe`
-const listing = version => ({ packageId: 'pack1', packageUrl: release(version), languages: ['en-us'], architectures: ['X64'],
+// The Store's stand-in also plays the website, which serves the installer itself.
+const hosted = version => `/download/v${version}/locker-desktop-windows-x86_64.exe`
+const served = { [`HEAD ${hosted('0.2.19')}`]: {} }
+const site = call => `http://${call.headers.host}`
+const listing = (version, origin) => ({ packageId: 'pack1', packageUrl: origin + hosted(version), languages: ['en-us'], architectures: ['X64'],
   isSilentInstall: false, installerParameters: '--install-only', genericDocUrl: 'https://locker.wiki/docs/desktop/',
   errorDetails: null, packageType: 'exe' })
 
@@ -229,8 +232,8 @@ test('Microsoft Store: replaces only the installer address, waits, then submits'
       return ok({ ongoingSubmissionId: '', isReady: seen.some(c => c.path.endsWith('/commit')) ? ++checks > 1 : true })
     }
     return ({
-      ...signIn,
-      [`GET ${product}/packages`]: ok({ packages: [listing('0.2.18')] }),
+      ...signIn, ...served,
+      [`GET ${product}/packages`]: ok({ packages: [listing('0.2.18', site(call))] }),
       [`PUT ${product}/packages`]: ok({}),
       [`POST ${product}/packages/commit`]: ok({ pollingUrl: `${product}/status` }),
       [`POST ${product}/submit`]: ok({ submissionId: '777' }),
@@ -239,41 +242,44 @@ test('Microsoft Store: replaces only the installer address, waits, then submits'
   })
   t.after(store.close)
   const summary = join(scratch(t), 'summary.md')
-  const result = await run('microsoft-store.ps1', ['-Version', '0.2.19', '-PollSeconds', '0', '-Api', store.url, '-Login', store.url],
+  const result = await run('microsoft-store.ps1',
+    ['-Version', '0.2.19', '-PollSeconds', '0', '-Api', store.url, '-Login', store.url, '-Site', store.url],
     { ...storeEnv(store.url), GITHUB_STEP_SUMMARY: summary })
   assert.equal(result.code, 0, result.output)
   assert.deepEqual(store.calls(), [
-    proof, 'POST /tenant-1/oauth2/v2.0/token', `GET ${product}/status`, `GET ${product}/packages`, `PUT ${product}/packages`,
+    `HEAD ${hosted('0.2.19')}`, proof, 'POST /tenant-1/oauth2/v2.0/token', `GET ${product}/status`, `GET ${product}/packages`, `PUT ${product}/packages`,
     `POST ${product}/packages/commit`, `GET ${product}/status`, `GET ${product}/status`, `POST ${product}/submit`,
     `GET ${product}/submission/777/status`])
-  assert.equal(store.seen[0].headers.authorization, 'Bearer runner-token')
-  assert.deepEqual(store.seen[1].form, { grant_type: 'client_credentials', client_id: 'client-2',
+  assert.equal(store.seen[1].headers.authorization, 'Bearer runner-token')
+  assert.deepEqual(store.seen[2].form, { grant_type: 'client_credentials', client_id: 'client-2',
     client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer', client_assertion: 'github-jwt',
     scope: 'https://api.store.microsoft.com/.default' })
-  for (const call of store.seen.slice(2)) {
+  for (const call of store.seen.slice(3)) {
     assert.equal(call.headers.authorization, 'Bearer store-token')
     assert.equal(call.headers['x-seller-account-id'], 'seller-4')
   }
-  const { packageId, errorDetails, ...kept } = listing('0.2.19')
-  assert.deepEqual(store.seen[4].json, { packages: [kept] })
+  // The website was asked without any of the tokens.
+  assert.equal(store.seen[0].headers.authorization, undefined)
+  const { packageId, errorDetails, ...kept } = listing('0.2.19', store.url)
+  assert.deepEqual(store.seen[5].json, { packages: [kept] })
   assert.ok(readFileSync(summary, 'utf8').includes('submission 777'))
   for (const hidden of ['runner-token', 'github-jwt', 'store-token']) assert.ok(!result.output.includes(hidden))
 })
 
 test('Microsoft Store: stops rather than disturb a submission in certification', async t => {
   const busy = version => stub(call => ({
-    ...signIn,
+    ...signIn, ...served,
     [`GET ${product}/status`]: ok({ isReady: false, ongoingSubmissionId: '555' }),
-    [`GET ${product}/packages`]: ok({ packages: [listing(version)] }),
+    [`GET ${product}/packages`]: ok({ packages: [listing(version, site(call))] }),
   })[`${call.method} ${call.path}`])
-  const args = url => ['-Version', '0.2.19', '-PollSeconds', '0', '-Api', url, '-Login', url]
+  const args = url => ['-Version', '0.2.19', '-PollSeconds', '0', '-Api', url, '-Login', url, '-Site', url]
 
   const other = await busy('0.2.18')
   t.after(other.close)
   let result = await run('microsoft-store.ps1', args(other.url), storeEnv(other.url))
   assert.notEqual(result.code, 0)
   assert.ok(result.output.includes('Submission 555 is still in certification'))
-  assert.ok(other.seen.slice(2).every(call => call.method === 'GET'))
+  assert.ok(other.seen.slice(3).every(call => call.method === 'GET'))
 
   const same = await busy('0.2.19')
   t.after(same.close)
@@ -283,16 +289,16 @@ test('Microsoft Store: stops rather than disturb a submission in certification',
 })
 
 test('Microsoft Store: reports a refusal and a listing that was never submitted by hand', async t => {
-  const answers = packages => stub(call => ({
-    ...signIn,
+  const answers = versions => stub(call => ({
+    ...signIn, ...served,
     [`GET ${product}/status`]: ok({ isReady: true, ongoingSubmissionId: '' }),
-    [`GET ${product}/packages`]: ok({ packages }),
+    [`GET ${product}/packages`]: ok({ packages: versions.map(version => listing(version, site(call))) }),
     [`PUT ${product}/packages`]: { body: { isSuccess: false, responseData: {},
       errors: [{ code: 'badrequest', message: 'The installer address is not reachable', target: 'packages' }] } },
   })[`${call.method} ${call.path}`])
-  const args = url => ['-Version', '0.2.19', '-PollSeconds', '0', '-Api', url, '-Login', url]
+  const args = url => ['-Version', '0.2.19', '-PollSeconds', '0', '-Api', url, '-Login', url, '-Site', url]
 
-  const refused = await answers([listing('0.2.18')])
+  const refused = await answers(['0.2.18'])
   t.after(refused.close)
   let result = await run('microsoft-store.ps1', args(refused.url), storeEnv(refused.url))
   assert.notEqual(result.code, 0)
@@ -315,6 +321,79 @@ test('Microsoft Store: reports a refusal and a listing that was never submitted 
   assert.notEqual(result.code, 0)
   assert.ok(result.output.includes('id-token: write'))
   assert.equal(empty.seen.length, before)
+})
+
+// The Store refuses an address that redirects, which every GitHub release download does.
+test('Microsoft Store: signs in nowhere while the website does not serve the installer itself', async t => {
+  for (const reply of [missing, { status: 302 }]) {
+    const store = await stub(call => call.method === 'HEAD' ? reply : undefined)
+    t.after(store.close)
+    const result = await run('microsoft-store.ps1',
+      ['-Version', '0.2.19', '-PollSeconds', '0', '-Api', store.url, '-Login', store.url, '-Site', store.url], storeEnv(store.url))
+    assert.notEqual(result.code, 0)
+    assert.ok(result.output.includes('does not serve'), result.output)
+    assert.deepEqual(store.calls(), [`HEAD ${hosted('0.2.19')}`])
+  }
+})
+
+// What the release puts on the website, built in a scratch repository.
+test('website: a publish is one commit that carries the newest installers, byte for byte', async t => {
+  const folder = scratch(t)
+  const [origin, pages, dist, installer] = ['origin.git', 'pages', 'dist', 'setup.exe'].map(name => join(folder, name))
+  // The release runs on Windows, where git rewrites line endings unless a file is binary.
+  const who = { GIT_AUTHOR_NAME: 'test', GIT_AUTHOR_EMAIL: 'test@example.com', GIT_COMMITTER_NAME: 'test', GIT_COMMITTER_EMAIL: 'test@example.com',
+    GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.autocrlf', GIT_CONFIG_VALUE_0: 'true' }
+  const git = (cwd, ...args) => execFileSync('git', args,
+    { cwd, encoding: 'utf8', env: { ...process.env, ...who }, stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+  const file = 'locker-desktop-windows-x86_64.exe'
+  // An installer is binary and may hold line endings that git must not touch.
+  const bytes = version => Buffer.concat([Buffer.from([77, 90, 0, 13, 10, 0, 10]), Buffer.from(`installer ${version}\r\n`)])
+
+  git(folder, 'init', '-q', '--bare', origin)
+  git(folder, 'init', '-q', pages)
+  writeFileSync(join(pages, 'index.html'), 'the site before\n')
+  writeFileSync(join(pages, 'gone.html'), 'a page the new site no longer has\n')
+  for (const version of ['0.2.9', '0.2.10', '0.2.16', '0.2.17', '0.2.18']) {
+    mkdirSync(join(pages, 'download', `v${version}`), { recursive: true })
+    writeFileSync(join(pages, 'download', `v${version}`, file), bytes(version))
+  }
+  writeFileSync(join(pages, 'download', 'v0.2.18', 'notes.txt'), 'not an installer\n')
+  git(pages, 'add', '-A')
+  git(pages, 'commit', '-q', '-m', 'Earlier site')
+  const before = git(pages, 'rev-parse', 'HEAD')
+  git(pages, 'push', '-q', origin, 'HEAD:refs/heads/gh-pages')
+  mkdirSync(dist)
+  writeFileSync(join(dist, 'index.html'), 'the new site\n')
+  writeFileSync(join(dist, 'CNAME'), 'locker.wiki\n')
+  writeFileSync(installer, bytes('0.2.19'))
+
+  const result = await run('site-commit.ps1',
+    ['-Site', pages, '-Dist', dist, '-Version', '0.2.19', '-Installer', installer, '-Keep', '3'], who)
+  assert.equal(result.code, 0, result.output)
+  const commit = result.output.trim().split(/\s+/).at(-1)
+  assert.match(commit, /^[0-9a-f]{40,64}$/)
+  // No parent: the earlier commit, and every installer it alone held, is left behind.
+  assert.equal(git(pages, 'rev-list', '--count', commit), '1')
+  assert.deepEqual(git(pages, 'ls-tree', '-r', '--name-only', commit).split('\n'), ['CNAME',
+    `download/v0.2.17/${file}`, `download/v0.2.18/${file}`, `download/v0.2.19/${file}`, 'index.html'])
+  assert.equal(git(pages, 'show', `${commit}:index.html`), 'the new site')
+  for (const version of ['0.2.17', '0.2.18', '0.2.19']) {
+    assert.deepEqual(execFileSync('git', ['cat-file', 'blob', `${commit}:download/v${version}/${file}`], { cwd: pages }), bytes(version))
+  }
+  // The script moved no branch. The release pushes with a lease on the commit it started from.
+  assert.equal(git(pages, 'rev-parse', 'HEAD'), before)
+  const push = (from, to) => git(pages, 'push', '-q', `--force-with-lease=refs/heads/gh-pages:${from}`, origin, `${to}:refs/heads/gh-pages`)
+  push(before, commit)
+  assert.equal(git(origin, 'rev-parse', 'refs/heads/gh-pages'), commit)
+  // A second publish that started from the same commit is refused.
+  assert.throws(() => push(before, before))
+  assert.equal(git(origin, 'rev-parse', 'refs/heads/gh-pages'), commit)
+
+  // A website build that already has a download folder would be overwritten, so it is refused.
+  mkdirSync(join(dist, 'download'))
+  const clash = await run('site-commit.ps1', ['-Site', pages, '-Dist', dist, '-Version', '0.2.20', '-Installer', installer], who)
+  assert.notEqual(clash.code, 0)
+  assert.ok(clash.output.includes('already has a download folder'))
 })
 
 test('Google Play: signs in with the service account, uploads the bundle and releases it to a track', async t => {
