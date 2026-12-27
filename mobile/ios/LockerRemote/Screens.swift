@@ -345,7 +345,7 @@ private struct InventoryList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("\(machine.user)@\(machine.address)").font(Face.mono()).foregroundStyle(Paint.soft)
+            Text("\(machine.user)@\(machine.address)\(machine.port == 22 ? "" : ":\(machine.port)")").font(Face.mono()).foregroundStyle(Paint.soft)
             HStack(spacing: 8) {
                 Chip(count: "\(view.services.filter { up($0.state) }.count)/\(view.services.count)", label: "running")
                 Chip(count: "\(view.images)", label: view.images == 1 ? "image" : "images")

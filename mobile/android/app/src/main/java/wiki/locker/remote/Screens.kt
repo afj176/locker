@@ -44,6 +44,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -176,17 +177,23 @@ private fun MachineCard(machine: Machine, onClick: () -> Unit) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(machine.name, style = Type.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val port = if (machine.port.toInt() == 22) "" else ":${machine.port}"
-            Text("${machine.user}@${machine.address}$port", style = Type.mono, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(place(machine), style = Type.mono, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Icon(Glyph.next, null, tint = Paint.soft)
     }
 }
 
+private fun place(machine: Machine) =
+    "${machine.user}@${machine.address}" + if (machine.port.toInt() == 22) "" else ":${machine.port}"
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Sheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    ModalBottomSheet(onDismiss, containerColor = Paint.paper, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
+    // Opens at its full height. At half height the last button sat below the screen.
+    ModalBottomSheet(
+        onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Paint.paper, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
         Column(edge.navigationBarsPadding().padding(bottom = 22.dp), Arrangement.spacedBy(10.dp), content = content)
     }
 }
@@ -336,7 +343,7 @@ private fun Problem(model: RemoteModel, index: Int, machine: Machine, trouble: T
 
 @Composable
 private fun Inventory(model: RemoteModel, index: Int, machine: Machine, view: MachineView, onPick: (Service) -> Unit) {
-    Text("${machine.user}@${machine.address}", style = Type.mono)
+    Text(place(machine), style = Type.mono)
     Row(Modifier.padding(top = 6.dp, bottom = 20.dp), Arrangement.spacedBy(8.dp)) {
         Chip("${view.services.count { up(it.state) }}/${view.services.size}", "running")
         Chip("${view.images}", if (view.images == 1uL) "image" else "images")
