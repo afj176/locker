@@ -1,8 +1,9 @@
 #!/bin/bash
 # Locker on a stock Ubuntu 24.04 machine, which refuses user namespaces to
-# programs without an AppArmor profile. Built from this checkout and laid out
-# like an install: the isolation check must fail and name the fix, the fix must
-# be the one command the handbook gives, and a project must then build and run.
+# programs without an AppArmor profile. The programs are built from this
+# checkout and laid out like an install: the isolation check must fail and name
+# the fix, the fix must be the one command the handbook gives, and a project
+# must then build and run. Needs musl-tools and the musl Rust target.
 # Hosted runners only: the fix writes a profile to /etc/apparmor.d.
 set -euo pipefail
 umask 077
@@ -24,16 +25,29 @@ cleanup() {
 trap cleanup EXIT
 
 cd "$repo"
-cargo build --locked -p locker -p locker-runtime -p locker-images
-cargo test --locked -p locker-runtime --lib userns
+# Static programs, as releases are: the runtime also runs inside the container.
+target=x86_64-unknown-linux-musl
+cargo build --locked --target "$target" -p locker -p locker-runtime -p locker-images
+cargo test --locked --target "$target" -p locker-runtime --lib userns
+built="target/$target/debug"
 
-# Where the installer puts a release, under the name it gives the runtime.
-id=$(sha256sum target/debug/locker | cut -d ' ' -f 1)
+# A published release, pinned by the digest GitHub lists for the file. It
+# supplies what the build above does not make: the built-in test filesystem.
+bundle=locker-desktop-linux-x86_64.run
+curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 --max-time 120 -o "$work/$bundle" \
+  "https://github.com/afj176/locker/releases/download/v0.2.17/$bundle"
+echo "9d1a49b19530a9b7b62fd4fccfc6fd4a7a9463c666e0be81416e1c4766420b1e  $work/$bundle" | sha256sum -c -
+
+# Where the installer puts a release, with this checkout's programs in it.
+id=$(sha256sum "$built/locker" | cut -d ' ' -f 1)
 release="$HOME/.local/share/locker/releases/$id"
 mkdir -p "$release" "$HOME/.local/bin"
-install -m 755 target/debug/locker target/debug/locker-project target/debug/locker-images "$release/"
-install -m 755 target/debug/locker-runtime "$release/locker-runtime-v1"
+line=$(LC_ALL=C awk '/^__LOCKER_PAYLOAD__$/ {print NR+1; exit}' "$work/$bundle")
+tail -n "+$line" "$work/$bundle" | tar -xz -C "$release"
+install -m 755 "$built/locker" "$built/locker-project" "$built/locker-images" "$release/"
+install -m 755 "$built/locker-runtime" "$release/locker-runtime-v1"
 echo "$id" > "$release/.locker-release"
+ls "$release"
 check() { "$release/locker" run --builtin true; }
 
 echo '=== Without a profile: the installer check fails and names the fix ==='
