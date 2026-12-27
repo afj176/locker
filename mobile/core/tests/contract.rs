@@ -197,6 +197,8 @@ fn sources_still_print_what_the_phone_reads() {
              pub state: String, pub memory_bytes: Option<u64>, pub tasks: Option<u64>, pub restarts: Option<u64>, }",
             "struct Raw { revision_id: u64, projects: Vec<Project>, instances: Vec<Service>, \
              images: Option<u64>, volumes: Option<u64>, }",
+            "struct Project { name: String, legacy: Option<bool>, unavailable: Option<bool>, }",
+            ".filter(|p| p.legacy == Some(true) || p.unavailable == Some(true))",
         ],
     );
 }
@@ -560,6 +562,8 @@ struct Service {
 #[derive(Deserialize)]
 struct Project {
     name: String,
+    legacy: Option<bool>,
+    unavailable: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -600,6 +604,14 @@ async fn reads_the_inventory_the_real_command_prints() -> Result<()> {
     assert!(typed.revision_id > 0);
     let projects: Vec<_> = typed.projects.iter().map(|p| p.name.as_str()).collect();
     assert_eq!(projects, ["busy", "old", "shop"]);
+    // The apps say these two could not be read instead of leaving them out.
+    let unread: Vec<_> = typed
+        .projects
+        .iter()
+        .filter(|p| p.legacy == Some(true) || p.unavailable == Some(true))
+        .map(|p| p.name.as_str())
+        .collect();
+    assert_eq!(unread, ["busy", "old"]);
     // One volume belongs to a project that is down, so it has no project row.
     assert_eq!((typed.images, typed.volumes), (Some(2), Some(2)));
     let rows: Vec<_> = typed

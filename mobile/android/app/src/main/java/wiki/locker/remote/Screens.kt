@@ -349,14 +349,21 @@ private fun Inventory(model: RemoteModel, index: Int, machine: Machine, view: Ma
         Chip("${view.images}", if (view.images == 1uL) "image" else "images")
         Chip("${view.volumes}", if (view.volumes == 1uL) "volume" else "volumes")
     }
-    if (view.services.isEmpty()) {
+    if (view.services.isEmpty() && view.unread.isEmpty()) {
         Stage(R.drawable.pip_nap, "Nothing is deployed here yet", "Projects you start on this machine show up here.")
     }
     val shape = RoundedCornerShape(20.dp)
     for (project in view.projects) {
         val rows = view.services.filter { it.project == project }
-        if (rows.isEmpty()) continue
+        if (rows.isEmpty() && project !in view.unread) continue
         Text(project.uppercase(), Modifier.padding(start = 4.dp, bottom = 10.dp), style = Type.caps)
+        if (rows.isEmpty()) {
+            Text(
+                "Can’t read this project right now. It is busy, or an older Locker started it.",
+                Modifier.padding(start = 4.dp, bottom = 22.dp), style = Type.body,
+            )
+            continue
+        }
         Column(Modifier.padding(bottom = 22.dp).fillMaxWidth().clip(shape).background(Paint.card).border(1.5.dp, Paint.rule, shape)) {
             rows.forEachIndexed { at, service ->
                 if (at > 0) Box(Modifier.fillMaxWidth().height(1.5.dp).background(Paint.rule))

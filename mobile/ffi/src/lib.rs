@@ -61,6 +61,9 @@ pub struct Inventory {
     /// Pass this to `service` and `logs`. A service call spends it.
     pub revision: u64,
     pub projects: Vec<String>,
+    /// Projects the machine listed without their services: busy just now, or
+    /// started by an older Locker.
+    pub unread: Vec<String>,
     pub services: Vec<Service>,
     pub images: u64,
     pub volumes: u64,
@@ -189,6 +192,8 @@ impl Remote {
         #[derive(Deserialize)]
         struct Project {
             name: String,
+            legacy: Option<bool>,
+            unavailable: Option<bool>,
         }
         #[derive(Deserialize)]
         struct Raw {
@@ -205,6 +210,12 @@ impl Remote {
         )?;
         Ok(Inventory {
             revision: raw.revision_id,
+            unread: raw
+                .projects
+                .iter()
+                .filter(|p| p.legacy == Some(true) || p.unavailable == Some(true))
+                .map(|p| p.name.clone())
+                .collect(),
             projects: raw.projects.into_iter().map(|p| p.name).collect(),
             services: raw.instances,
             images: raw.images.unwrap_or(0),

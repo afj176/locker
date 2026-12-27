@@ -353,7 +353,7 @@ private struct InventoryList: View {
             }
             .padding(.top, 6)
             .padding(.bottom, 20)
-            if view.services.isEmpty {
+            if view.services.isEmpty && view.unread.isEmpty {
                 Stage(pose: "pip-nap", title: "Nothing is deployed here yet", text: "Projects you start on this machine show up here.")
             }
             ForEach(view.projects, id: \.self) { project in
@@ -372,6 +372,14 @@ private struct InventoryList: View {
                     .clipShape(RoundedRectangle(cornerRadius: 20))
                     .overlay(RoundedRectangle(cornerRadius: 20).stroke(Paint.rule, lineWidth: 1.5))
                     .padding(.bottom, 22)
+                } else if view.unread.contains(project) {
+                    Text(project.uppercased()).font(Face.body(12, bold: true)).kerning(1.1).foregroundStyle(Paint.soft)
+                        .padding(.leading, 4)
+                        .padding(.bottom, 10)
+                    Text("Can’t read this project right now. It is busy, or an older Locker started it.")
+                        .font(Face.body()).foregroundStyle(Paint.soft)
+                        .padding(.leading, 4)
+                        .padding(.bottom, 22)
                 }
             }
             Armed(label: "Forget this machine", confirm: "Tap again to forget it", kind: .plain) { model.forget(index) }
