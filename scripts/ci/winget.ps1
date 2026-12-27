@@ -33,6 +33,8 @@ if (Get-Command winget -ErrorAction SilentlyContinue) {
     winget validate --manifest $work | Out-Host
     $PSNativeCommandUseErrorActionPreference=$true
     if ($LASTEXITCODE -notin 0, -1978335192) {throw "winget refused the manifests (exit code $LASTEXITCODE)"}
+    # A GitHub step ends with the last program's exit code, so the warning's code must not stay behind.
+    $global:LASTEXITCODE=0
     $validated=$true
 } else {
     Write-Host 'winget is not installed here, so the manifests were not validated before sending.'
@@ -74,7 +76,15 @@ $search=[uri]::EscapeDataString("repo:$upstream is:pr is:open in:title $id")
 $open=@((Call GET "/search/issues?q=$search").items | Where-Object {$_})
 $mine=$open | Where-Object {$_.title -match "\b$([regex]::Escape($Version))\b"} | Select-Object -First 1
 if ($mine) {Done "A pull request for $id $Version is already open: $($mine.html_url)"; return}
-if ($open) {throw "Another pull request for $id is open. Wait for it to merge or close: $($open[0].html_url)"}
+if ($open) {
+    # An earlier version is still in review, which takes days for a new package.
+    # Sending more would pile up, and failing would turn every release red until
+    # then. So this release is left out, and the run says so.
+    $text="winget is still reviewing $($open[0].html_url), so $id $Version was not sent. " +
+        "Run Publish to stores for $Version once that pull request has merged."
+    if ($env:GITHUB_ACTIONS) {Write-Host "::warning title=winget::$text"}
+    Done $text; return
+}
 
 $fork="$me/winget-pkgs"
 if (!(Call GET "/repos/$fork" -Missing)) {

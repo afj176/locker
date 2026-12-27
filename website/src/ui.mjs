@@ -60,7 +60,7 @@ export function downloads() {
 // Locker Remote, the phone app. Each way to get it shows on the site once it is
 // switched on here: `play` when Google Play lists the app for everyone, `apk`
 // when the latest release carries locker-remote-android.apk.
-export const remote = { play: false, apk: false }
+export const remote = { play: false, apk: true }
 const remoteId = 'wiki.locker.remote'
 export const remoteLinks = {
   group: 'https://groups.google.com/g/locker-remote-testers',

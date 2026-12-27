@@ -15,7 +15,8 @@ param(
     [int] $PollSeconds = 15,
     # Stand-in addresses for tests.
     [string] $Api = 'https://api.store.microsoft.com',
-    [string] $Login = 'https://login.microsoftonline.com'
+    [string] $Login = 'https://login.microsoftonline.com',
+    [string] $Site = 'https://locker.wiki'
 )
 $ErrorActionPreference='Stop'
 foreach ($name in 'MSSTORE_TENANT_ID','MSSTORE_CLIENT_ID','MSSTORE_SELLER_ID','MSSTORE_PRODUCT_ID') {
@@ -26,7 +27,12 @@ if (!$env:ACTIONS_ID_TOKEN_REQUEST_URL -or !$env:ACTIONS_ID_TOKEN_REQUEST_TOKEN)
 }
 # The Store needs the Installed apps entry that setup writes only after 0.2.17.
 if ([version]$Version -le [version]'0.2.17') {throw 'The Microsoft Store needs a release after 0.2.17'}
-$address="https://github.com/afj176/locker/releases/download/v$Version/locker-desktop-windows-x86_64.exe"
+# The Store only takes an address that serves the installer itself. A GitHub
+# release download redirects, so each release also puts the file on the website.
+$address="$Site/download/v$Version/locker-desktop-windows-x86_64.exe"
+try {$served=(Invoke-WebRequest -Method Head -Uri $address -MaximumRedirection 0 -SkipHttpErrorCheck -ErrorAction Ignore).StatusCode}
+catch {$served=$_.Exception.Message}
+if ($served -ne 200) {throw "The website does not serve $address itself ($served). The Store would refuse it."}
 
 $proof=(Invoke-RestMethod -Uri "$($env:ACTIONS_ID_TOKEN_REQUEST_URL)&audience=$([uri]::EscapeDataString('api://AzureADTokenExchange'))" `
     -Headers @{Authorization="Bearer $($env:ACTIONS_ID_TOKEN_REQUEST_TOKEN)"}).value
