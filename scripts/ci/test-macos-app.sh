@@ -102,8 +102,8 @@ quit() {
 # where it would fetch Lima, and run the installer. It finds its release in
 # place and goes on from there. Sets $prepared to the release.
 #
-# An open Locker Desktop removes a release that nothing uses, so the release
-# only takes its name the moment before the installer starts.
+# An open Locker Desktop removes a release that no program has open. This
+# script holds a file in the release open until the installer has finished.
 install() {
   local line id draft="$base/releases/.prepared"
   line=$(LC_ALL=C awk '/^__LOCKER_PAYLOAD__$/ {print NR+1; exit}' "$1")
@@ -125,8 +125,10 @@ VM
   codesign --verify "$draft/locker" 2>/dev/null || codesign --force --sign - "$draft/locker"
   codesign --verify --deep "$draft/Locker Desktop.app" 2>/dev/null ||
     codesign --force --deep --sign - "$draft/Locker Desktop.app"
+  exec 9< "$draft/.locker-release"
   mv "$draft" "$prepared"
-  sh "$1" --install-only
+  sh "$1" --install-only 9<&-
+  exec 9<&-
 }
 
 echo '== Install 0.2.20, the last release that made the app a link'
