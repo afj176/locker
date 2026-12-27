@@ -1,3 +1,4 @@
+mod apparmor;
 mod cluster;
 mod compose_env;
 mod context;
@@ -124,6 +125,8 @@ enum Operation {
     Update(release::Update),
     /// Remove the installed CLI and updates, keeping workloads and volumes
     Uninstall,
+    /// Print the script for root that lets Locker make user namespaces on Ubuntu
+    Apparmor,
     #[command(hide = true, name = "__locker_update")]
     AutoUpdate,
     #[command(hide = true, name = "__locker_node_release")]
@@ -303,6 +306,7 @@ fn run(cli: Cli) -> Result<u8> {
         Operation::Install(args) => release::install(args),
         Operation::Update(args) => release::update(args),
         Operation::Uninstall => release::uninstall(),
+        Operation::Apparmor => apparmor::run(),
         Operation::AutoUpdate => release::background(),
         Operation::NodeRelease { arch, release } => release::node_package(arch, release),
         Operation::Register => release::register(),

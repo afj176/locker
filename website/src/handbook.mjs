@@ -36,6 +36,10 @@ page(0, 'desktop','Locker Desktop','Get Locker Desktop',
   <h2>Linux</h2><p>Open a terminal in your downloads folder and run <code>sh</code> followed by the verified filename. For Linux x64, use the following command.</p>
   ${snippet('sh ./locker-desktop-linux-x86_64.run')}
   <p>Use a glibc desktop with GTK 3, WebKitGTK 4.1 and unprivileged user namespaces.</p>
+  <h2 id="apparmor">Ubuntu 24.04 and later</h2>
+  <p>Ubuntu lets only programs with an AppArmor profile make user namespaces, and Locker runs containers in them. The installer stops at its isolation check and prints one command that ends in <code>locker apparmor | sudo sh</code>. Run that command once for your account, then run the installer again. If Locker is already installed, for example after you upgrade Ubuntu, use the short form.</p>
+  ${snippet('locker apparmor | sudo sh')}
+  <p>The first half prints a short script. Run it alone to read it first. As root, the script writes one profile for the Locker programs in your home folder to <code>/etc/apparmor.d</code> and loads it. The profile covers each release you install there, so updates keep working. The script’s own comments say how to undo it.</p>
   <h2 id="verify">Verify a download</h2>
   <p>Windows lists the publisher under <strong>Properties → Digital Signatures</strong>. On a Mac, run <code>pkgutil --check-signature</code> followed by the path of the <code>.pkg</code>.</p>
   <p>Each download also has a Locker signature in a <code>.sig</code> file beside it in the release. To check it yourself, use a checkout of the Locker repository at the matching release, Python 3.11 or later and OpenSSL. Set <code>file</code> to the download and keep its <code>.sig</code> in the same directory. Expect <code>Verified OK</code>. The same check works for the Linux node archives.</p>
@@ -54,7 +58,7 @@ openssl dgst -sha256 -verify locker-public.pem -signature "$file.sig" \\
   <p>Choose <strong>Deploy project</strong> to review a trusted <code>locker.toml</code> or Compose project. Preview sends resolved settings, environment values and declared files to that machine. Use published images. Local builds and host bind mounts are unsupported. Confirm the machine, project and service changes before deploying. Choose <strong>Logs</strong> on an instance to inspect it or open <strong>Terminal</strong>.</p>
   <p>For a cluster, choose <strong>Create cluster</strong> with a native project, or <strong>Import cluster</strong> with a private <code>operator.locker-id</code> file. <a href="../clusters/#remotes">Prepare the Linux hosts and deploy your project</a>.</p>
   <h2 id="runtime">Manage remote runtimes</h2>
-  <p>Open <strong>Runtime</strong> on a machine or cluster to compare installed versions with the latest signed release. Desktop verifies the Linux package and sends it over SSH to a regular user on an x64 or ARM64 machine.</p>
+  <p>Open <strong>Runtime</strong> on a machine or cluster to compare installed versions with the latest signed release. Desktop verifies the Linux package and sends it over SSH to a regular user on an x64 or ARM64 machine. A machine with Ubuntu 24.04 or later needs <a href="#apparmor">its one-time AppArmor step</a>: sign in to it and run the command the failed install shows.</p>
   <img class="remote-example" loading="lazy" src="../../assets/runtime.webp" width="2120" height="1272" alt="Runtime showing the planned upgrade of three example voters from Locker 0.2.9 to 0.2.10.">
   <p><strong>Daily updates</strong> are optional for each connection. Desktop checks when due while open or in the tray. A failed upgrade pauses the schedule. <strong>Roll back</strong> restores the previous signed version and pauses daily updates. Running standalone supervisors keep their current binaries until restarted.</p>
   <p>Enable <strong>Start at boot</strong> on accounts with systemd user services and lingering. Cluster nodes reuse their original identities. Deploy standalone projects again after enabling startup. Desktop saves the resolved files and environment, including secrets, in a private file on that machine.</p>
@@ -102,6 +106,7 @@ page(0, 'installation','Install the CLI','Install the CLI',
   <h2>Linux and macOS</h2>
   ${snippet('curl -fsSL https://locker.wiki/install.sh | sh','plain')}
   <p>The script chooses x64 or ARM64. Run it as a regular user. Add <code>~/.local/bin</code> to your PATH if needed. <a href="../../install.sh">View the shell script</a>.</p>
+  <p>On Ubuntu 24.04 and later, the installer first asks you to <a href="../desktop/#apparmor">let Locker make user namespaces</a>.</p>
   <p>These commands execute a hosted script. Review it first if you prefer. It checks the bootstrap against a pinned SHA-256 digest, then the bootstrap verifies the signed release. Setup leaves your projects stopped until you start them.</p>
   <h2>Check the installation</h2>${snippet('locker --version')}
   <p>Next, <a href="../">start your first container</a>.</p>

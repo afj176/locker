@@ -335,11 +335,8 @@ pub fn run() -> Result<u8> {
     guest.writable = writable || guest.layer.is_some();
     guest.member = member;
 
-    // SAFETY: the caller is single threaded. No fallback to host execution.
-    check(unsafe { libc::unshare(libc::CLONE_NEWUSER) }).context("creating a user namespace")?;
-    fs::write("/proc/self/uid_map", format!("1000 {uid} 1\n")).context("mapping uid")?;
-    fs::write("/proc/self/setgroups", "deny\n").context("disabling setgroups")?;
-    fs::write("/proc/self/gid_map", format!("1000 {gid} 1\n")).context("mapping gid")?;
+    // The caller is single threaded. No fallback to host execution.
+    locker_runtime::userns::enter(0)?;
 
     let _uplink = (online && !in_project)
         .then(locker_runtime::egress::Uplink::standalone)

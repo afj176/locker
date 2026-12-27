@@ -1,74 +1,73 @@
 #!/bin/bash
-# What Ubuntu 24.04 refuses a normal Locker install, and which AppArmor profile
-# lets it run. Hosted runners only: this installs Locker for the runner's
-# account and loads AppArmor profiles on the machine, which is thrown away.
+# Locker on a stock Ubuntu 24.04 machine, which refuses user namespaces to
+# programs without an AppArmor profile. Built from this checkout and laid out
+# like an install: the isolation check must fail and name the fix, the fix must
+# be the one command the handbook gives, and a project must then build and run.
+# Hosted runners only: the fix writes a profile to /etc/apparmor.d.
 set -euo pipefail
 umask 077
 [[ ${RUNNER_ENVIRONMENT:-} == github-hosted ]] || { echo 'Only for GitHub-hosted runners: this changes the machine it runs on' >&2; exit 1; }
 test "$(id -u)" != 0
+switch=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
+[[ -r $switch && $(<"$switch") == 1 ]] || { echo "$switch is not 1 here: this runner no longer shows what Ubuntu users meet" >&2; exit 1; }
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 work=$(mktemp -d /tmp/locker-userns.XXXXXXXXXX)
-cli="$HOME/.local/bin/locker"
+profile="/etc/apparmor.d/locker-$(id -u)"
+cli=
 cleanup() {
   local status=$?
-  if [[ -x $cli ]]; then "$cli" down -p built || :; "$cli" down -p plain || :; fi
-  if [[ -f $work/probe.profile ]]; then sudo -n apparmor_parser -R -K "$work/probe.profile" || :; fi
+  if [[ -n $cli ]]; then "$cli" down -p shop > /dev/null 2>&1 || :; fi
+  if [[ -f $profile ]]; then sudo apparmor_parser -R "$profile" || :; sudo rm -f "$profile"; fi
   rm -rf -- "$work"
   exit "$status"
 }
 trap cleanup EXIT
 
-echo "kernel $(uname -r)"
-for f in /proc/sys/kernel/apparmor_restrict_unprivileged_userns /proc/sys/kernel/apparmor_restrict_unprivileged_unconfined \
-         /proc/sys/kernel/unprivileged_userns_clone /proc/sys/user/max_user_namespaces; do
-  printf '%s = %s\n' "$f" "$(cat "$f" 2>/dev/null || echo missing)"
+cd "$repo"
+cargo build --locked -p locker -p locker-runtime -p locker-images
+cargo test --locked -p locker-runtime --lib userns
+
+# Where the installer puts a release, under the name it gives the runtime.
+id=$(sha256sum target/debug/locker | cut -d ' ' -f 1)
+release="$HOME/.local/share/locker/releases/$id"
+mkdir -p "$release" "$HOME/.local/bin"
+install -m 755 target/debug/locker target/debug/locker-project target/debug/locker-images "$release/"
+install -m 755 target/debug/locker-runtime "$release/locker-runtime-v1"
+echo "$id" > "$release/.locker-release"
+check() { "$release/locker" run --builtin true; }
+
+echo '=== Without a profile: the installer check fails and names the fix ==='
+before=$(sudo dmesg | wc -l)
+if check 2> "$work/refused"; then echo 'The isolation check passed without a profile' >&2; exit 1; fi
+cat "$work/refused"
+grep -qxF "  $release/locker apparmor | sudo sh" "$work/refused"
+echo '--- what the kernel refused ---'
+sudo dmesg | tail -n "+$((before + 1))" | grep -i 'apparmor="DENIED"' |
+  sed -E 's/^\[[^]]*\] //; s/audit\([^)]*\): //; s/ pid=[0-9]+//' | sort | uniq -c | head -n 10 || echo nothing
+
+echo '=== The fix, as the handbook gives it ==='
+"$release/locker" apparmor
+"$release/locker" apparmor | sudo sh
+test -f "$profile"
+
+echo '=== With the profile: install, build and run a project ==='
+check
+ln -s "$release/locker" "$HOME/.local/bin/locker"
+cli="$HOME/.local/bin/locker"
+mkdir -p "$work/shop"
+cp packaging/smoke/locker.toml "$work/shop/locker.toml"
+"$cli" up -f "$work/shop/locker.toml"
+page=
+for _ in $(seq 30); do
+  page=$(curl -fsS --max-time 2 http://127.0.0.1:18091/ || :)
+  [[ $page != 'Locker unpacked' ]] || break
+  sleep 1
 done
-echo '--- profiles Ubuntu ships for user namespaces ---'
-ls /etc/apparmor.d | grep -i -E 'userns|unpriv|bwrap' || echo none
-sudo -n grep -i -E 'userns|unpriv|bwrap' /sys/kernel/security/apparmor/profiles || echo 'none loaded'
+[[ $page == 'Locker unpacked' ]]
+"$cli" ps -p shop
+"$cli" down -p shop
 
-bundle=locker-desktop-linux-x86_64.run
-curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 --max-time 120 -o "$work/$bundle" \
-  "https://github.com/afj176/locker/releases/download/v0.2.17/$bundle"
-echo "9d1a49b19530a9b7b62fd4fccfc6fd4a7a9463c666e0be81416e1c4766420b1e  $work/$bundle" | sha256sum -c -
-sh "$work/$bundle" --install-only
-
-mkdir -p "$work/built" "$work/plain"
-cp "$repo/packaging/smoke/locker.toml" "$work/built/locker.toml"
-cat > "$work/plain/locker.toml" <<'EOF'
-[web]
-image = "busybox:1.37"
-command = ["httpd", "-f", "-p", "8000"]
-ports = ["18092:8000"]
-EOF
-
-attempt() {
-  local before
-  before=$(sudo -n dmesg | wc -l)
-  echo "=== $1: a project that builds ==="
-  if "$cli" up --no-cache -f "$work/built/locker.toml"; then echo "RESULT $1 / builds: started"; else echo "RESULT $1 / builds: failed"; fi
-  "$cli" down -p built || :
-  echo "=== $1: a project that only pulls ==="
-  if "$cli" up -f "$work/plain/locker.toml"; then echo "RESULT $1 / pulls: started"; else echo "RESULT $1 / pulls: failed"; fi
-  "$cli" down -p plain || :
-  echo "--- what the kernel refused ---"
-  sudo -n dmesg | tail -n "+$((before + 1))" | grep -i apparmor |
-    sed -E 's/^\[[^]]*\] //; s/audit\([^)]*\): //; s/ pid=[0-9]+//; s/ requested="[^"]*"//' | sort | uniq -c | head -n 30 || echo nothing
-}
-allow() {
-  cat > "$work/probe.profile" <<EOF
-abi <abi/4.0>,
-profile locker-probe "$HOME/.local/share/locker/releases/*/locker$1" flags=(unconfined) {
-  userns,
-}
-EOF
-  sudo -n apparmor_parser -r -K "$work/probe.profile"
-}
-
-attempt 'no profile'
-allow '-runtime-v1'
-attempt 'runtime only'
-allow '{-project,-runtime-v1}'
-attempt 'supervisor and runtime'
-allow '{,-project,-images,-runtime-v1}'
-attempt 'all four programs'
+echo '=== The undo line from the script puts the refusal back ==='
+sudo apparmor_parser -R "$profile" && sudo rm "$profile"
+if check 2> /dev/null; then echo 'The isolation check still passed after the undo' >&2; exit 1; fi
+echo 'Ubuntu refuses Locker without the profile and runs it with the profile'
