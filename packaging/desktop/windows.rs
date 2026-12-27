@@ -3,6 +3,11 @@
 use super::*;
 use std::fs::File;
 
+#[path = "registry.rs"]
+pub(super) mod registry;
+#[path = "window.rs"]
+pub(super) mod window;
+
 const APP: &[u8] = include_bytes!(env!("LOCKER_DESKTOP"));
 const LICENSES: &[u8] = include_bytes!(env!("LOCKER_DESKTOP_LICENSES"));
 

@@ -188,7 +188,7 @@ fn writes_continue_while_rate_limited_owner_recovers() {
 }
 
 #[test]
-#[ignore = "explicit disk I/O benchmark, see docs/storage-recovery.md"]
+#[ignore = "explicit disk I/O benchmark"]
 fn rebuild_write_benchmark() {
     let cfg = fs::read_to_string(std::env::var("LOCKER_BENCH_FILE").unwrap()).unwrap();
     let mib = std::env::var("LOCKER_BENCH_MIB").unwrap().parse().unwrap();

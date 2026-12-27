@@ -126,7 +126,10 @@ button.pair:hover b{text-decoration:underline;text-underline-offset:.16em}
 .pair small{font-size:.84em;color:#426058}
 .note{padding:1.35rem .3rem;line-height:1.5;font-size:.94rem}
 .empty{display:grid;justify-items:center;text-align:center;gap:.6rem;margin:8vh auto 1.5rem;max-width:25rem;line-height:1.5}
-.empty img{width:7rem}
+.empty img{width:9rem;height:auto;aspect-ratio:1}
+#setup{max-width:29rem}
+#setup .btn{margin-top:.7rem}
+#setup .note{padding:.5rem 0 0}
 #notice{display:flex;align-items:center;gap:.65rem;background:#fff2d4;border-block:1px solid #e7d2a5;padding:.65rem var(--pad);font-size:1rem;max-height:25vh;overflow:auto;overflow-wrap:anywhere}
 #notice span{flex:1;white-space:pre-wrap}
 #notice button{font-weight:bold}

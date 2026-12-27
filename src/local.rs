@@ -98,7 +98,7 @@ pub fn run(command: Command) -> Result<u8> {
             return Ok(0);
         }
         Command::List { files } => {
-            let output = linux_command(PROJECT, false)
+            let output = linux_command(PROJECT, false)?
                 .args(["local", "list"])
                 .output()
                 .context("starting Locker inventory")?;

@@ -1,0 +1,9 @@
+[bindings.kotlin]
+package_name = "wiki.locker.remote.core"
+cdylib_name = "locker_remote"
+android = true
+
+[bindings.swift]
+module_name = "LockerRemoteCore"
+ffi_module_name = "LockerRemoteCoreFFI"
+ffi_module_filename = "LockerRemoteCoreFFI"

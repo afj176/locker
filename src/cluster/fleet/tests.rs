@@ -1182,6 +1182,7 @@ fn snapshots_pin_original_pages_and_fence_live_restore() {
     );
 }
 mod packed;
+mod phone;
 mod physical;
 mod traffic_policy;
 #[test]

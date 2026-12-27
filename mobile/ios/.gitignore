@@ -1,0 +1,6 @@
+# Written by ../build-core.ps1 -Ios from the Rust core, and by xcodegen.
+/Generated/
+/LockerRemoteCore.xcframework/
+/LockerRemote.xcodeproj/
+xcuserdata/
+DerivedData/

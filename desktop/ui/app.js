@@ -179,6 +179,8 @@ function drawer() {
   if (watching) $('#remote-target').textContent = $('#remote-target').title = remote.watch.label;
   $('#catalog').hidden = !page || page === 'remotes';
   $('#remotes').hidden = page !== 'remotes' || expanded;
+  $('#setup').hidden = !setupBlocks();
+  if (setupBlocks()) $('#workspace').hidden = $('#catalog').hidden = logs.hidden = true;
   $('#runtime-label').textContent = page === 'remotes' ? 'Remote' : 'Local runtime';
   $('#toggle').setAttribute('aria-expanded', String(!collapsed));
   $('#toggle').innerHTML = icon(collapsed ? 'caret-up' : 'caret-down');
@@ -366,7 +368,7 @@ async function sync(token, refresh, review = false) {
   if (problem && !operationError) notice();
 }
 async function poll() {
-  if (working || polling || modal.open || document.hidden) return schedule();
+  if (working || polling || modal.open || document.hidden || setupBlocks()) return schedule();
   polling = true;
   const token = generation;
   try {
@@ -410,6 +412,7 @@ async function openProjects(token, op, index) {
     paths = next.paths;
     inventory = undefined;
   }
+  if (op === 'init') setup = next.setup || null;
   if(page==='remotes')stopWatch();
   page = next.remote ? 'remotes' : next.overview ? 'projects' : '';
   plan = preview = live = undefined;
@@ -426,6 +429,13 @@ async function openProjects(token, op, index) {
   drawer();
   renderProjects();
   renderPanel();
+  if (setupBlocks()) {
+    renderSetup();
+    connection('Setup needed','amber');
+    // WSL2 is on, so nothing here needs approval. Do it without being asked.
+    if (setup === 'runtime' && op === 'init') await finishSetup(token);
+    return;
+  }
   if (page) return openPage(token,page);
   connection('Checking…','muted');
   renderHeader();
@@ -468,6 +478,7 @@ document.addEventListener('click', event => {
   if (working) return;
   if (op === 'down') return dialog('Stop '+plan.project+'?', '<p>All services will stop and their ports will be released. Writable layers will be discarded. Named volumes are kept.</p>', 'confirm', 'Stop project');
   if (modal.open) modal.close();
+  if (op === 'finishsetup' || op === 'retry' && setupBlocks()) return perform('', finishSetup);
   if (['pick','select','forget','attach'].includes(op)) return perform('', t => openProjects(t,op,Number(b.dataset.index || 0)));
   if (page==='remotes' && !b.dataset.page) return remoteAction(b,op);
   if (b.dataset.page || page) return libraryAction(b,op);

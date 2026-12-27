@@ -6,7 +6,7 @@ use locker_core::storage::{Answer, Edit, Mutation};
 use ring::rand::{SecureRandom, SystemRandom};
 
 #[test]
-#[ignore = "explicit disk I/O benchmark, see docs/storage-engine.md"]
+#[ignore = "explicit disk I/O benchmark"]
 fn physical_volume_benchmark() {
     let file = std::env::var("LOCKER_BENCH_FILE").unwrap();
     let mib: usize = std::env::var("LOCKER_BENCH_MIB")

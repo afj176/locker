@@ -71,7 +71,7 @@ pub(super) fn receive(expect: Option<String>) -> Result<u8> {
             expected == review && plan.blockers.is_empty(),
             "Remote plan changed or blocked. Preview again."
         );
-        let mut child = linux_command(PROJECT, true)
+        let mut child = linux_command(PROJECT, true)?
             .args(["batch", "missing"])
             .stdin(Stdio::piped())
             .stdout(Stdio::null())

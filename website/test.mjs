@@ -37,9 +37,10 @@ test('Remotes has searchable setup guidance and signed node packages matching De
   for (const phrase of ['daily updates','start at boot','install locker','roll back','safety snapshot','scheduled backups','named volumes']) assert.ok(desktop.content.includes(phrase),phrase)
   for (const phrase of ['review upgrade','install signed locker packages','ready replicas','protecting quorum','repair damaged blocks']) assert.ok(clusters.content.includes(phrase),phrase)
   const page=load('docs/clusters/index.html')
-  assert.ok(page.includes("docs/desktop-operations.md"))
+  assert.ok(page.includes('../desktop/#verify'))
+  assert.ok(load('docs/desktop/index.html').includes('id="verify"'))
   assert.ok(page.includes('id="storage-verification"'))
-  assert.ok(page.includes('docs/storage-resilience.md#late-writes-during-a-scrub'))
+  for (const built of [page, load('docs/desktop/index.html'), load('docs/installation/index.html')]) assert.ok(!built.includes('/blob/main/docs/'))
   assert.ok(clusters.content.includes('storage verification during writes'))
   assert.ok(clusters.content.includes('upgrade every linux voter'))
   assert.ok(load('docs/desktop/index.html').includes('../clusters/#storage-verification'))
@@ -51,7 +52,9 @@ test('Remotes has searchable setup guidance and signed node packages matching De
   }
 })
 test('all local links, snippets, search results and assets work on a project subpath', () => {
-  assert.equal(new Set(pages).size,13)
+  assert.equal(new Set(pages).size,15)
+  assert.ok(pages.includes('docs/privacy/') && pages.includes('docs/terms/'))
+  assert.ok(load('index.html').includes('./docs/privacy/') && load('index.html').includes('./docs/terms/'))
   for (const page of pages) {
     const html = load(page+'index.html')
     const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(([,id])=>id)

@@ -13,16 +13,80 @@ const DISTRO: &str = env!("LOCKER_WSL_DISTRO");
 const CLI: &[u8] = include_bytes!(env!("LOCKER_CLI"));
 const GUEST: &[u8] = include_bytes!(env!("LOCKER_GUEST"));
 const DEMO: &str = include_str!("../examples/welcome/locker.toml");
+// Setup can install the programs on a PC where WSL2 is not ready. It leaves
+// this note and a copy of itself, and `--finish` sets up the runtime later.
+const PENDING: &str = "runtime-pending";
+const FINISHER: &str = "finish-setup.exe";
 #[cfg(desktop)]
 #[path = "desktop/windows.rs"]
+// A test build writes no Installed-apps entry.
+#[cfg_attr(test_wsl, allow(dead_code))]
 mod desktop;
 
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn GetConsoleProcessList(list: *mut u32, count: u32) -> u32;
+}
+
+// A double-clicked Desktop installer reports to its setup window.
+// Every other run prints, as the CLI installer always has.
+#[cfg(desktop)]
+static WINDOW: std::sync::OnceLock<desktop::window::Progress> = std::sync::OnceLock::new();
+
+fn windowed() -> bool {
+    #[cfg(desktop)]
+    return WINDOW.get().is_some();
+    #[cfg(not(desktop))]
+    false
+}
+
+fn step(_index: usize) {
+    #[cfg(desktop)]
+    if let Some(window) = WINDOW.get() {
+        window.step(_index);
+    }
+}
+
+fn note(text: &str) {
+    #[cfg(desktop)]
+    if let Some(window) = WINDOW.get() {
+        return window.note(text);
+    }
+    println!("{text}");
+}
+
+// Explorer, the Store and other launchers can start setup with no console.
+// Each helper would then open a console window of its own.
+fn quiet(cmd: &mut Command) -> &mut Command {
+    use std::os::windows::process::CommandExt;
+    static HEADLESS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let mut ids = [0u32; 1];
+    if *HEADLESS.get_or_init(|| unsafe { GetConsoleProcessList(ids.as_mut_ptr(), 1) } == 0) {
+        cmd.creation_flags(0x0800_0000);
+    }
+    cmd
+}
+
 fn system(exe: &str) -> Command {
-    Command::new(
+    let mut cmd = Command::new(
         PathBuf::from(env::var_os("SystemRoot").expect("Windows directory"))
             .join("System32")
             .join(exe),
-    )
+    );
+    quiet(&mut cmd);
+    cmd
+}
+
+// wsl.exe writes UTF-16 and Windows PowerShell the console code page.
+fn readable(bytes: &[u8]) -> String {
+    if bytes.len() >= 2 && bytes.iter().skip(1).step_by(2).filter(|b| **b == 0).count() * 4 > bytes.len() {
+        let units: Vec<u16> = bytes
+            .chunks_exact(2)
+            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .collect();
+        return String::from_utf16_lossy(&units);
+    }
+    String::from_utf8_lossy(bytes).into_owned()
 }
 
 fn powershell(script: &str) -> Command {
@@ -40,25 +104,84 @@ fn powershell(script: &str) -> Command {
 }
 
 fn check(cmd: &mut Command, message: &str) -> io::Result<()> {
-    if !cmd.status()?.success() {
-        return Err(io::Error::other(message));
+    quiet(cmd);
+    if !windowed() {
+        if !cmd.status()?.success() {
+            return Err(io::Error::other(message));
+        }
+        return Ok(());
+    }
+    // Show each line a helper prints. Keep the reason it gives for a failure.
+    let mut child = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let mut errors = child.stderr.take().unwrap();
+    let reader = std::thread::spawn(move || {
+        let mut text = Vec::new();
+        let _ = io::Read::read_to_end(&mut errors, &mut text);
+        text
+    });
+    for line in io::BufRead::split(io::BufReader::new(child.stdout.take().unwrap()), b'\n') {
+        let line = readable(&line?);
+        let line = line.trim_matches(|c: char| c.is_whitespace() || c == '\0');
+        if !line.is_empty() {
+            note(&line.chars().take(120).collect::<String>());
+        }
+    }
+    let failed = !child.wait()?.success();
+    let errors = readable(&reader.join().unwrap_or_default());
+    if failed {
+        let reason: String = errors
+            .lines()
+            .map(|line| line.trim_matches(|c: char| c.is_whitespace() || c == '\0'))
+            .find(|line| !line.is_empty())
+            .unwrap_or_default()
+            .chars()
+            .take(300)
+            .collect();
+        return Err(io::Error::other(if reason.is_empty() {
+            message.to_owned()
+        } else {
+            format!("{message}\n\n{reason}")
+        }));
     }
     Ok(())
 }
 
-fn ensure_wsl() -> io::Result<()> {
-    let ready = || {
-        system("wsl.exe")
-            .arg("--version")
-            .stdin(Stdio::null())
-            .output()
-            .is_ok_and(|o| o.status.success())
-    };
-    if ready() {
-        return Ok(());
+#[derive(Clone, Copy, PartialEq)]
+enum Wsl {
+    Ready,
+    /// Off, and this run may not ask for approval to turn it on.
+    Missing,
+    /// Turned on, but Windows has to restart first.
+    Restart,
+}
+
+fn wsl_ready() -> bool {
+    // A test build can pretend this PC has no WSL2. A release build cannot.
+    #[cfg(test_wsl)]
+    if env::var_os("LOCKER_TEST_WSL").is_some() {
+        return false;
     }
-    println!("Enabling WSL2. Windows may ask for administrator approval and a restart.");
+    system("wsl.exe")
+        .arg("--version")
+        .stdin(Stdio::null())
+        .output()
+        .is_ok_and(|o| o.status.success())
+}
+
+fn ensure_wsl(ask: bool) -> io::Result<Wsl> {
+    if wsl_ready() {
+        return Ok(Wsl::Ready);
+    }
+    if !ask {
+        return Ok(Wsl::Missing);
+    }
+    note("Enabling WSL2. Windows may ask for administrator approval and a restart.");
     // Only the Windows feature installer elevates. Never elevate this program or a workload.
+    #[cfg(not(test_wsl))]
     check(
         &mut powershell(
             r#"
@@ -69,12 +192,94 @@ fn ensure_wsl() -> io::Result<()> {
         ),
         "WSL setup did not finish. Check virtualization, restart Windows if requested and run the same command again.",
     )?;
-    if !ready() {
+    Ok(if wsl_ready() { Wsl::Ready } else { Wsl::Restart })
+}
+
+// What the runtime is waiting for: `wsl` to be turned on, a `restart` of
+// Windows, or only the `runtime` itself. Locker Desktop and the command read it.
+fn mark(base: &Path, waiting: &str) -> io::Result<()> {
+    fs::write(base.join(PENDING), waiting)
+}
+
+fn waiting(wsl: Wsl) -> &'static str {
+    match wsl {
+        Wsl::Ready => "runtime",
+        Wsl::Missing => "wsl",
+        Wsl::Restart => "restart",
+    }
+}
+
+// Keep this installer so the runtime it carries can be set up later.
+fn keep_setup(base: &Path) -> io::Result<()> {
+    fs::create_dir_all(base)?;
+    let (setup, kept) = (env::current_exe()?, base.join(FINISHER));
+    if kept.canonicalize().is_ok_and(|kept| setup.canonicalize().is_ok_and(|setup| setup == kept)) {
+        return Ok(());
+    }
+    let temp = base.join(format!("finish-setup-{}.new", std::process::id()));
+    let saved = fs::copy(setup, &temp).and_then(|_| fs::rename(&temp, kept));
+    if saved.is_err() {
+        let _ = fs::remove_file(temp);
+    }
+    saved
+}
+
+// Never remove a version while one of its worker processes is alive.
+fn retire() {
+    let _ = system("wsl.exe")
+        .args([
+            "-d",
+            DISTRO,
+            "-u",
+            "root",
+            "--cd",
+            "/",
+            "--exec",
+            "/bin/sh",
+            "-ec",
+            include_str!("retire-guest.sh"),
+            "locker",
+            VERSION,
+        ])
+        .stdin(Stdio::null())
+        .status();
+}
+
+/// Set up the runtime for programs an earlier run installed without it.
+fn finish(base: &Path, cli: &Path) -> io::Result<ExitCode> {
+    if !base.join(PENDING).is_file() {
+        note("Locker's runtime is already set up.");
+        return Ok(ExitCode::SUCCESS);
+    }
+    if !cli.is_file() || fs::read(cli)? != CLI {
         return Err(io::Error::other(
-            "Restart Windows to finish enabling WSL2 and repeat this command.",
+            "This setup file belongs to a different Locker release. Run the current installer.",
         ));
     }
-    Ok(())
+    let lock = fs::File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(base.join("finish-setup.lock"))?;
+    lock.try_lock()
+        .map_err(|_| io::Error::other("Locker is already finishing setup"))?;
+    let wsl = ensure_wsl(true)?;
+    mark(base, waiting(wsl))?;
+    if wsl != Wsl::Ready {
+        note("Restart Windows to finish turning on WSL2. Locker sets up the rest the next time you use it.");
+        return Ok(ExitCode::SUCCESS);
+    }
+    guest(base)?;
+    // The installed command refuses to start a runtime while the note exists.
+    fs::remove_file(base.join(PENDING))?;
+    if let Err(e) = install_cli(base, cli, true) {
+        mark(base, waiting(wsl))?;
+        return Err(e);
+    }
+    retire();
+    note("Locker's runtime is ready.");
+    Ok(ExitCode::SUCCESS)
 }
 
 fn guest(base: &Path) -> io::Result<()> {
@@ -85,7 +290,7 @@ fn guest(base: &Path) -> io::Result<()> {
                 "Refusing to reuse a nonempty guest folder.",
             ));
         }
-        println!("Unpacking Locker's private WSL2 guest...");
+        note("Unpacking Locker's private WSL2 guest...");
         fs::create_dir_all(&home)?;
         let archive = base.join(format!("guest-{}.tgz", std::process::id()));
         fs::File::create_new(&archive)?.write_all(GUEST)?;
@@ -157,12 +362,16 @@ fn guest(base: &Path) -> io::Result<()> {
     write
 }
 
-fn install_cli(base: &Path, cli: &Path) -> io::Result<()> {
+// `verify` runs a workload in the runtime, so it waits until there is one.
+fn install_cli(base: &Path, cli: &Path, verify: bool) -> io::Result<()> {
     let checksum = base.join("installed.sha256");
     let bin = cli.parent().unwrap();
     fs::create_dir_all(bin)?;
     if cli.try_exists()? {
         if fs::read(cli)? == CLI && checksum.is_file() {
+            if !verify {
+                return Ok(());
+            }
             return check(
                 Command::new(cli).args(["run", "--builtin", "true"]),
                 "Locker isolation check failed",
@@ -179,10 +388,12 @@ fn install_cli(base: &Path, cli: &Path) -> io::Result<()> {
     }
     let candidate = bin.join(format!("locker-{}.new.exe", std::process::id()));
     fs::File::create_new(&candidate)?.write_all(CLI)?;
-    if let Err(e) = check(
-        Command::new(&candidate).args(["run", "--builtin", "true"]),
-        "New runtime failed isolation check",
-    ) {
+    if verify
+        && let Err(e) = check(
+            Command::new(&candidate).args(["run", "--builtin", "true"]),
+            "New runtime failed isolation check",
+        )
+    {
         let _ = fs::remove_file(candidate);
         return Err(e);
     }
@@ -247,6 +458,8 @@ fn run() -> io::Result<ExitCode> {
         if cfg!(desktop) {
             println!("With no arguments, install and open Locker Desktop.");
         }
+        println!("--install-only never asks for approval. Without WSL2 it installs the programs,");
+        println!("and Locker sets up its runtime the first time you use it.");
         return Ok(if mode == "--help" || mode == "-h" {
             ExitCode::SUCCESS
         } else {
@@ -255,6 +468,7 @@ fn run() -> io::Result<ExitCode> {
     }
     if mode != "--demo"
         && mode != "--install-only"
+        && mode != "--finish"
         && !(cfg!(desktop) && mode == "--desktop")
         && !Path::new(&mode).is_file()
     {
@@ -282,34 +496,56 @@ fn run() -> io::Result<ExitCode> {
             return Err(io::Error::other("Refusing to downgrade"));
         }
     }
+    if mode == "--finish" {
+        return finish(&base, &cli);
+    }
+    step(0);
     #[cfg(desktop)]
     let mut gui = desktop::Stage::prepare(&base)?;
-    ensure_wsl()?;
-    guest(&base)?;
+    step(1);
+    // Stores, winget and the updater install with nobody watching, so
+    // --install-only never asks for approval. A project needs the runtime now.
+    let wsl = ensure_wsl(mode != "--install-only")?;
+    let ready = wsl == Wsl::Ready;
+    if !ready && mode != "--install-only" && mode != "--desktop" {
+        return Err(io::Error::other(
+            "Restart Windows to finish enabling WSL2 and repeat this command.",
+        ));
+    }
+    if ready {
+        step(2);
+        guest(&base)?;
+        // An earlier run may have left the programs waiting for this runtime.
+        match fs::remove_file(base.join(PENDING)) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+    } else {
+        // Leave the note first. The installed command must never look for
+        // a runtime that is not there.
+        keep_setup(&base)?;
+        // An update must not forget that Windows was already asked to restart.
+        let noted = fs::read_to_string(base.join(PENDING)).unwrap_or_default();
+        if wsl == Wsl::Restart || noted.trim() != "restart" {
+            mark(&base, waiting(wsl))?;
+        }
+    }
+    step(3);
     #[cfg(desktop)]
     gui.activate()?;
-    install_cli(&base, &cli)?;
+    install_cli(&base, &cli, ready)?;
     #[cfg(desktop)]
     gui.commit();
-    // The guest registration and the new runtime have both been verified.
-    // Never remove a version while one of its worker processes is alive.
-    let _ = system("wsl.exe")
-        .args([
-            "-d",
-            DISTRO,
-            "-u",
-            "root",
-            "--cd",
-            "/",
-            "--exec",
-            "/bin/sh",
-            "-ec",
-            include_str!("retire-guest.sh"),
-            "locker",
-            VERSION,
-        ])
-        .stdin(Stdio::null())
-        .status();
+    // Installed apps, winget and the Store read this entry. Setup still
+    // succeeds without it, and the next update writes it again.
+    #[cfg(all(desktop, not(test_wsl)))]
+    let _ = desktop::registry::register(&base, VERSION);
+    step(4);
+    if ready {
+        // The guest registration and the new runtime have both been verified.
+        retire();
+        let _ = fs::remove_file(base.join(FINISHER));
+    }
     if env::var_os("LOCKER_VERIFIED_INSTALL").is_none() {
         let mut register = Command::new(&cli);
         #[cfg(desktop)]
@@ -329,7 +565,24 @@ fn run() -> io::Result<ExitCode> {
             }
         "#).env("LOCKER_BIN", cli.parent().unwrap()).env("LOCKER_PATH_MARK",base.join("path-added")),"Could not update the user PATH. Run the installer with --no-path.")?;
     }
-    println!("Installed {}", cli.display());
+    note(&format!("Installed {}", cli.display()));
+    if !ready {
+        let restart = fs::read_to_string(base.join(PENDING)).is_ok_and(|noted| noted.trim() == "restart");
+        note(if restart {
+            "Restart Windows to finish turning on WSL2. Locker sets up its runtime the next time you use it."
+        } else {
+            "Locker's runtime needs WSL2. Locker offers to turn it on the first time you use it."
+        });
+        // After a restart there is something to open. Before it, the setup
+        // window says so and stays up.
+        #[cfg(desktop)]
+        if wsl == Wsl::Restart
+            && let Some(window) = WINDOW.get()
+        {
+            window.later();
+            return Ok(ExitCode::SUCCESS);
+        }
+    }
     #[cfg(desktop)]
     if mode == "--desktop" {
         Command::new(base.join("bin/locker-desktop.exe")).spawn()?;
@@ -358,6 +611,16 @@ fn run() -> io::Result<ExitCode> {
 }
 
 fn main() -> ExitCode {
+    #[cfg(desktop)]
+    if env::args_os().len() == 1 {
+        let shown = desktop::window::run(VERSION, |window| {
+            let _ = WINDOW.set(window);
+            run().map(|_| ())
+        });
+        if let Some(code) = shown {
+            return code;
+        }
+    }
     run().unwrap_or_else(|e| {
         eprintln!("locker: {e}");
         #[cfg(desktop)]

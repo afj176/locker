@@ -1,0 +1,92 @@
+name: Locker Remote
+# Builds the phone apps when a pull request touches them. Nothing here signs,
+# publishes or releases: stores.yml makes the store builds after a release.
+on:
+  pull_request:
+    # The phone core links the cluster client and data model from the main workspace,
+    # and its contract test reads the code that prints what the phone parses.
+    paths:
+      - mobile/**
+      - crates/fleet/**
+      - crates/core/**
+      - crates/runtime/src/project/**
+      - crates/runtime/src/bin/locker-project.rs
+      - src/main.rs
+      - src/local.rs
+      - desktop/src/ssh.rs
+      - packaging/install.sh
+      - packaging/smoke/**
+      - scripts/ci/test-remote.sh
+      - Cargo.toml
+      - .github/workflows/mobile.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo test --locked --manifest-path mobile/Cargo.toml
+
+  # The same core against a real Locker install over real OpenSSH. The runner is
+  # thrown away afterwards, so the script may open password sign-in on it.
+  real:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends libgtk-3-0t64 libwebkit2gtk-4.1-0 openssh-server
+          bash scripts/ci/test-remote.sh
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the core and its Kotlin bindings
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference=$true
+          rustup target add aarch64-linux-android x86_64-linux-android
+          cargo install cargo-ndk --locked
+          ./mobile/build-core.ps1 -Android
+      - name: Build the app
+        working-directory: mobile/android
+        run: JAVA_HOME="$JAVA_HOME_17_X64" bash ./gradlew :app:assembleDebug
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: locker-remote-android-debug
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the core and its Swift bindings
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference=$true
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+          ./mobile/build-core.ps1 -Ios
+      - name: Build the app for the simulator
+        working-directory: mobile/ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild -project LockerRemote.xcodeproj -scheme LockerRemote \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build

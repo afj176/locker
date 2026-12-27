@@ -160,14 +160,8 @@ pub fn isolate() -> Result<Network> {
                 .ok()
         })
         .flatten();
-    // SAFETY: this is single-threaded. The caller has already permanently dropped root.
-    let (uid, gid) = unsafe { (libc::getuid(), libc::getgid()) };
-    if unsafe { libc::unshare(libc::CLONE_NEWUSER) } != 0 {
-        return Err(io::Error::last_os_error().into());
-    }
-    fs::write("/proc/self/uid_map", format!("1000 {uid} 1\n")).context("mapping project UID")?;
-    fs::write("/proc/self/setgroups", "deny\n").context("disabling supplementary groups")?;
-    fs::write("/proc/self/gid_map", format!("1000 {gid} 1\n")).context("mapping project GID")?;
+    // This is single-threaded. The caller has already permanently dropped root.
+    locker_runtime::userns::enter(0)?;
     // Keep one sleeping thread on WSL loopback. Only this thread can reserve
     // additional host ports when a subsequent up changes publications.
     let (bind, requests) = mpsc::channel::<Request>();

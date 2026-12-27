@@ -1,0 +1,33 @@
+name: Linux
+# Runs Locker on a stock Ubuntu machine when a pull request touches the runtime
+# or its packaging. Nothing here signs, publishes or releases.
+on:
+  pull_request:
+    paths:
+      - crates/**
+      - src/**
+      - packaging/smoke/**
+      - Cargo.toml
+      - Cargo.lock
+      - scripts/ci/test-userns.sh
+      - .github/workflows/linux.yml
+permissions:
+  contents: read
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  # Ubuntu 24.04 refuses user namespaces to programs without an AppArmor
+  # profile. The runner is thrown away, so the script may install one.
+  userns:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends musl-tools
+          rustup target add x86_64-unknown-linux-musl
+          bash scripts/ci/test-userns.sh

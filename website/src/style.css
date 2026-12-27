@@ -81,6 +81,8 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:1em;fle
 .compact pre{padding:.38em 1.16em .66em;letter-spacing:-.035em}
 .compact em{color:#ffcb56}
 .home footer{font-weight:700}
+.legal{flex-basis:100%;display:flex;justify-content:center;gap:1.6em;font-weight:500}
+.bye{width:5.4em;height:auto;margin:-4.1em 0 -1.1em}
 
 /* Handbook */
 .docs{--u:min(1vw,14.9px);--rail:calc(var(--u)*22.9);background:#fdfaf6;color:#111b23;font:500 clamp(18px,1.94vw,29px)/1.38 Book,Georgia,serif;letter-spacing:-.02em;margin:0 auto;max-width:1490px;display:grid;grid-template-columns:var(--rail) minmax(0,1fr)}
@@ -107,6 +109,7 @@ aside nav [aria-current]{color:#06351e;background:#c0f1d7;box-shadow:inset .26em
 .intro p{max-width:79%;line-height:1.37}
 .docs p code{font-size:.94em;font-weight:700}
 .reading{width:13.6%;right:3.8%;position:absolute;top:44%}
+.reading.pose{width:15.6%;right:2.8%;top:37%;height:auto}
 .docs article a,.docs footer a{color:var(--green);font-weight:610;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.16em}
 .docs article a:hover,.docs footer a:hover{color:#004a30;text-decoration-thickness:2px}
 .docs article a.first{margin-top:.75em;font-size:1.06em;text-decoration:none}

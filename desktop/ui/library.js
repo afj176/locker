@@ -8,6 +8,7 @@ const emptyViews = {
   volumes:'Named volumes stay here after their projects stop. Bind mounts belong to their host folders.',
   networks:'Start a project to see its private network. Locker creates and releases bridges with the project.'
 };
+const emptyArt = {projects:'carry-container',images:'carry-container',volumes:'nap',networks:'plug-in'};
 let pendingResource;
 const find = $('#find');
 find.oninput = renderInventory;
@@ -32,6 +33,7 @@ async function openPage(token, next) {
   drawer();
   renderProjects();
   if (page==='remotes') return openRemotes(token);
+  if (setupBlocks()) return renderSetup();
   $('#catalog-title').textContent = cap(page);
   $('#add').hidden = !addLabels[page];
   $('#add').textContent = addLabels[page] || '';
@@ -131,7 +133,7 @@ function renderInventory() {
   }
   $('#catalog-summary').textContent = summary;
   const body = rows.length ? `<table><thead><tr>${columns.map(([label,w])=>`<th style="width:${w}%">${label}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>` :
-    `<div class="empty">${query?'No matching '+page+'.':'<img src="assets/mail.webp" alt=""><h2>No '+page+' yet</h2>'+emptyViews[page]}</div>`;
+    `<div class="empty">${query?'<img src="assets/pip-investigate.webp" alt="">No matching '+page+'.':'<img src="assets/pip-'+emptyArt[page]+'.webp" alt=""><h2>No '+page+' yet</h2>'+emptyViews[page]}</div>`;
   const html = body + ((rows.length || page==='networks') ? `<p class="note">${note}</p>` : '');
   const panel = $('#inventory');
   if (panel.innerHTML !== html) {
