@@ -44,6 +44,32 @@ xcodebuild -project LockerRemote.xcodeproj -scheme LockerRemote -configuration D
 app="$work/build/Build/Products/Debug-iphonesimulator/Locker Remote.app"
 [[ -d "$app" ]] || fail 'The build left no app for the simulator'
 
+# The simulator's pictures carry an alpha channel, though nothing in them is
+# transparent, and the App Store takes no picture that has one. This writes a
+# PNG again without it.
+cat > "$work/flatten.swift" <<'SWIFT'
+import CoreGraphics
+import Foundation
+import ImageIO
+
+for path in CommandLine.arguments.dropFirst() {
+    let file = URL(fileURLWithPath: path) as CFURL
+    guard let source = CGImageSourceCreateWithURL(file, nil),
+        let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+        let canvas = CGContext(
+            data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+    else { fatalError("Cannot read \(path)") }
+    canvas.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+    guard let flat = canvas.makeImage(),
+        let target = CGImageDestinationCreateWithURL(file, "public.png" as CFString, 1, nil)
+    else { fatalError("Cannot write \(path)") }
+    CGImageDestinationAddImage(target, flat, nil)
+    guard CGImageDestinationFinalize(target) else { fatalError("Cannot write \(path)") }
+}
+SWIFT
+xcrun --sdk macosx swiftc -O "$work/flatten.swift" -o "$work/flatten"
+
 # Make a simulator of the newest device of a kind that an installed iOS runs, and
 # print its identifier. simctl lists each kind as "Name (identifier)", in an order
 # that differs between Xcode versions, so the names are sorted here: 17 before 16.
@@ -89,7 +115,8 @@ shoot() {
         xcrun simctl io "$device" screenshot --type=png "$file"
         size=$(sips -g pixelWidth -g pixelHeight "$file" | awk '/^ *pixel(Width|Height):/ { print $2 }' | paste -sd x -)
         [[ " $sizes " == *" $size "* ]] || fail "$file is $size. The App Store takes $sizes"
-        sips -g hasAlpha "$file" | grep -q 'hasAlpha: no' || fail "$file has transparency, which the App Store refuses"
+        "$work/flatten" "$file"
+        sips -g hasAlpha "$file" | grep -q 'hasAlpha: no' || fail "$file has an alpha channel, which the App Store refuses"
         echo "$kind-$n-$screen.png $size"
     done
     xcrun simctl shutdown "$device"
