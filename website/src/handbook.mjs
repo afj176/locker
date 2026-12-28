@@ -144,6 +144,7 @@ function remotePage(state = remote) {
     `${get}${direct}
   <h2 id="needs">What you need</h2>
   <p>A 64-bit phone with Android 9 or newer. To use the app you also need a Linux machine that runs Locker and accepts SSH from your phone, with the Ed25519 host key OpenSSH creates by default.${state.play ? '' : ' Without one you can still join the test, and you count as a tester either way.'} An iPhone version is not out yet.</p>
+  <p id="demo">To look around first, choose <strong>Add a machine</strong> and then <strong>Try the demo</strong>. The app opens a sample machine it carries inside. It is marked as a demo on every screen, and it connects to nothing.</p>
   <h2 id="does">What it does</h2>
   <div class="tour"><div><dl><dt>Machines</dt><dd>Save up to 32 machines by name, address, port and account.</dd>
   <dt>Host keys</dt><dd>Check a machine’s host key fingerprint before you save it. The app refuses to connect if the machine later presents a different key.</dd>
@@ -155,7 +156,7 @@ function remotePage(state = remote) {
   <p>Open an issue on the ${issues} and include your phone model and Android version.</p>`]
 }
 page(0, 'remote', 'Locker Remote', 'Locker on your phone', ...remotePage(),
-  'android phone mobile app google play apk testers beta closed test ssh remote ios iphone')
+  'android phone mobile app google play apk testers beta closed test ssh remote ios iphone demo sample try')
 page(0,'concepts','Core concepts','How Locker works',
   'A project is a directory of services that Locker manages together. Each service describes an image, a command and the resources it needs.',
   `<h2>One project, one file</h2><p>Use a <a href="../manifest/">locker.toml</a> table for each service or import a supported <a href="../compose/">Compose file</a>. Locker converts both into the same workload model. The directory name identifies the project unless you set a name explicitly.</p>

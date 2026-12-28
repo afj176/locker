@@ -124,6 +124,8 @@ test('Locker Remote asks for testers and shows each way to get the app once it e
   const [intro, open] = remotePage({ play: true, apk: true })
   assert.ok(open.includes('id="get"') && open.includes('id="download"') && open.includes(`href="${remoteLinks.play}"`))
   for (const text of [intro, open]) assert.doesNotMatch(text, /tester|groups\.google|apps\/testing/)
+  // Someone without a machine is told how to open the sample one, whichever way they got the app.
+  for (const text of [testing, direct, open]) assert.ok(text.includes('<strong>Try the demo</strong>') && text.includes('connects to nothing'))
   assert.ok(home({ play: true, apk: true }).includes('<b>New</b>') && !home({ play: true, apk: true }).includes('Testers wanted'))
 })
 test('suggest a matching download and handle masked CPUs and mobile browsers',()=>{

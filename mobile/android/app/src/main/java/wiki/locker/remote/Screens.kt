@@ -107,8 +107,11 @@ fun App(model: RemoteModel) {
             }
         },
     ) { inner ->
-        Box(Modifier.padding(inner).fillMaxSize().imePadding()) {
-            when (val at = model.stack.last()) {
+        Column(Modifier.padding(inner).fillMaxSize().imePadding()) {
+            val at = model.stack.last()
+            // Stays put above every screen of the demo machine, however far the screen scrolls.
+            demoNote(model, at)?.let { DemoNote(it, edge.padding(top = 8.dp, bottom = 6.dp)) }
+            when (at) {
                 Screen.Home -> Home(model)
                 Screen.Add -> Add(model)
                 is Screen.Verify -> Verify(model, at)
@@ -117,6 +120,14 @@ fun App(model: RemoteModel) {
             }
         }
     }
+}
+
+/** What a screen of the demo machine says about itself. Null on every other screen. */
+private fun demoNote(model: RemoteModel, at: Screen): String? = when {
+    at is Screen.Verify && at.seen.demo -> "A sample machine built into the app, with no real key to compare. Save it to look around."
+    at is Screen.Machine && model.demo(at.index) -> "Sample data. Not a real machine, and nothing is sent anywhere."
+    at is Screen.Logs && model.demo(at.index) -> "Sample log lines from the demo machine."
+    else -> null
 }
 
 @Composable
@@ -176,7 +187,10 @@ private fun MachineCard(machine: Machine, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(machine.name, style = Type.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(machine.name, Modifier.weight(1f, fill = false), style = Type.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (machine.demo) DemoTag()
+            }
             Text(place(machine), style = Type.mono, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Icon(Glyph.next, null, tint = Paint.soft)
@@ -257,6 +271,11 @@ private fun Add(model: RemoteModel) {
             Field("Account", d.user, placeholder = "deploy", onDone = { if (ready) model.probe() }) { model.draft = d.copy(user = it.take(32)) }
             model.formError?.let { Warn(it) }
             Go(if (model.working) "Asking for its key…" else "Check this machine", enabled = ready) { model.probe() }
+        }
+        Column(Modifier.fillMaxWidth().padding(top = 30.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+            Text("No machine yet?", style = Type.label)
+            Quiet("Try the demo") { model.tryDemo() }
+            Text("A sample machine built into the app. It connects to nothing.", style = Type.small, textAlign = TextAlign.Center)
         }
     }
 }
@@ -421,6 +440,7 @@ private fun ServiceSheet(model: RemoteModel, index: Int, service: Service, onDis
     Sheet(onDismiss) {
         Text(service.name, style = Type.title)
         Text("${service.project} · ${service.image ?: "unknown image"}", Modifier.padding(bottom = 4.dp), style = Type.mono)
+        if (model.demo(index)) DemoNote("Sample data. Starting and stopping here changes nothing real.")
         Row(Modifier.padding(bottom = 8.dp), Arrangement.spacedBy(8.dp)) {
             for ((label, value) in listOf(
                 "State" to service.state, "Memory" to size(service.memoryBytes),

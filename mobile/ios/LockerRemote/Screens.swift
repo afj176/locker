@@ -136,7 +136,10 @@ private struct MachineCard: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(machine.name).font(Face.round(19)).foregroundStyle(Paint.ink).lineLimit(1)
+                HStack(spacing: 8) {
+                    Text(machine.name).font(Face.round(19)).foregroundStyle(Paint.ink).lineLimit(1)
+                    if machine.demo { DemoTag() }
+                }
                 Text("\(machine.user)@\(machine.address)\(machine.port == 22 ? "" : ":\(machine.port)")")
                     .font(Face.mono()).foregroundStyle(Paint.soft).lineLimit(1)
             }
@@ -200,6 +203,14 @@ struct Add: View {
                 Button(model.working ? "Asking for its key…" : "Check this machine") { model.probe() }
                     .buttonStyle(Pill())
                     .disabled(!ready)
+                VStack(spacing: 8) {
+                    Text("No machine yet?").font(Face.body(15, bold: true)).foregroundStyle(Paint.ink)
+                    Button("Try the demo") { model.tryDemo() }.buttonStyle(Pill(kind: .quiet)).disabled(model.working)
+                    Text("A sample machine built into the app. It connects to nothing.")
+                        .font(Face.body(14)).foregroundStyle(Paint.soft).multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, 14)
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)
@@ -229,6 +240,7 @@ struct Verify: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 24)
         }
+        .demo(seen.demo ? "A sample machine built into the app, with no real key to compare. Save it to look around." : nil)
         .page(draft.name.trimmingCharacters(in: .whitespaces))
     }
 }
@@ -236,7 +248,6 @@ struct Verify: View {
 struct MachineScreen: View {
     let index: Int
     @EnvironmentObject private var model: RemoteModel
-    @State private var picked: Service?
 
     private var machine: Machine? {
         guard let machines = model.listing?.machines, machines.indices.contains(index) else { return nil }
@@ -253,7 +264,7 @@ struct MachineScreen: View {
                     case let .failed(trouble):
                         Problem(index: index, machine: machine, trouble: trouble)
                     case let .ready(view):
-                        InventoryList(index: index, machine: machine, view: view) { picked = $0 }
+                        InventoryList(index: index, machine: machine, view: view) { model.picked = $0 }
                     }
                 }
             }
@@ -262,6 +273,7 @@ struct MachineScreen: View {
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
+        .demo(machine?.demo == true ? "Sample data. Not a real machine, and nothing is sent anywhere." : nil)
         .page(machine?.name ?? "")
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -270,7 +282,7 @@ struct MachineScreen: View {
         }
         // Runs when the screen appears, also on the way back from the logs.
         .task { model.load(index) }
-        .sheet(item: $picked) { service in
+        .sheet(item: $model.picked) { service in
             ServiceSheet(index: index, service: service).environmentObject(model).presentationDetents([.medium, .large])
         }
     }
@@ -466,6 +478,7 @@ private struct ServiceSheet: View {
                 Text(service.name).font(Face.round()).foregroundStyle(Paint.ink)
                 Text("\(service.project) · \(service.image ?? "unknown image")").font(Face.mono()).foregroundStyle(Paint.soft)
                     .padding(.bottom, 4)
+                if model.demo(index) { DemoNote(text: "Sample data. Starting and stopping here changes nothing real.") }
                 HStack(spacing: 8) {
                     tally("State", service.state)
                     tally("Memory", readable(service.memoryBytes))
@@ -531,6 +544,7 @@ struct Logs: View {
                 }
             }
         }
+        .demo(model.demo(index) ? "Sample log lines from the demo machine." : nil)
         .page(service.name)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
