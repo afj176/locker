@@ -121,11 +121,11 @@ function remotePage(state = remote) {
   <p>${out(remoteLinks.play, 'Get Locker Remote on Google Play')}.</p>` :
   `<h2 id="test">Become a tester</h2>
   <p>Google Play lets a new app go public once 12 people have tested it for 14 days. Joining is free and takes about two minutes. Leave whenever you like.</p>
-  ${step(1, 'Join the testers group', `<p>Open the ${out(remoteLinks.group, 'Locker Remote testers group')} and choose <strong>Join group</strong>. Use the Google account your phone signs in to Google Play with.</p>
+  ${step(1, 'Join the testers group', `<p>Open the ${out(remoteLinks.group, 'Locker Remote testers group')} and sign in with the Google account your phone uses for Google Play. Then choose <strong>Join group</strong>, which appears once you are signed in.</p>
     <p>The group is only the list of who may install the test. It sends no email, and other members cannot see your address.</p>`)}
   ${step(2, 'Accept the test', `<p>Open the ${out(remoteLinks.test, 'Locker Remote test page')} with the same account and choose <strong>Become a tester</strong>.</p>`)}
   ${step(3, 'Install the app', `<p>${out(remoteLinks.play, 'Get Locker Remote on Google Play')} and stay in the test for 14 days. Google counts only the testers who stay for the whole two weeks.</p>
-    <p>If Google Play says the app is not available, Google may still be reviewing the test, or your membership has not reached Google Play yet. Try again in a few hours.</p>`)}`
+    <p>If Google Play says the app is not available, your membership has not reached Google Play yet. Check that you joined the group and accepted the test with the same account, then try again in a few hours.</p>`)}`
   const direct = state.apk ? `<h2 id="download">Install without Google Play</h2>
   <p><a href="${remoteLinks.apk}">Download locker-remote-android.apk ${icon('download-simple')}</a> from the latest Locker release. Open it on your phone and let Android install it.</p>
   <p>This copy does not update itself, so come back here for new versions. Google signs its own copy of the app, and Android will not install one copy over the other. Remove the first one, which also removes the machines saved in it.${state.play ? '' : ' Installing this way does not count toward the 12 testers.'}</p>` : ''
