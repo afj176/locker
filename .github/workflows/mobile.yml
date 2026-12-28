@@ -110,10 +110,11 @@ jobs:
           VERSION: 0.0.1
         run: bash scripts/ci/testflight.sh archive
 
-  # The App Store screenshots, taken from the demo machine on an iPhone and an iPad
-  # simulator. Only a run started by hand with the box ticked takes them (Actions,
-  # Locker Remote, Run workflow), so a pull request never waits for a second Mac.
-  # The pictures are in the run's locker-remote-app-store-screenshots artifact.
+  # The App Store screenshots, taken from the demo machine on two iPhone simulators
+  # and an iPad simulator. Only a run started by hand with the box ticked takes
+  # them (Actions, Locker Remote, Run workflow), so a pull request never waits for
+  # a second Mac. The pictures are in the run's locker-remote-app-store-screenshots
+  # artifact.
   screenshots:
     if: github.event_name == 'workflow_dispatch' && inputs.screenshots
     runs-on: macos-latest

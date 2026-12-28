@@ -1,8 +1,14 @@
 #!/bin/bash
-# Take the App Store screenshots of Locker Remote for iOS: five screens on the
-# largest iPhone and five on the largest iPad, the two sizes Apple asks of an app
-# made for both. Needs a Mac with Xcode and an iOS simulator, and the core built
-# by mobile/build-core.ps1 -Ios.
+# Take the App Store screenshots of Locker Remote for iOS: the same five screens
+# on three simulators, one set for each place App Store Connect keeps pictures.
+#
+#     iphone63-*.png  a 6.3-inch iPhone  1206x2622  the iPhone pictures it requires
+#     iphone69-*.png  a 6.9-inch iPhone  1320x2868  the optional large iPhone pictures
+#     ipad13-*.png    a 13-inch iPad     2064x2752  the iPad pictures
+#
+# It refuses a 6.9-inch picture where it asks for the 6.3-inch ones, and the
+# other way round. Needs a Mac with Xcode and an iOS simulator, and the core
+# built by mobile/build-core.ps1 -Ios.
 #
 #     bash scripts/ci/screenshots.sh FOLDER
 #
@@ -78,9 +84,10 @@ app="$work/build/Build/Products/Debug-iphonesimulator/Locker Remote.app"
 # Make a simulator of the newest device of a kind that an installed iOS runs, and
 # print its identifier. simctl lists each kind as "Name (identifier)", in an order
 # that differs between Xcode versions, so the names are sorted here: 17 before 16.
+# The name has to end where the pattern does, or "Pro" would also find a Pro Max.
 make() {
     local kind
-    for kind in $(xcrun simctl list devicetypes | grep -E "^$1 " | sort -rV | sed -E 's/.*\(([^()]+)\)[[:space:]]*$/\1/'); do
+    for kind in $(xcrun simctl list devicetypes | grep -E "^$1 \(" | sort -rV | sed -E 's/.*\(([^()]+)\)[[:space:]]*$/\1/'); do
         if xcrun simctl create 'Locker Remote screenshots' "$kind" 2> /dev/null; then return; fi
     done
     return 1
@@ -94,13 +101,14 @@ note() {
 }
 
 # Start the app at each screen on one simulator and save a picture of each.
-# $1 names the files, $2 is the simulator and $3 the sizes the App Store takes.
+# $1 names the files, $2 is the simulator and $3 the sizes the App Store takes
+# where that set goes.
 shoot() {
     local kind=$1 device=$2 sizes=$3 bars='' n=0 screen file data waited size
     # A simulator's first start takes minutes, and reports on itself every second.
     xcrun simctl bootstatus "$device" -b > /dev/null
     # The status bar Apple shows: 9:41, full signal and a full battery.
-    if [[ $kind == iphone ]]; then bars='--cellularMode active --cellularBars 4'; fi
+    if [[ $kind == iphone* ]]; then bars='--cellularMode active --cellularBars 4'; fi
     # shellcheck disable=SC2086 # $bars is two options or none.
     xcrun simctl status_bar "$device" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 \
         $bars --batteryState discharging --batteryLevel 100
@@ -129,7 +137,7 @@ shoot() {
         xcrun simctl io "$device" screenshot --type=png "$file"
         "$work/flatten" "$file" || note "$kind-$n-$screen.png could not be written again without its alpha channel"
         size=$(sips -g pixelWidth -g pixelHeight "$file" | awk '/^ *pixel(Width|Height):/ { print $2 }' | paste -sd x -)
-        [[ " $sizes " == *" $size "* ]] || note "$kind-$n-$screen.png is $size. The App Store takes $sizes"
+        [[ " $sizes " == *" $size "* ]] || note "$kind-$n-$screen.png is $size. The App Store takes $sizes there"
         [[ $(sips -g hasAlpha "$file") == *'hasAlpha: no'* ]] ||
             note "$kind-$n-$screen.png has an alpha channel, which the App Store refuses"
         echo "$kind-$n-$screen.png $size"
@@ -137,15 +145,19 @@ shoot() {
     xcrun simctl shutdown "$device"
 }
 
-phone=$(make 'iPhone [0-9]+ Pro Max') || fail 'No installed iOS simulator runs a 6.9-inch iPhone'
-made="$made $phone"
-shoot iphone "$phone" '1320x2868 1290x2796'
+# The sizes are the ones App Store Connect took in each place in December 2026.
+small=$(make 'iPhone [0-9]+ Pro' || make 'iPhone [0-9]+') || fail 'No installed iOS simulator runs a 6.3-inch iPhone'
+made="$made $small"
+shoot iphone63 "$small" '1206x2622 1179x2556'
+large=$(make 'iPhone [0-9]+ Pro Max') || fail 'No installed iOS simulator runs a 6.9-inch iPhone'
+made="$made $large"
+shoot iphone69 "$large" '1320x2868 1290x2796'
 tablet=$(make 'iPad Pro 13-inch' || make 'iPad Air 13-inch' || make 'iPad Pro \(12\.9-inch\)') ||
     fail 'No installed iOS simulator runs a 13-inch iPad'
 made="$made $tablet"
-shoot ipad "$tablet" '2064x2752 2048x2732'
+shoot ipad13 "$tablet" '2064x2752 2048x2732'
 
 [[ -z "$wrong" ]] || fail "Not every screenshot is fit for the App Store:"$'\n'"$wrong"
-text="Took 10 App Store screenshots of Locker Remote's demo machine: five on an iPhone and five on an iPad."
+text="Took 15 App Store screenshots of Locker Remote's demo machine: five each on a 6.3-inch iPhone, a 6.9-inch iPhone and a 13-inch iPad."
 echo "$text"
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then printf '### App Store screenshots\n%s\n' "$text" >> "$GITHUB_STEP_SUMMARY"; fi
