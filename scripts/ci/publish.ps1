@@ -31,7 +31,8 @@ if (!$pin.Cloud -or [version]$env:PREVIOUS.Substring(1) -lt [version]$pin.Bridge
 ./scripts/verify-desktop.ps1 -Directory $dir -IncludeNodes
 $envelope=Get-Content "$dir/locker-desktop-v2.json" -Raw | ConvertFrom-Json
 $manifest=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($envelope.payload)) | ConvertFrom-Json -AsHashtable
-if ($manifest.version -cne $version -or $manifest.files.Count -ne 9) {throw 'Wrong signed version or asset count'}
+# Seven installers, four Linux packages and two node archives.
+if ($manifest.version -cne $version -or $manifest.files.Count -ne 13) {throw 'Wrong signed version or asset count'}
 ./scripts/ci/authenticode.ps1 -Files @("$dir/locker-desktop-windows-x86_64.exe")
 # Earlier clients hard-code both legacy URLs. Do not redirect them to a new signer.
 gh release download $env:PREVIOUS -p locker-release.json -p locker-desktop-release.json -D $dir

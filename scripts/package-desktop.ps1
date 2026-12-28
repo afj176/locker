@@ -1,5 +1,5 @@
 #Requires -Version 7.4
-# Cross-build all five Desktop bundles on the Locker signing workstation.
+# Cross-build all five Desktop bundles and the Linux packages on the Locker signing workstation.
 [CmdletBinding()]
 param(
     [switch] $CheckTargets,
@@ -114,8 +114,10 @@ try {
     }
     if ($SignedMacApps) {python scripts/desktop-unix.py $desktopVersion $SignedMacApps}
     else {python scripts/desktop-unix.py $desktopVersion}
+    # The Debian and RPM packages hold the same files as the Linux bundles just written.
+    python scripts/linux-packages.py $desktopVersion
     python scripts/check-desktop.py $desktopVersion
-    Get-ChildItem -LiteralPath $dist -File | Where-Object Extension -in '.exe','.run','.pkg' | Select-Object Name,Length
+    Get-ChildItem -LiteralPath $dist -File | Where-Object Extension -in '.exe','.run','.pkg','.deb','.rpm' | Select-Object Name,Length
 } finally {
     Pop-Location
     foreach ($key in $envBackup.Keys) { [Environment]::SetEnvironmentVariable($key,$envBackup[$key],'Process') }

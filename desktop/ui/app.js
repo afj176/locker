@@ -315,6 +315,10 @@ async function updates(op = 'updates') {
     const info = await request(op);
     if (!target || target !== $('#updates')) return;
     target.innerHTML = `<strong>Locker Desktop ${escapeHTML(info.running)}</strong>`;
+    if (info.package) {
+      target.innerHTML += '<small>Installed as a system package. Your package manager updates Locker.</small>';
+      return;
+    }
     if (!info.managed) {
       target.innerHTML += `<small>${escapeHTML(info.error)}. Updates require an installed Desktop bundle.</small>`;
       return;

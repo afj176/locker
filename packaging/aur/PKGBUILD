@@ -1,0 +1,31 @@
+# Maintainer: Locker <https://github.com/afj176/locker/issues>
+# scripts/aur.py fills in the version and the checksums from a published release.
+pkgname=locker-desktop-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Run containers and Compose projects with Locker'
+arch=('x86_64' 'aarch64')
+url='https://locker.wiki/'
+license=('MIT')
+depends=('cairo' 'dbus' 'gcc-libs' 'gdk-pixbuf2' 'glib2' 'glibc' 'gtk3' 'libsoup3' 'wayland' 'webkit2gtk-4.1')
+optdepends=('xdg-desktop-portal: choose project files in the app' 'xdg-utils: open links and folders from the app')
+provides=("locker-desktop=$pkgver")
+conflicts=('locker-desktop')
+noextract=("locker-desktop-$pkgver-x86_64.deb" "locker-desktop-$pkgver-aarch64.deb")
+options=('!strip' '!debug')
+source_x86_64=("locker-desktop-$pkgver-x86_64.deb::https://github.com/afj176/locker/releases/download/v$pkgver/locker-desktop-linux-x86_64.deb")
+sha256sums_x86_64=('@SHA256_X86_64@')
+source_aarch64=("locker-desktop-$pkgver-aarch64.deb::https://github.com/afj176/locker/releases/download/v$pkgver/locker-desktop-linux-aarch64.deb")
+sha256sums_aarch64=('@SHA256_AARCH64@')
+
+package() {
+  # The Debian package already holds the system layout: programs in
+  # /usr/lib/locker, commands in /usr/bin, a menu entry and an icon.
+  bsdtar -xOf "locker-desktop-$pkgver-$CARCH.deb" data.tar.xz | bsdtar -xf - -C "$pkgdir"
+  # This word turns Locker's own updater off and names who owns the files.
+  printf 'pacman\n' > "$pkgdir/usr/lib/locker/packaged"
+  install -Dm644 "$pkgdir/usr/share/doc/locker-desktop/copyright" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 "$pkgdir/usr/share/doc/locker-desktop/third-party-licenses.txt" \
+    "$pkgdir/usr/share/licenses/$pkgname/third-party-licenses.txt"
+  rm -r "$pkgdir/usr/share/doc"
+}

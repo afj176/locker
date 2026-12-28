@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os'
 import {dirname, join} from 'node:path'
 import {files, transfer} from './handoff.mjs'
 
-for (const [kind, count] of [['mac',4], ['installers',15], ['cloud',20]]) {
+for (const [kind, count] of [['mac',4], ['installers',19], ['cloud',28]]) {
   test('authenticated '+kind+' handoff', t => {
     const root = mkdtempSync(join(tmpdir(), 'locker handoff '))
     t.after(() => rmSync(root, {recursive:true, force:true}))
@@ -19,6 +19,11 @@ for (const [kind, count] of [['mac',4], ['installers',15], ['cloud',20]]) {
       for (const suffix of ['.run','.pkg']) {
         assert.ok(names.includes(name+suffix))
         if (kind === 'cloud') assert.ok(names.includes(name+suffix+'.sig'))
+      }
+      const linux = (kind === 'installers' ? 'desktop-dist/' : '')+'locker-desktop-linux-'+cpu
+      for (const suffix of ['.run','.deb','.rpm']) {
+        assert.equal(names.includes(linux+suffix), kind !== 'mac')
+        if (kind === 'cloud') assert.ok(names.includes(linux+suffix+'.sig'))
       }
     }
     const src = join(root,'source'), sealed = join(root,'sealed'), dest = join(root,'dest')

@@ -108,6 +108,12 @@ for arch in (base.CPUS if not sys.argv[2:] else []):
             else:
                 require(member(archive,'peek.png')[:4]==b'\x89PNG','menu icon')
         print(path.name,'OK')
+if not sys.argv[2:]:
+    # The Debian and RPM packages, each against the Linux bundle checked above.
+    spec = importlib.util.spec_from_file_location('linux', Path(__file__).with_name('check-linux-packages.py'))
+    linux = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(linux)
+    linux.main(version)
 check_ui((root/'target/desktop-stage/locker-desktop.exe').read_bytes())
 exe=(desktop/'locker-desktop-windows-x86_64.exe').read_bytes()
 require(exe[:2]==b'MZ' and exe[struct.unpack_from('<I',exe,0x3c)[0]:][:6]==b'PE\0\0\x64\x86','setup architecture')

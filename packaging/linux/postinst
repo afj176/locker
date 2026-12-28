@@ -1,0 +1,14 @@
+#!/bin/sh
+# Ubuntu 24.04 and later refuse user namespaces to programs without an AppArmor
+# profile, and Locker runs containers in them. Install Locker's profile where
+# this AppArmor reads it. An older AppArmor needs none and cannot parse this one.
+set -e
+source=/usr/lib/locker/apparmor.profile
+profile=/etc/apparmor.d/locker
+if [ "$1" = configure ] && [ -d /etc/apparmor.d ] && command -v apparmor_parser > /dev/null 2>&1 &&
+    apparmor_parser --skip-kernel-load --skip-cache "$source" > /dev/null 2>&1; then
+    cp "$source" "$profile"
+    chmod 644 "$profile"
+    # A container or chroot has no AppArmor to load it into. There it loads at the next start.
+    apparmor_parser --replace "$profile" > /dev/null 2>&1 || :
+fi

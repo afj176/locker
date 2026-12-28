@@ -393,7 +393,7 @@ impl Bridge {
                     let data: Value =
                         serde_json::from_slice(&self.cli(&["update", "--status", "--json"])?)?;
                     ensure!(
-                        data["desktop"] == true,
+                        data["desktop"] == true || packaged(&data).is_some(),
                         "Not a managed Desktop installation"
                     );
                     Ok(data)
@@ -406,6 +406,15 @@ impl Bridge {
                     }
                     Err(error) => return Err(error),
                 };
+                // A system package: its package manager updates Locker. This
+                // app shows that and starts no check, download or schedule.
+                if let Some(kind) = packaged(&current) {
+                    ensure!(
+                        matches!(req.op, Updates),
+                        "Your package manager updates Locker"
+                    );
+                    return Ok(json!({"running":running, "package":kind}));
+                }
                 let info = match req.op {
                     Updates => current,
                     _ => {
@@ -767,6 +776,12 @@ fn supported(path: &Path) -> bool {
         })
 }
 
+/// The kind of system package the CLI says it belongs to, from the status
+/// that `locker update --status --json` prints.
+fn packaged(status: &Value) -> Option<&str> {
+    status["package"].as_str().filter(|kind| !kind.is_empty())
+}
+
 fn legacy(error: &anyhow::Error, name: &str) -> bool {
     error
         .to_string()
@@ -790,6 +805,19 @@ mod tests {
             &anyhow::anyhow!("locker: project unavailable"),
             "lab"
         ));
+    }
+    #[test]
+    fn only_a_named_package_turns_updates_off() {
+        let status = json!({"package":"deb","version":"1.2.3","automatic":false});
+        assert_eq!(packaged(&status), Some("deb"));
+        for own in [
+            json!({"desktop":true,"version":"1.2.3","automatic":true,"next":0}),
+            json!({"package":""}),
+            json!({"package":true}),
+            json!({"package":null}),
+        ] {
+            assert_eq!(packaged(&own), None, "{own}");
+        }
     }
     fn blank() -> Bridge {
         Bridge {

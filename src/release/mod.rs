@@ -1,7 +1,11 @@
 //! Per-user package lifecycle. No project data is owned by the updater.
+//! A copy that a system package installed leaves all of it to the package manager.
 mod cleanup;
 mod feed;
+mod package;
 mod remove;
+#[cfg(target_os = "linux")]
+pub use package::kind as packaged;
 
 use anyhow::{Context, Result, ensure};
 use clap::{Args, ValueEnum};
@@ -271,7 +275,17 @@ fn current(source: &str, floor: [u32; 3], desktop: bool) -> Result<feed::Release
     Ok(release)
 }
 
+/// A system package's copy changes nothing about itself: not its own files,
+/// and not a second copy in the user's account that would update itself.
+fn left_to_package(asked: package::Asked) -> Result<()> {
+    match package::kind() {
+        Some(kind) => Err(package::refusal(&kind, asked)),
+        None => Ok(()),
+    }
+}
+
 pub fn install(args: Install) -> Result<u8> {
+    left_to_package(package::Asked::Install)?;
     let paths = Layout::load()?;
     let source = feed::normalize(&args.from)?;
     let project = args.file.unwrap_or_else(|| PathBuf::from("locker.toml"));
@@ -333,6 +347,7 @@ pub fn install(args: Install) -> Result<u8> {
 
 // Direct offline installers also participate in the stable channel.
 pub fn register() -> Result<u8> {
+    left_to_package(package::Asked::Install)?;
     let paths = Layout::load()?;
     let _lock = paths.lock()?;
     paths.managed()?;
@@ -390,6 +405,13 @@ fn refresh(paths: &Layout, receipt: &mut Receipt, source: &str, check: bool) -> 
 }
 
 pub fn update(args: Update) -> Result<u8> {
+    if let Some(kind) = package::kind() {
+        // Status is the one question a package's copy answers.
+        if args.status {
+            return package::status(&kind, VERSION, args.json);
+        }
+        return Err(package::refusal(&kind, package::Asked::Update));
+    }
     let paths = Layout::load()?;
     let _lock = paths.lock()?;
     paths.managed()?;
@@ -432,7 +454,7 @@ pub fn update(args: Update) -> Result<u8> {
 }
 
 pub fn schedule() {
-    if env::var_os("LOCKER_NO_UPDATE").is_some() {
+    if env::var_os("LOCKER_NO_UPDATE").is_some() || package::kind().is_some() {
         return;
     }
     let Ok(paths) = Layout::load() else { return };
@@ -463,6 +485,9 @@ pub fn schedule() {
 }
 
 pub fn background() -> Result<u8> {
+    if package::kind().is_some() {
+        return Ok(0);
+    }
     let paths = Layout::load()?;
     let _lock = paths.lock()?;
     paths.managed()?;
@@ -485,6 +510,7 @@ pub fn background() -> Result<u8> {
 }
 
 pub fn uninstall() -> Result<u8> {
+    left_to_package(package::Asked::Uninstall)?;
     let paths = Layout::load()?;
     let _lock = paths.lock()?;
     paths.managed()?;

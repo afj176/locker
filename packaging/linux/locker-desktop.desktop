@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Locker Desktop
+Comment=Manage local Locker projects
+Exec=locker-desktop
+Icon=locker-desktop
+Terminal=false
+Categories=Development;System;

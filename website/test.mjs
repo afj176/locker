@@ -99,10 +99,13 @@ test('one link per signed desktop package on the homepage and setup page', () =>
   assert.match(load('docs/desktop/index.html'), /Double-click the downloaded <code>\.pkg<\/code>/)
   assert.doesNotMatch(load('docs/desktop/index.html'), /locker-desktop-macos-\w+\.run/)
   assert.doesNotMatch(load('index.html'), /Fixed in \d+\.\d+\.\d+/)
-  for (const page of ['index.html','docs/desktop/index.html']) {
-    assert.equal(load(page).split('/releases/download/v'+desktopVersion+'/locker-desktop-').length-1,5)
+  const installers = ['linux-aarch64.run','linux-x86_64.run','macos-aarch64.pkg','macos-x86_64.pkg','windows-x86_64.exe']
+  // The setup page also links the four packages for Linux package managers.
+  const packages = ['linux-aarch64.deb','linux-aarch64.rpm','linux-x86_64.deb','linux-x86_64.rpm']
+  for (const [page, expected] of [['index.html',installers],['docs/desktop/index.html',[...installers,...packages]]]) {
+    assert.equal(load(page).split('/releases/download/v'+desktopVersion+'/locker-desktop-').length-1,expected.length)
     const files = [...load(page).matchAll(/href="https:\/\/github.com\/afj176\/locker\/releases\/download\/v[\d.]+\/locker-desktop-([^"]+)"/g)].map(m=>m[1])
-    assert.deepEqual(files.sort(),['linux-aarch64.run','linux-x86_64.run','macos-aarch64.pkg','macos-x86_64.pkg','windows-x86_64.exe'])
+    assert.deepEqual(files.sort(),[...expected].sort())
   }
 })
 test('Locker Remote asks for testers and shows each way to get the app once it exists', () => {
