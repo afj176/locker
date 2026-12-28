@@ -538,7 +538,12 @@ struct Logs: View {
                             .padding(.horizontal, 20)
                             .padding(.vertical, 16)
                         }
-                        .background(Paint.ink)
+                        // The dark panel stops below the navigation bar. Above it the title, the
+                        // buttons and the status bar stay on paper, as on every other screen.
+                        .background(Paint.ink, ignoresSafeAreaEdges: [.horizontal, .bottom])
+                        // A scroll view that touches the bar slides its lines up behind it.
+                        // One point of paper between them keeps the lines in the panel.
+                        .padding(.top, 1)
                         .onAppear { proxy.scrollTo("end", anchor: .bottom) }
                     }
                 }
