@@ -141,6 +141,54 @@ struct Warn: View {
     }
 }
 
+/// Marks the sample machine the app carries, wherever it is named.
+/// Only automation taking pictures in the simulator can leave it out: see `Automation`.
+struct DemoTag: View {
+    var body: some View {
+        if Automation.labelled {
+            Text("DEMO").font(Face.body(11, bold: true)).kerning(1.1).foregroundStyle(Paint.ink).lineLimit(1)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 2)
+                .background(Paint.mint, in: RoundedRectangle(cornerRadius: 8))
+        }
+    }
+}
+
+/// Says that what is shown is sample data. Every screen of the demo machine carries one.
+struct DemoNote: View {
+    let text: String
+
+    var body: some View {
+        if Automation.labelled {
+            HStack(spacing: 10) {
+                DemoTag()
+                Text(text).font(Face.body(14)).foregroundStyle(Paint.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(Paint.mint.opacity(0.22), in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Paint.mint, lineWidth: 1.5))
+        }
+    }
+}
+
+extension View {
+    /// Keeps a note above a screen of the demo machine, however far the screen scrolls.
+    /// Pass nil on any other machine's screen.
+    func demo(_ note: String?) -> some View {
+        VStack(spacing: 0) {
+            if let note, Automation.labelled {
+                DemoNote(text: note)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                    .padding(.bottom, 6)
+            }
+            self
+        }
+    }
+}
+
 struct Field: View {
     let label: String
     @Binding var text: String

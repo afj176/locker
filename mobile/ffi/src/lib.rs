@@ -20,6 +20,8 @@ pub struct Machine {
     pub user: String,
     /// The pinned host key, as `SHA256:...`.
     pub fingerprint: String,
+    /// The sample machine inside the app. Its screens say so.
+    pub demo: bool,
 }
 
 /// This device's public key. The private half never crosses this boundary.
@@ -43,6 +45,29 @@ pub struct HostKey {
     pub fingerprint: String,
     pub algorithm: String,
     pub key: String,
+    /// Read from the app itself: the demo machine has no key to compare.
+    pub demo: bool,
+}
+
+/// What "Try the demo" enters in the add screen.
+#[derive(uniffi::Record)]
+pub struct Sample {
+    pub name: String,
+    pub address: String,
+    pub port: u16,
+    pub user: String,
+}
+
+/// The demo machine. Check it and save it like any other: the core answers
+/// for a machine at this address from sample data, and connects to nothing.
+#[uniffi::export]
+pub fn demo_machine() -> Sample {
+    Sample {
+        name: core::demo::NAME.into(),
+        address: core::demo::ADDRESS.into(),
+        port: core::demo::PORT,
+        user: core::demo::USER.into(),
+    }
 }
 
 #[derive(uniffi::Record, Deserialize)]
@@ -307,6 +332,61 @@ mod tests {
             app.probe("bad host".into(), 22),
             Err(Trouble::Other { .. })
         ));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_demo_machine_through_the_typed_calls() {
+        let dir =
+            std::env::temp_dir().join(format!("locker-remote-ffi-demo-{}", std::process::id()));
+        let app = Remote::open(dir.to_string_lossy().into_owned()).unwrap();
+        // What the apps do for "Try the demo": fill the form in, check, save.
+        let sample = demo_machine();
+        let seen = app.probe(sample.address.clone(), sample.port).unwrap();
+        assert!(seen.demo && seen.fingerprint.starts_with("SHA256:"));
+        let saved = app
+            .add(
+                sample.name,
+                sample.address,
+                sample.port,
+                sample.user,
+                seen.key,
+            )
+            .unwrap();
+        assert!(saved.machines[0].demo && saved.machines[0].name == "Demo machine");
+
+        let view = app.view(0, saved.revision).unwrap();
+        assert_eq!(view.projects, ["blog", "reports", "shop"]);
+        assert!(view.unread.is_empty() && view.services.len() == 9);
+        assert_eq!((view.images, view.volumes), (7, 5));
+        let state = |view: &Inventory, name: &str| {
+            let mut services = view.services.iter();
+            let found = services.find(|s| s.project == "shop" && s.name == name);
+            found.unwrap().state.clone()
+        };
+        assert_eq!(state(&view, "worker"), "unhealthy");
+
+        let log = app
+            .logs(0, view.revision, "shop".into(), "worker".into())
+            .unwrap();
+        assert!(log.text.contains("health check failed") && log.error.is_none());
+        app.service(
+            0,
+            view.revision,
+            "shop".into(),
+            "worker".into(),
+            "restart".into(),
+        )
+        .unwrap();
+        // A service call spends the view, for the demo as for a machine.
+        assert!(matches!(
+            app.logs(0, view.revision, "shop".into(), "worker".into()),
+            Err(Trouble::Other { .. })
+        ));
+        let view = app.view(0, saved.revision).unwrap();
+        assert_eq!(state(&view, "worker"), "healthy");
+
+        assert!(app.forget(0, saved.revision).unwrap().machines.is_empty());
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

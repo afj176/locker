@@ -4,7 +4,11 @@
 //!
 //! `cluster` reads a cluster as its operator. It is not yet reachable from the
 //! apps: `mobile/ffi` has no binding for it and there are no screens.
+//!
+//! `demo` is a sample machine inside the app. A machine saved at its address
+//! is answered from there through every call below, with no connection.
 pub mod cluster;
+pub mod demo;
 pub mod host;
 pub mod ssh;
 
@@ -17,6 +21,7 @@ use std::{
     fs,
     io::Write,
     path::{Path, PathBuf},
+    sync::{Arc, Mutex},
 };
 
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
@@ -42,6 +47,8 @@ pub struct Remote {
     clock: u64,
     list_id: u64,
     current: Option<Snapshot>,
+    /// The sample data behind the demo machine. Kept in memory only.
+    demo: Arc<Mutex<demo::Machine>>,
 }
 
 fn address_ok(address: &str) -> bool {
@@ -102,6 +109,7 @@ impl Remote {
             clock: 0,
             list_id: 0,
             current: None,
+            demo: Arc::default(),
         })
     }
 
@@ -128,7 +136,8 @@ impl Remote {
         for m in &self.machines {
             machines.push(
                 json!({"name":m.name,"address":m.address,"port":m.port,"user":m.user,
-                "fingerprint":ssh::fingerprint(&ssh::parse_public(&m.key)?)}),
+                "fingerprint":ssh::fingerprint(&ssh::parse_public(&m.key)?),
+                "demo":demo::is(&m.address)}),
             );
         }
         let public = self.device.public_key();
@@ -136,16 +145,22 @@ impl Remote {
             "device":{"key":ssh::public_line(public)?,"fingerprint":ssh::fingerprint(public)}}))
     }
 
-    /// Ask a machine for its host key before saving it. Signs nothing in.
+    /// Ask a machine for its host key before saving it. Signs nothing in. The
+    /// demo machine's key is read from the app itself.
     pub async fn probe(address: &str, port: u16) -> Result<Value> {
         ensure!(
             address_ok(address) && port != 0,
             "Enter a host name or IP address and a port"
         );
-        let key = ssh::probe(address, port).await?;
+        let demo = demo::is(address);
+        let key = if demo {
+            ssh::parse_public(demo::HOST_KEY)?
+        } else {
+            ssh::probe(address, port).await?
+        };
         Ok(
             json!({"fingerprint":ssh::fingerprint(&key),"algorithm":key.algorithm().as_str(),
-            "key":ssh::public_line(&key)?}),
+            "key":ssh::public_line(&key)?,"demo":demo}),
         )
     }
 
@@ -179,6 +194,10 @@ impl Remote {
         next.retain(|m| (m.address.as_str(), m.port, m.user.as_str()) != (address, port, user));
         next.insert(0, machine);
         self.save(next)?;
+        if demo::is(address) {
+            // Adding the demo machine again starts its sample data over.
+            self.demo = Arc::default();
+        }
         self.list()
     }
 
@@ -198,7 +217,12 @@ impl Remote {
         self.list()
     }
 
+    /// The one place a machine is reached from. The demo machine is reached
+    /// inside the app.
     async fn open(&self, machine: &Machine, login: Login<'_>) -> Result<Session> {
+        if demo::is(&machine.address) {
+            return Ok(Session::demo(self.demo.clone()).await);
+        }
         let host_key = ssh::parse_public(&machine.key)?;
         Session::open(
             &Target {
