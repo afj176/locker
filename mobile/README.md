@@ -76,6 +76,26 @@ screen that shows it carries a DEMO label. It lets every device in, so the
 "Trust this phone" step and the screens for a machine that cannot be reached do
 not appear in it.
 
+### Pictures for the App Store
+
+`scripts/ci/screenshots.sh FOLDER` takes the App Store screenshots from the demo
+machine: five screens on the largest iPhone simulator and the same five on the
+largest iPad. It needs a Mac with Xcode. The `Locker Remote` workflow runs it
+when the workflow is started by hand (Actions, Locker Remote, Run workflow) and
+keeps the pictures in that run's `locker-remote-app-store-screenshots` artifact.
+
+The script starts the iOS app with two arguments that only a build for the
+simulator reads:
+
+```sh
+xcrun simctl launch booted wiki.locker.remote -demo machine -as "Build box"
+```
+
+`-demo SCREEN` opens the sample machine at `machines`, `add`, `verify`,
+`machine`, `service` or `logs`. `-as NAME` saves it under that name and leaves
+the DEMO labels out, so that a picture shows the app as it looks in use. A build
+for an iPhone or an iPad has neither argument, and no way to hide the labels.
+
 ## Clusters
 
 Locker Desktop reads a cluster through `locker fleet console`. That client now
@@ -230,8 +250,10 @@ Not checked yet:
   stand-in for the `locker` command, and the apps themselves have only met the
   in-process stand-in machine.
 - Neither app has run on a physical phone.
-- The demo machine has not been looked at in the iOS app. The `Locker Remote`
-  workflow builds its screens, and nothing more.
+- Nobody has tapped through the demo machine in the iOS app. It has been seen
+  there only in the pictures `scripts/ci/screenshots.sh` takes on an iPhone and
+  an iPad simulator: the list of machines, the check of the host key, a
+  machine's services, one service's details and its log.
 
 The `Publish to stores` workflow builds the signed uploads for Google Play and
 TestFlight after each Locker release, numbered from the Locker version. It is

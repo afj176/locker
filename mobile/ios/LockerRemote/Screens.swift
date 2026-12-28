@@ -248,7 +248,6 @@ struct Verify: View {
 struct MachineScreen: View {
     let index: Int
     @EnvironmentObject private var model: RemoteModel
-    @State private var picked: Service?
 
     private var machine: Machine? {
         guard let machines = model.listing?.machines, machines.indices.contains(index) else { return nil }
@@ -265,7 +264,7 @@ struct MachineScreen: View {
                     case let .failed(trouble):
                         Problem(index: index, machine: machine, trouble: trouble)
                     case let .ready(view):
-                        InventoryList(index: index, machine: machine, view: view) { picked = $0 }
+                        InventoryList(index: index, machine: machine, view: view) { model.picked = $0 }
                     }
                 }
             }
@@ -283,7 +282,7 @@ struct MachineScreen: View {
         }
         // Runs when the screen appears, also on the way back from the logs.
         .task { model.load(index) }
-        .sheet(item: $picked) { service in
+        .sheet(item: $model.picked) { service in
             ServiceSheet(index: index, service: service).environmentObject(model).presentationDetents([.medium, .large])
         }
     }

@@ -31,6 +31,35 @@ extension Trouble {
     }
 }
 
+/// How automation started the app, to take pictures of its screens:
+///
+///     xcrun simctl launch booted wiki.locker.remote -demo machine -as "Build box"
+///
+/// `-demo SCREEN` opens the sample machine at `machines`, `add`, `verify`, `machine`,
+/// `service` or `logs`. `-as NAME` saves it under that name and leaves its DEMO labels
+/// out, for a picture of the app in use.
+///
+/// Only a build for the simulator reads these. A build for an iPhone or an iPad has
+/// neither, so nothing a person does there opens the demo unasked or hides its labels.
+enum Automation {
+    #if targetEnvironment(simulator)
+    static let screen = value(after: "-demo")
+    static let name = value(after: "-as")
+
+    private static func value(after flag: String) -> String? {
+        let asked = ProcessInfo.processInfo.arguments
+        guard let at = asked.firstIndex(of: flag), asked.indices.contains(at + 1) else { return nil }
+        return asked[at + 1]
+    }
+    #else
+    static let screen: String? = nil
+    static let name: String? = nil
+    #endif
+
+    /// Whether the demo machine's screens say that they are a demo.
+    static var labelled: Bool { name == nil }
+}
+
 /// Runs every call into the Rust core in order, off the main thread.
 final class Core: @unchecked Sendable {
     private let queue = DispatchQueue(label: "wiki.locker.remote.core")
@@ -77,6 +106,8 @@ final class RemoteModel: ObservableObject {
     @Published var formError: String?
     @Published var working = false
     @Published var machine: Load<Inventory> = .busy
+    /// The service whose details are up over its machine's screen.
+    @Published var picked: Service?
     @Published var log: Load<Log> = .busy
     @Published var notice: String?
     private var noticeCount = 0
@@ -87,6 +118,9 @@ final class RemoteModel: ObservableObject {
             case let .success(listing): self.listing = listing
             case let .failure(trouble): tell(trouble.reason)
             }
+            #if targetEnvironment(simulator)
+            if let screen = Automation.screen { await stage(screen) }
+            #endif
         }
     }
 
@@ -250,3 +284,52 @@ final class RemoteModel: ObservableObject {
         }
     }
 }
+
+#if targetEnvironment(simulator)
+extension RemoteModel {
+    /// Open the sample machine at the screen automation named, by the steps a person
+    /// takes to reach it. A file in the app's temporary folder then says the screen is up.
+    fileprivate func stage(_ screen: String) async {
+        let unsaved = ["add", "verify"].contains(screen)
+        let asked = await core.ask { remote -> (Draft, HostKey, Listing?) in
+            let sample = demoMachine()
+            let draft = Draft(
+                name: Automation.name ?? sample.name, address: sample.address, port: String(sample.port), user: sample.user)
+            let seen = try remote.probe(address: sample.address, port: sample.port)
+            if unsaved { return (draft, seen, nil) }
+            let listing = try remote.add(
+                name: draft.name, address: sample.address, port: sample.port, user: sample.user, key: seen.key)
+            return (draft, seen, listing)
+        }
+        guard case let .success(found) = asked else { return }
+        let (draft, seen, listing) = found
+        if let listing { self.listing = listing }
+        switch screen {
+        case "machines":
+            break
+        case "add":
+            startAdding()
+        case "verify":
+            path = [.verify(draft, seen)]
+        case "machine", "service", "logs":
+            // A machine just saved is the first in the list. Its screen asks for its services.
+            path = [.machine(0)]
+            while case .busy = machine { try? await Task.sleep(nanoseconds: 50_000_000) }
+            guard case let .ready(view) = machine,
+                let service = view.services.first(where: { $0.id == "shop/api" }) ?? view.services.first
+            else { return }
+            // Let the screen finish sliding in before anything opens over it.
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            if screen == "service" { picked = service }
+            if screen == "logs" {
+                path.append(.logs(0, service))
+                while case .busy = log { try? await Task.sleep(nanoseconds: 50_000_000) }
+            }
+        default:
+            return
+        }
+        let mark = FileManager.default.temporaryDirectory.appendingPathComponent("staged-\(screen)")
+        FileManager.default.createFile(atPath: mark.path, contents: nil)
+    }
+}
+#endif
