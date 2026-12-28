@@ -29,9 +29,10 @@ cleanup() {
 trap cleanup EXIT
 loaded() { sudo grep -qx 'locker (unconfined)' /sys/kernel/security/apparmor/profiles; }
 # Every path with Locker's name in it, where a package keeps its files.
+# A path that goes away while find reads the machine is not a failure.
 named() {
-  sudo find /etc /usr /var -xdev \( -path /var/lib/docker -o -path /var/lib/containerd \) -prune \
-    -o -iname '*locker*' -print | sort
+  { sudo find /etc /usr /var -xdev \( -path /var/lib/docker -o -path /var/lib/containerd \) -prune \
+    -o -iname '*locker*' -print || :; } | sort
 }
 if command -v locker || [[ -e $profile || -e $data ]] || loaded; then fail 'this machine already has a Locker'; fi
 named > "$work/before"
@@ -84,7 +85,9 @@ echo '=== Remove with apt ==='
 sudo dpkg -L locker-desktop > "$work/owned"
 sudo apt-get remove -y locker-desktop
 if dpkg-query -W locker-desktop 2> /dev/null; then fail 'dpkg still knows the package'; fi
-if command -v locker; then fail 'the command is still on PATH'; fi
+# The shell remembers where it found a command it ran, so make it look again.
+hash -r
+if command -v locker || command -v locker-desktop; then fail 'a command is still on PATH'; fi
 if [[ -e $profile ]] || loaded; then fail 'the AppArmor profile stayed'; fi
 while IFS= read -r path; do
   if [[ -L $path || ( -e $path && ! -d $path ) ]]; then fail "left behind: $path"; fi

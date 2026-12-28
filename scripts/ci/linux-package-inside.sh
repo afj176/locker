@@ -64,9 +64,12 @@ case $kind in
 esac
 
 echo '=== What the package put on the system ==='
-[[ $(command -v locker) == /usr/bin/locker && $(command -v locker-desktop) == /usr/bin/locker-desktop ]] || fail 'the commands are not on PATH'
-[[ $(readlink /usr/bin/locker) == ../lib/locker/locker ]] || fail 'locker is not the program in /usr/lib/locker'
-[[ $(readlink /usr/bin/locker-desktop) == ../lib/locker/locker-desktop ]] || fail 'locker-desktop is not the program in /usr/lib/locker'
+# Fedora and Arch reach /usr/bin through /usr/sbin too, so follow the links.
+for command in locker locker-desktop; do
+  found=$(command -v "$command") || fail "$command is not on PATH"
+  [[ $(readlink -f "$found") == /usr/lib/locker/$command ]] || fail "$command on PATH is $found"
+  [[ $(readlink "/usr/bin/$command") == ../lib/locker/$command ]] || fail "/usr/bin/$command does not link to /usr/lib/locker"
+done
 [[ $(cat /usr/lib/locker/packaged) == "$kind" ]] || fail 'the marker does not name this kind of package'
 for program in locker locker-desktop locker-project locker-images locker-runtime-v1; do
   [[ -f /usr/lib/locker/$program && -x /usr/lib/locker/$program ]] || fail "no program $program"
@@ -141,6 +144,8 @@ case $kind in
   rpm) if rpm -q "$package"; then fail 'rpm still knows the package'; fi ;;
   pacman) if pacman -Q "$package" 2> /dev/null; then fail 'pacman still knows the package'; fi ;;
 esac
+# The shell remembers where it found a command it ran, so make it look again.
+hash -r
 if command -v locker || command -v locker-desktop; then fail 'a command is still on PATH'; fi
 # Folders such as /usr/bin stay. Each file and link of the package has to be gone.
 while IFS= read -r path; do
