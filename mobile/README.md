@@ -81,8 +81,13 @@ not appear in it.
 `scripts/ci/screenshots.sh FOLDER` takes the App Store screenshots from the demo
 machine: five screens on the largest iPhone simulator and the same five on the
 largest iPad. It needs a Mac with Xcode. The `Locker Remote` workflow runs it
-when the workflow is started by hand (Actions, Locker Remote, Run workflow) and
-keeps the pictures in that run's `locker-remote-app-store-screenshots` artifact.
+when the workflow is started by hand with **Take the App Store screenshots**
+ticked (Actions, Locker Remote, Run workflow), and keeps the pictures in that
+run's `locker-remote-app-store-screenshots` artifact. From a terminal:
+
+```sh
+gh workflow run mobile.yml -f screenshots=true
+```
 
 The script starts the iOS app with two arguments that only a build for the
 simulator reads:

@@ -20,7 +20,15 @@ on:
       - scripts/ci/testflight.sh
       - Cargo.toml
       - .github/workflows/mobile.yml
+  # Started by hand, this builds the apps as a pull request does. With the box
+  # ticked it takes the App Store screenshots instead, so either way a run asks
+  # GitHub for one Mac.
   workflow_dispatch:
+    inputs:
+      screenshots:
+        description: Take the App Store screenshots and skip the builds
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -28,6 +36,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   core:
+    if: github.event_name != 'workflow_dispatch' || !inputs.screenshots
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -38,6 +47,7 @@ jobs:
   # The same core against a real Locker install over real OpenSSH. The runner is
   # thrown away afterwards, so the script may open password sign-in on it.
   real:
+    if: github.event_name != 'workflow_dispatch' || !inputs.screenshots
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -50,6 +60,7 @@ jobs:
           bash scripts/ci/test-remote.sh
 
   android:
+    if: github.event_name != 'workflow_dispatch' || !inputs.screenshots
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -73,6 +84,7 @@ jobs:
           retention-days: 7
 
   ios:
+    if: github.event_name != 'workflow_dispatch' || !inputs.screenshots
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -99,11 +111,11 @@ jobs:
         run: bash scripts/ci/testflight.sh archive
 
   # The App Store screenshots, taken from the demo machine on an iPhone and an iPad
-  # simulator. Only a run started by hand takes them (Actions, Locker Remote, Run
-  # workflow), so a pull request never waits for a second Mac. The pictures are in
-  # the run's locker-remote-app-store-screenshots artifact.
+  # simulator. Only a run started by hand with the box ticked takes them (Actions,
+  # Locker Remote, Run workflow), so a pull request never waits for a second Mac.
+  # The pictures are in the run's locker-remote-app-store-screenshots artifact.
   screenshots:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.screenshots
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
