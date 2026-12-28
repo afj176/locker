@@ -79,10 +79,31 @@ not appear in it.
 ### Pictures for the App Store
 
 `scripts/ci/screenshots.sh FOLDER` takes the App Store screenshots from the demo
-machine: five screens on the largest iPhone simulator and the same five on the
-largest iPad. It needs a Mac with Xcode. The `Locker Remote` workflow runs it
-when the workflow is started by hand (Actions, Locker Remote, Run workflow) and
-keeps the pictures in that run's `locker-remote-app-store-screenshots` artifact.
+machine: the same five screens on three simulators. It needs a Mac with Xcode.
+The `Locker Remote` workflow runs it when the workflow is started by hand with
+**Take the App Store screenshots** ticked (Actions, Locker Remote, Run
+workflow), and keeps the pictures in that run's
+`locker-remote-app-store-screenshots` artifact. From a terminal:
+
+```sh
+gh workflow run mobile.yml -f screenshots=true
+```
+
+Each set goes to one place on the app's page in App Store Connect:
+
+| Files | Simulator | Size | Where it goes |
+| --- | --- | --- | --- |
+| `iphone63-*.png` | a 6.3-inch iPhone | 1206x2622 | the iPhone pictures App Store Connect requires |
+| `iphone69-*.png` | a 6.9-inch iPhone | 1320x2868 | the optional pictures for a large iPhone |
+| `ipad13-*.png` | a 13-inch iPad | 2064x2752 | the iPad pictures |
+
+App Store Connect refuses a picture of another set's size: in December 2026 it
+answered a 1320x2868 picture among the required ones with "File dimensions are
+invalid". The script checks every picture against the sizes its place takes.
+
+Every iPad picture has a small grey arc in its bottom right corner. iPadOS 26
+draws it there over every app, as the handle that resizes the app's window. It
+is not a fault of the app or of the script.
 
 The script starts the iOS app with two arguments that only a build for the
 simulator reads:
@@ -251,8 +272,8 @@ Not checked yet:
   in-process stand-in machine.
 - Neither app has run on a physical phone.
 - Nobody has tapped through the demo machine in the iOS app. It has been seen
-  there only in the pictures `scripts/ci/screenshots.sh` takes on an iPhone and
-  an iPad simulator: the list of machines, the check of the host key, a
+  there only in the pictures `scripts/ci/screenshots.sh` takes on iPhone and
+  iPad simulators: the list of machines, the check of the host key, a
   machine's services, one service's details and its log.
 
 The `Publish to stores` workflow builds the signed uploads for Google Play and
