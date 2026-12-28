@@ -259,6 +259,11 @@ Not checked yet:
   there only in the pictures `scripts/ci/screenshots.sh` takes on an iPhone and
   an iPad simulator: the list of machines, the check of the host key, a
   machine's services, one service's details and its log.
+- **The iOS log screen hides its own title.** In those pictures, on iOS 26.5,
+  the log's dark background runs up under the navigation bar and the status
+  bar, so the service's name, the refresh button and the clock are dark on
+  dark. The demo with its DEMO note above the log does not show it. A real
+  machine's log does. Not fixed yet.
 
 The `Publish to stores` workflow builds the signed uploads for Google Play and
 TestFlight after each Locker release, numbered from the Locker version. It is
