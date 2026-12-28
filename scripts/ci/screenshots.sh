@@ -45,10 +45,11 @@ app="$work/build/Build/Products/Debug-iphonesimulator/Locker Remote.app"
 [[ -d "$app" ]] || fail 'The build left no app for the simulator'
 
 # Make a simulator of the newest device of a kind that an installed iOS runs, and
-# print its identifier. simctl lists the kinds oldest first, as "Name (identifier)".
+# print its identifier. simctl lists each kind as "Name (identifier)", in an order
+# that differs between Xcode versions, so the names are sorted here: 17 before 16.
 make() {
     local kind
-    for kind in $(xcrun simctl list devicetypes | grep -E "^$1 " | sed -E 's/.*\(([^()]+)\)[[:space:]]*$/\1/' | tail -r); do
+    for kind in $(xcrun simctl list devicetypes | grep -E "^$1 " | sort -rV | sed -E 's/.*\(([^()]+)\)[[:space:]]*$/\1/'); do
         if xcrun simctl create 'Locker Remote screenshots' "$kind" 2> /dev/null; then return; fi
     done
     return 1
@@ -58,23 +59,25 @@ make() {
 # $1 names the files, $2 is the simulator and $3 the sizes the App Store takes.
 shoot() {
     local kind=$1 device=$2 sizes=$3 bars='' n=0 screen file data waited size
-    xcrun simctl bootstatus "$device" -b
+    # A simulator's first start takes minutes, and reports on itself every second.
+    xcrun simctl bootstatus "$device" -b > /dev/null
     # The status bar Apple shows: 9:41, full signal and a full battery.
     if [[ $kind == iphone ]]; then bars='--cellularMode active --cellularBars 4'; fi
     # shellcheck disable=SC2086 # $bars is two options or none.
     xcrun simctl status_bar "$device" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 \
-        $bars --batteryState charged --batteryLevel 100
+        $bars --batteryState discharging --batteryLevel 100
     xcrun simctl install "$device" "$app"
     for screen in $screens; do
         n=$((n + 1))
         file="$out/$kind-$n-$screen.png"
         xcrun simctl terminate "$device" "$bundle" > /dev/null 2>&1 || true
         xcrun simctl launch "$device" "$bundle" -demo "$screen" -as "$name" > /dev/null
-        # The app leaves this file once the screen it was asked for is showing.
+        # The app leaves this file once the screen it was asked for is showing. The
+        # first start on a new simulator can take two minutes.
         data=$(xcrun simctl get_app_container "$device" "$bundle" data)
         waited=0
         until [[ -e "$data/tmp/staged-$screen" ]]; do
-            if ((waited >= 120)); then
+            if ((waited >= 300)); then
                 xcrun simctl io "$device" screenshot --type=png "$out/failed-$kind-$screen.png" || true
                 fail "The app did not reach its $screen screen on the $kind simulator"
             fi
