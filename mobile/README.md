@@ -28,6 +28,8 @@ SwiftUI. They share one Rust library for everything that is not a screen.
 - Lists projects and services with state and memory, starts, stops and restarts
   a service, and shows its log.
 - Refuses to act on a service that changed since the list was loaded.
+- Opens [a demo machine](#the-demo-machine) built into the app, for looking
+  around without a server.
 
 It does not do these yet:
 
@@ -51,6 +53,28 @@ The device key and the saved machines live in the app's private storage. On
 Android the app opts out of cloud backup and device transfer. On iOS the folder
 is excluded from iCloud and computer backups. Moving the key into the Android
 Keystore and the iOS Keychain is still to do.
+
+## The demo machine
+
+On the add screen, **Try the demo** enters a sample machine and goes on as for a
+real one: compare its key, save it, open it. The stores' reviewers use it, and
+so can anyone who has no machine that runs Locker yet.
+
+The core answers for it. A machine saved at `demo.invalid` never reaches the
+network: `core/src/ssh.rs` hands its command lines to `core/src/demo.rs`, which
+replies as the real `locker` command does, from sample data held in memory.
+Everything above that line is the code a real machine goes through, from the
+checks before a write to the screens.
+
+The sample has three projects and nine services. One service is unhealthy, to
+restart, and one is stopped, to start. Starting, stopping and restarting change
+the sample data and its logs. It all starts over when the app does, and when
+the demo is added again.
+
+The only thing stored for it is its entry among the saved machines. Every
+screen that shows it carries a DEMO label. It lets every device in, so the
+"Trust this phone" step and the screens for a machine that cannot be reached do
+not appear in it.
 
 ## Clusters
 
@@ -144,6 +168,10 @@ machine with Locker installed, then drive the whole path: first contact, a
 rejected key, trusting the device with a password, listing, stopping and
 starting a service, logs, a changed host key, and a machine without Locker.
 
+`tests/demo.rs` takes the demo machine through the same calls with nothing
+listening, and checks that its sample data is never written to the app's
+folder.
+
 `tests/real.rs` runs the same path against a real machine and is skipped by
 default. It only reads unless you name a service to restart:
 
@@ -183,6 +211,10 @@ Checked:
   was linked in, add, compare, trust, list, restart, stop and start were run
   again.
 - The Android native libraries are aligned for 16 KB pages.
+- The demo machine was walked through in the Android app on an Android 15
+  emulator: Try the demo, save, the list, a log, restart, start, stop and
+  forget. Android counted no network traffic for the app, and the app's folder
+  held only the saved machine and the device key.
 
 Not checked yet:
 
@@ -198,6 +230,8 @@ Not checked yet:
   stand-in for the `locker` command, and the apps themselves have only met the
   in-process stand-in machine.
 - Neither app has run on a physical phone.
+- The demo machine has not been looked at in the iOS app. The `Locker Remote`
+  workflow builds its screens, and nothing more.
 
 The `Publish to stores` workflow builds the signed uploads for Google Play and
 TestFlight after each Locker release, numbered from the Locker version. It is

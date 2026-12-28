@@ -17,6 +17,7 @@ import wiki.locker.remote.core.Listing
 import wiki.locker.remote.core.Remote
 import wiki.locker.remote.core.Service
 import wiki.locker.remote.core.Trouble
+import wiki.locker.remote.core.demoMachine
 import java.io.File
 import wiki.locker.remote.core.Log as ServiceLog
 import wiki.locker.remote.core.Inventory as MachineView
@@ -100,6 +101,25 @@ class RemoteModel(app: Application) : AndroidViewModel(app) {
         if (stack.size <= 1) return false
         stack.removeAt(stack.lastIndex)
         return true
+    }
+
+    /** Whether this saved machine is the sample one inside the app. Its screens say so. */
+    fun demo(index: Int) = listing?.machines?.getOrNull(index)?.demo == true
+
+    /**
+     * Enter the sample machine the core carries, then check and save it as any other.
+     * The core answers for it from sample data and connects to nothing.
+     */
+    fun tryDemo() {
+        if (working) return
+        viewModelScope.launch {
+            ask { demoMachine() }
+                .onSuccess {
+                    draft = Draft(it.name, it.address, it.port.toString(), it.user)
+                    probe()
+                }
+                .onFailure(::tell)
+        }
     }
 
     /** Ask the machine for its host key, so its owner can compare it before saving. */

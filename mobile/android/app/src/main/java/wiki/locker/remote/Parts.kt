@@ -143,6 +143,29 @@ fun Warn(text: String, modifier: Modifier = Modifier) {
     )
 }
 
+/** Marks the sample machine the app carries, wherever it is named. */
+@Composable
+fun DemoTag(modifier: Modifier = Modifier) {
+    Text(
+        "DEMO", modifier.background(Paint.mint, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
+        style = Type.caps.copy(fontSize = 11.sp, lineHeight = 16.sp, color = Paint.ink), maxLines = 1,
+    )
+}
+
+/** Says that what is shown is sample data. Every screen of the demo machine carries one. */
+@Composable
+fun DemoNote(text: String, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        modifier.fillMaxWidth().background(Paint.mint.copy(alpha = .22f), shape).border(1.5.dp, Paint.mint, shape)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
+    ) {
+        DemoTag()
+        Text(text, style = Type.small.copy(color = Paint.ink))
+    }
+}
+
 fun size(bytes: ULong?): String = when {
     bytes == null -> "–"
     bytes < 1048576u -> "${(bytes.toDouble() / 1024).toInt()} KB"

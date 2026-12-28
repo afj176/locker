@@ -1,6 +1,10 @@
 //! One SSH session per operation. A phone has no OpenSSH configuration, so each
 //! machine pins the exact host key its owner approved, and the app signs in
 //! with a key that never leaves the device.
+//!
+//! A session with the demo machine is the one exception: it runs the same
+//! command lines against sample data inside the app, with no connection.
+use crate::demo;
 use anyhow::{Context, Result, anyhow, ensure};
 use russh::{
     ChannelMsg, Disconnect, client,
@@ -11,7 +15,7 @@ use russh::{
 };
 use std::{
     fmt,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
 use tokio::time::timeout;
@@ -165,6 +169,11 @@ async fn dial(
     port: u16,
     expected: Option<PublicKey>,
 ) -> (Result<client::Handle<Check>, Failure>, Option<PublicKey>) {
+    // The demo machine is answered inside the app. Its name is never looked up.
+    if demo::is(address) {
+        let nowhere = "The demo machine is not on a network.".into();
+        return (Err(Failure::Unreachable(nowhere)), None);
+    }
     let seen = Arc::new(Mutex::new(None));
     let check = Check {
         expected,
@@ -193,7 +202,65 @@ pub async fn probe(address: &str, port: u16) -> Result<PublicKey> {
     }
 }
 
-pub struct Session(client::Handle<Check>);
+pub struct Session(Link);
+
+enum Link {
+    Ssh(client::Handle<Check>),
+    /// The sample machine inside the app. Nothing is connected.
+    Demo(Arc<Mutex<demo::Machine>>),
+}
+
+/// Run one command and collect what it printed and how it ended.
+async fn run(
+    handle: &mut client::Handle<Check>,
+    command: &str,
+    body: &[u8],
+    seconds: u64,
+) -> Result<(Vec<u8>, Vec<u8>, Option<u32>)> {
+    let run = async {
+        let mut channel = handle.channel_open_session().await?;
+        channel.exec(true, command).await?;
+        if !body.is_empty() {
+            channel.data(body).await?;
+        }
+        channel.eof().await?;
+        let (mut out, mut err, mut code) = (Vec::new(), Vec::new(), None);
+        while let Some(message) = channel.wait().await {
+            match message {
+                ChannelMsg::Data { data } => {
+                    out.extend_from_slice(&data);
+                    ensure!(out.len() <= OUTPUT, "Remote response too large");
+                }
+                ChannelMsg::ExtendedData { data, .. } if err.len() < ERRORS => {
+                    err.extend_from_slice(&data)
+                }
+                ChannelMsg::ExitStatus { exit_status } => code = Some(exit_status),
+                _ => {}
+            }
+        }
+        Ok((out, err, code))
+    };
+    timeout(Duration::from_secs(seconds), run)
+        .await
+        .map_err(|_| anyhow!("SSH timed out. Check the remote state before retrying."))?
+}
+
+/// What a finished command means: its output, or why it failed.
+fn outcome(out: Vec<u8>, err: &[u8], code: Option<u32>) -> Result<Vec<u8>> {
+    if code == Some(127) {
+        return Err(Failure::Missing.into());
+    }
+    ensure!(
+        code == Some(0),
+        "The machine reported a problem. {}",
+        String::from_utf8_lossy(err)
+            .trim()
+            .chars()
+            .take(700)
+            .collect::<String>()
+    );
+    Ok(out)
+}
 
 impl Session {
     pub async fn open(target: &Target<'_>, login: Login<'_>) -> Result<Self> {
@@ -223,49 +290,14 @@ impl Session {
             let _ = handle.disconnect(Disconnect::ByApplication, "", "en").await;
             return Err(denied.into());
         }
-        Ok(Self(handle))
+        Ok(Self(Link::Ssh(handle)))
     }
 
-    async fn exec(&mut self, command: &str, body: &[u8], seconds: u64) -> Result<Vec<u8>> {
-        let run = async {
-            let mut channel = self.0.channel_open_session().await?;
-            channel.exec(true, command).await?;
-            if !body.is_empty() {
-                channel.data(body).await?;
-            }
-            channel.eof().await?;
-            let (mut out, mut err, mut code) = (Vec::new(), Vec::new(), None);
-            while let Some(message) = channel.wait().await {
-                match message {
-                    ChannelMsg::Data { data } => {
-                        out.extend_from_slice(&data);
-                        ensure!(out.len() <= OUTPUT, "Remote response too large");
-                    }
-                    ChannelMsg::ExtendedData { data, .. } if err.len() < ERRORS => {
-                        err.extend_from_slice(&data)
-                    }
-                    ChannelMsg::ExitStatus { exit_status } => code = Some(exit_status),
-                    _ => {}
-                }
-            }
-            Ok((out, err, code))
-        };
-        let (out, err, code) = timeout(Duration::from_secs(seconds), run)
-            .await
-            .map_err(|_| anyhow!("SSH timed out. Check the remote state before retrying."))??;
-        if code == Some(127) {
-            return Err(Failure::Missing.into());
-        }
-        ensure!(
-            code == Some(0),
-            "The machine reported a problem. {}",
-            String::from_utf8_lossy(&err)
-                .trim()
-                .chars()
-                .take(700)
-                .collect::<String>()
-        );
-        Ok(out)
+    /// The demo machine in place of a connection. It answers after a moment,
+    /// as a machine across a network would, so the waiting screens show too.
+    pub async fn demo(machine: Arc<Mutex<demo::Machine>>) -> Self {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        Self(Link::Demo(machine))
     }
 
     /// Run the remote Locker command line with fixed, validated operands.
@@ -285,7 +317,15 @@ impl Session {
             command.push(' ');
             command.push_str(token);
         }
-        self.exec(&command, body, seconds).await
+        let (out, err, code) = match &mut self.0 {
+            Link::Ssh(handle) => run(handle, &command, body, seconds).await?,
+            Link::Demo(machine) => {
+                let mut machine = machine.lock().unwrap_or_else(PoisonError::into_inner);
+                let (out, err, code) = machine.locker(args);
+                (out, err.into_bytes(), Some(code))
+            }
+        };
+        outcome(out, &err, code)
     }
 
     /// Let this device's key sign in from now on. Used once, after a password login.
@@ -295,10 +335,17 @@ impl Session {
             !line.contains(['\n', '\r']) && line.len() <= 1024,
             "Unexpected device key"
         );
-        self.exec(AUTHORIZE, line.as_bytes(), 12).await.map(drop)
+        // The demo machine has no accounts. It lets every device in.
+        let Link::Ssh(handle) = &mut self.0 else {
+            return Ok(());
+        };
+        let (out, err, code) = run(handle, AUTHORIZE, line.as_bytes(), 12).await?;
+        outcome(out, &err, code).map(drop)
     }
 
     pub async fn close(self) {
-        let _ = self.0.disconnect(Disconnect::ByApplication, "", "en").await;
+        if let Link::Ssh(handle) = self.0 {
+            let _ = handle.disconnect(Disconnect::ByApplication, "", "en").await;
+        }
     }
 }

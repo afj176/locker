@@ -106,6 +106,27 @@ final class RemoteModel: ObservableObject {
         path.append(.add)
     }
 
+    /// Whether this saved machine is the sample one inside the app. Its screens say so.
+    func demo(_ index: Int) -> Bool {
+        guard let machines = listing?.machines, machines.indices.contains(index) else { return false }
+        return machines[index].demo
+    }
+
+    /// Enter the sample machine the core carries, then check and save it as any other.
+    /// The core answers for it from sample data and connects to nothing.
+    func tryDemo() {
+        guard !working else { return }
+        Task {
+            switch await core.ask({ _ in demoMachine() }) {
+            case let .success(sample):
+                draft = Draft(name: sample.name, address: sample.address, port: String(sample.port), user: sample.user)
+                probe()
+            case let .failure(trouble):
+                tell(trouble.reason)
+            }
+        }
+    }
+
     /// Ask the machine for its host key, so its owner can compare it before saving.
     func probe() {
         let entered = draft
