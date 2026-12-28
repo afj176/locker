@@ -28,7 +28,11 @@ try {
         $release.expires -le [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) {throw 'Invalid Desktop release'}
     # Before native Mac packages, the manifest held five installers plus optional nodes.
     $native=[version]$release.version -gt [version]'0.2.16'
-    $count=if ($native) {7} else {5}
+    # Releases through 0.2.22 have no Linux packages. A release has all four or
+    # none of them, and the publisher refuses a new one that has none.
+    $packages=@($release.files.Keys | Where-Object {$_ -cmatch '^locker-desktop-linux-(x86_64|aarch64)\.(deb|rpm)$'})
+    if ($packages.Count -notin 0,4 -or ($packages.Count -and !$native)) {throw 'Unexpected Linux packages'}
+    $count=$(if ($native) {7} else {5})+$packages.Count
     $bound=$release.files.Count -eq ($count+2)
     if (!$bound -and ($release.files.Count -ne 5 -or [version]$release.version -gt [version]'0.2.9')) {throw 'Unexpected release file count'}
     $sums=Get-Content -LiteralPath "$Directory\SHA256SUMS-desktop"
@@ -36,7 +40,8 @@ try {
     foreach ($name in $release.files.Keys) {
         if ($bound -and $name -cin @("locker-node-$($release.version)-linux-x86_64.tgz","locker-node-$($release.version)-linux-aarch64.tgz")) {continue}
         if ($name -cnotmatch '^locker-desktop-(windows-x86_64\.exe|(linux|macos)-(x86_64|aarch64)\.run)$' -and
-            !($native -and $name -cmatch '^locker-desktop-macos-(x86_64|aarch64)\.pkg$')) {throw 'Unexpected installer name'}
+            !($native -and $name -cmatch '^locker-desktop-macos-(x86_64|aarch64)\.pkg$') -and
+            $name -cnotin $packages) {throw 'Unexpected installer name'}
         $data=[IO.File]::ReadAllBytes("$Directory\$name")
         $info=$release.files[$name]
         $hash=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($data)).ToLowerInvariant()

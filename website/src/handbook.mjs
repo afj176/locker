@@ -41,6 +41,13 @@ page(0, 'desktop','Locker Desktop','Get Locker Desktop',
   <p>Ubuntu lets only programs with an AppArmor profile make user namespaces, and Locker runs containers in them. The installer stops at its isolation check and prints one command that ends in <code>locker apparmor | sudo sh</code>. Run that command once for your account, then run the installer again. If Locker is already installed, for example after you upgrade Ubuntu, use the short form.</p>
   ${snippet('locker apparmor | sudo sh')}
   <p>The first half prints a short script. Run it alone to read it first. As root, the script writes one profile for the Locker programs in your home folder to <code>/etc/apparmor.d</code> and loads it. The profile covers each release you install there, so updates keep working. The script’s own comments say how to undo it.</p>
+  <h2 id="packages">Debian, Ubuntu and Fedora packages</h2>
+  <p>To install Locker Desktop for every account on a machine, use a package instead of the <code>.run</code> file. Download the one for your system: Debian and Ubuntu <a href="${repo}/releases/download/v${desktopVersion}/locker-desktop-linux-x86_64.deb">x64</a> or <a href="${repo}/releases/download/v${desktopVersion}/locker-desktop-linux-aarch64.deb">ARM64</a>, Fedora <a href="${repo}/releases/download/v${desktopVersion}/locker-desktop-linux-x86_64.rpm">x64</a> or <a href="${repo}/releases/download/v${desktopVersion}/locker-desktop-linux-aarch64.rpm">ARM64</a>. Then install it from your downloads folder.</p>
+  ${snippet('sudo apt install ./locker-desktop-linux-x86_64.deb')}
+  ${snippet('sudo dnf install ./locker-desktop-linux-x86_64.rpm')}
+  <p>The package manager adds GTK 3 and WebKitGTK 4.1. The programs go to <code>/usr/lib/locker</code>, with <code>locker</code> and <code>locker-desktop</code> on the PATH and Locker Desktop in the application menu. Projects, images and volumes stay in each account’s home folder. On Ubuntu 24.04 and later the <code>.deb</code> installs Locker’s AppArmor profile itself.</p>
+  <p>The package manager owns this copy. <strong>Settings</strong> says so, and <code>locker update</code> and <code>locker uninstall</code> change nothing. The packages are not in a repository yet: to update, install the package of a newer release the same way. To remove Locker, run <code>sudo apt remove locker-desktop</code> or <code>sudo dnf remove locker-desktop</code>. Your projects and volumes stay.</p>
+  <p>If you installed the <code>.run</code> file before, run <code>locker uninstall</code> first. That copy sits in your home folder and comes first on the PATH.</p>
   <h2 id="verify">Verify a download</h2>
   <p>Windows lists the publisher under <strong>Properties → Digital Signatures</strong>. On a Mac, run <code>pkgutil --check-signature</code> followed by the path of the <code>.pkg</code>.</p>
   <p>Each download also has a Locker signature in a <code>.sig</code> file beside it in the release. To check it yourself, use a checkout of the Locker repository at the matching release, Python 3.11 or later and OpenSSL. Set <code>file</code> to the download and keep its <code>.sig</code> in the same directory. Expect <code>Verified OK</code>. The same check works for the Linux node archives.</p>
@@ -98,7 +105,8 @@ openssl dgst -sha256 -verify locker-public.pem -signature "$file.sig" \\
   <p><strong>Networks</strong> shows members, addresses and aliases. Pause a private bridge to test how services handle an interruption. Resume it before applying changes. Older supervisors may need a project restart to report networks.</p>
   <h2>Close, reopen and quit</h2><p>Closing the window keeps Locker in the system tray or Mac menu bar. Select <strong>Open Locker</strong> to restore it. If no tray is available, look for the minimized window. Choose <strong>Quit Locker</strong> in Settings or the tray menu to leave the app. Your projects keep running.</p>
   <h2>Updates</h2><p>Leave <strong>Settings → Daily updates</strong> on to receive signed releases from GitHub. Desktop checks when due on launch or while running in the tray. Use <strong>Update now</strong> for an immediate check. After an upgrade, choose <strong>Quit Locker</strong> and reopen the app to load the new version. Locker removes unused application versions and keeps your workloads and volumes.</p>
-  <p>Prefer the command line? <a href="../installation/">Install the CLI</a>.</p>`,'downloads app macos windows linux tray updates installer system requirements terminal shell file explorer resources graphs logs filters remotes ssh machines operator ubuntu apparmor user namespaces')
+  <p>A copy installed from a <a href="#packages">Linux package</a> has no update settings. Its package manager updates it.</p>
+  <p>Prefer the command line? <a href="../installation/">Install the CLI</a>.</p>`,'downloads app macos windows linux tray updates installer system requirements terminal shell file explorer resources graphs logs filters remotes ssh machines operator ubuntu apparmor user namespaces debian fedora deb rpm apt dnf package')
 page(0, 'installation','Install the CLI','Install the CLI',
   'Already using <a href="../desktop/">Locker Desktop</a>? The CLI is included. For a standalone installation, choose your terminal below.',
   `<h2>Windows PowerShell</h2>
@@ -112,7 +120,8 @@ page(0, 'installation','Install the CLI','Install the CLI',
   <h2>Check the installation</h2>${snippet('locker --version')}
   <p>Next, <a href="../">start your first container</a>.</p>
   <h2>Update or uninstall</h2>${snippet('locker update --check\nlocker update')}
-  <p>Use <code>locker uninstall</code> to remove the installation. Running workloads and named volumes stay in place. To stop a project first, run <code>locker down</code> in its directory.</p>`,'download windows wsl linux macos unix apple setup update uninstall signed terminal command ubuntu apparmor')
+  <p>Use <code>locker uninstall</code> to remove the installation. Running workloads and named volumes stay in place. To stop a project first, run <code>locker down</code> in its directory.</p>
+  <p>A copy from a <a href="../desktop/#packages">Linux package</a> leaves both to its package manager.</p>`,'download windows wsl linux macos unix apple setup update uninstall signed terminal command ubuntu apparmor')
 // Locker Remote. `state` says which ways to get the app exist yet: see `remote` in ui.mjs.
 function remotePage(state = remote) {
   const out = (href, label) => `<a href="${href}">${label}${icon('arrow-up-right')}</a>`

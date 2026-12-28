@@ -1,0 +1,109 @@
+name: Linux packages
+# Installs the Debian, RPM and Arch packages of Locker Desktop on clean
+# systems, runs Locker from each and removes them again. A release build calls
+# this with the packages it made. A pull request that touches the packaging
+# builds its own first. Nothing here signs, publishes or releases.
+on:
+  pull_request:
+    paths:
+      - packaging/aur/**
+      - packaging/linux/**
+      - scripts/aur.py
+      - scripts/check-linux-packages.py
+      - scripts/linux-packages.py
+      - scripts/ci/linux-package-fixture.py
+      - scripts/ci/linux-package-inside.sh
+      - scripts/ci/test-linux-package-apparmor.sh
+      - scripts/ci/test-linux-packages.sh
+      - src/apparmor.rs
+      - src/main.rs
+      - src/release/**
+      - .github/workflows/linux-packages.yml
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+permissions:
+  contents: read
+# A newer push to a pull request replaces its run. A release build keeps its own.
+concurrency:
+  group: linux-packages-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+env:
+  PYTHONUTF8: '1'
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  # A pull request has no release build. The command and the runtime come from
+  # this checkout, the desktop app from a published release.
+  build:
+    if: github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - cpu: x86_64
+            os: ubuntu-24.04
+          - cpu: aarch64
+            os: ubuntu-24.04-arm
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends musl-tools
+          rustup target add ${{ matrix.cpu }}-unknown-linux-musl
+          python3 scripts/ci/linux-package-fixture.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-packages-${{ matrix.cpu }}
+          if-no-files-found: error
+          retention-days: 2
+          path: |
+            target/desktop-dist/*.deb
+            target/desktop-dist/*.rpm
+
+  # One clean container for each distribution. Arch has no official ARM release.
+  install:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result != 'failure' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        cpu: [x86_64, aarch64]
+        image: ['debian:12', 'debian:13', 'ubuntu:22.04', 'ubuntu:24.04', 'fedora:latest', 'archlinux:latest']
+        exclude:
+          - cpu: aarch64
+            image: 'archlinux:latest'
+    runs-on: ${{ matrix.cpu == 'x86_64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - &packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: linux-packages*
+          merge-multiple: true
+          path: target/desktop-dist
+      - run: bash scripts/ci/test-linux-packages.sh '${{ matrix.image }}'
+
+  # Ubuntu 24.04 refuses user namespaces to programs without an AppArmor
+  # profile. The runner is thrown away, so the script may install the package.
+  ubuntu:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result != 'failure' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *packages
+      - run: bash scripts/ci/test-linux-package-apparmor.sh

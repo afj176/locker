@@ -28,6 +28,9 @@ if ($pin.Cloud -ne [bool]$VaultKeyId) {throw 'The signer is not authorized for t
 if ([version]$version -gt [version]'0.2.16') {
     $artifacts+=@('locker-desktop-macos-x86_64.pkg','locker-desktop-macos-aarch64.pkg')
 }
+# Package managers read these. They hold the same programs as the Linux bundles.
+$artifacts+=@('locker-desktop-linux-x86_64.deb','locker-desktop-linux-aarch64.deb',
+              'locker-desktop-linux-x86_64.rpm','locker-desktop-linux-aarch64.rpm')
 $metadata=$pin.Manifest
 if ($pin.Bridge -and !$VaultKeyId) {
     if ($version -cne $pin.Bridge) {throw 'Only the pinned bridge may use the workstation key'}

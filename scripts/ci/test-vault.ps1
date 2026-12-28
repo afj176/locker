@@ -29,10 +29,13 @@ function Invoke-RestMethod {
     @{kid=$fixtureId;value=[Convert]::ToBase64String($sig).TrimEnd('=').Replace('+','-').Replace('/','_')}
 }
 try {
-    foreach ($s in 'ci/trust.ps1','ci/vault.ps1','ci/test-cloud-migration.ps1','sign-desktop.ps1','verify-desktop.ps1','check-desktop.py','check-packages.py','mac_header.py') {
+    foreach ($s in 'ci/trust.ps1','ci/vault.ps1','ci/test-cloud-migration.ps1','sign-desktop.ps1','verify-desktop.ps1','check-desktop.py','check-packages.py','check-linux-packages.py','mac_header.py') {
         Copy-Item -LiteralPath "$source/scripts/$s" -Destination "$work/scripts/$s"
     }
     Copy-Item "$source/packaging/release-public.der" "$work/packaging/"
+    # The package check holds the Linux packages against these files of the checkout.
+    Copy-Item -LiteralPath "$source/packaging/linux" -Destination "$work/packaging/linux" -Recurse
+    Copy-Item -LiteralPath "$source/LICENSE" -Destination "$work/LICENSE"
     @{bridge='0.0.1';public_der=[Convert]::ToBase64String($testKey.ExportRSAPublicKey())} |
         ConvertTo-Json -Compress | Set-Content "$work/packaging/desktop-trust.json"
     . "$work/scripts/ci/vault.ps1"
@@ -51,7 +54,7 @@ try {
     if ($ledger.count -ne 8) {throw 'Expected seven inert file proofs and one expired envelope'}
     $ledger.count=0
     # Mirror only the release inputs expected by the privileged signer.
-    foreach ($name in 'desktop-dist/*.exe','desktop-dist/*.run','desktop-stage/locker-desktop.exe',
+    foreach ($name in 'desktop-dist/*.exe','desktop-dist/*.run','desktop-dist/*.deb','desktop-dist/*.rpm','desktop-stage/locker-desktop.exe',
         'x86_64-pc-windows-msvc/release/locker.exe','package/*/linux.tgz','package/x86_64/windows.tgz',
         'dist/locker-linux-*.run','desktop-licenses.txt') {
         foreach ($f in Get-ChildItem -Path "$source/target/$name" -File) {
@@ -76,7 +79,8 @@ try {
     $activeKey=$testKey
     & "$work/scripts/sign-desktop.ps1" -ExpectedVersion $Version -VaultKeyId $fixtureId
     $result="$work/target/desktop-channel/download/v$Version"
-    if ($ledger.count -ne 11 -or !(Test-Path "$result/locker-desktop-v2.json") -or
+    # One refused signature, then eleven installers, two node archives and the manifest.
+    if ($ledger.count -ne 15 -or !(Test-Path "$result/locker-desktop-v2.json") -or
         (Test-Path "$result/locker-desktop-release.json")) {throw 'Unexpected signing operations or feed'}
     & "$work/scripts/verify-desktop.ps1" -Directory $result -IncludeNodes
     $pkg="$result/locker-desktop-macos-aarch64.pkg"

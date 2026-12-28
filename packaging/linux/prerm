@@ -1,0 +1,11 @@
+#!/bin/sh
+# Take back the profile that postinst installed, while its file can still name
+# it to the kernel. An upgrade keeps it: postinst replaces it.
+set -e
+profile=/etc/apparmor.d/locker
+if [ "$1" = remove ] && [ -f "$profile" ]; then
+    if command -v apparmor_parser > /dev/null 2>&1; then
+        apparmor_parser --remove "$profile" > /dev/null 2>&1 || :
+    fi
+    rm -f "$profile" /var/cache/apparmor/*/locker
+fi

@@ -200,6 +200,8 @@ jobs:
             target/desktop-dist/*.pkg
             target/desktop-dist/*.run
             target/desktop-dist/*.exe
+            target/desktop-dist/*.deb
+            target/desktop-dist/*.rpm
             target/desktop-stage/locker-desktop.exe
             target/x86_64-pc-windows-msvc/release/locker.exe
             target/package/*/linux.tgz

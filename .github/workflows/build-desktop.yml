@@ -148,7 +148,7 @@ jobs:
           ./scripts/package.ps1 -BundleStage Finish
           ./scripts/package-desktop.ps1 -ReuseRuntime
           python scripts/ci/check-pins.py
-      - name: Test all nine artifacts with an ephemeral offline signing fixture
+      - name: Test all thirteen artifacts with an ephemeral offline signing fixture
         run: ./scripts/ci/test-vault.ps1 -Version $env:VERSION
       - uses: *upload
         with:
@@ -181,6 +181,22 @@ jobs:
             target/desktop-dist/*.run
             target/desktop-dist/*.exe
             target/package/*/linux.tgz
+      - uses: *upload
+        with:
+          name: linux-packages
+          if-no-files-found: error
+          retention-days: 2
+          path: |
+            target/desktop-dist/*.deb
+            target/desktop-dist/*.rpm
+
+  # Installs the Debian, RPM and Arch packages on clean systems, runs Locker
+  # from each and removes them again.
+  linux-packages:
+    needs: [plan, package]
+    uses: ./.github/workflows/linux-packages.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
 
   # Microsoft's package checks for the Store, on clean machines old and new.
   # Windows Server 2022 opens a console for a program that has none, as Windows

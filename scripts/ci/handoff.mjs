@@ -8,8 +8,8 @@ export function files(kind, version) {
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error('Missing release version')
   const cpus = ['x86_64', 'aarch64']
   const mac = cpus.flatMap(cpu => ['run', 'pkg'].map(ext => 'locker-desktop-macos-'+cpu+'.'+ext))
-  const installers = ['locker-desktop-windows-x86_64.exe',
-    ...cpus.map(cpu => 'locker-desktop-linux-'+cpu+'.run'), ...mac]
+  const linux = cpus.flatMap(cpu => ['run', 'deb', 'rpm'].map(ext => 'locker-desktop-linux-'+cpu+'.'+ext))
+  const installers = ['locker-desktop-windows-x86_64.exe', ...linux, ...mac]
   if (kind === 'mac') return mac
   if (kind === 'installers') return [
     ...installers.map(name => 'desktop-dist/'+name), 'desktop-stage/locker-desktop.exe',
