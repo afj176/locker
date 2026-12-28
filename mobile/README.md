@@ -101,6 +101,10 @@ App Store Connect refuses a picture of another set's size: in December 2026 it
 answered a 1320x2868 picture among the required ones with "File dimensions are
 invalid". The script checks every picture against the sizes its place takes.
 
+Every iPad picture has a small grey arc in its bottom right corner. iPadOS 26
+draws it there over every app, as the handle that resizes the app's window. It
+is not a fault of the app or of the script.
+
 The script starts the iOS app with two arguments that only a build for the
 simulator reads:
 
