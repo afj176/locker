@@ -38,12 +38,14 @@ const INSPECT: &str = include_str!("../../../crates/runtime/src/project/inspect.
 /// The supervisor that answers for one running project.
 const SUPERVISOR: &str = include_str!("../../../crates/runtime/src/project/services.rs");
 const INSTALLER: &str = include_str!("../../../packaging/install.sh");
+/// What the `.deb` and `.rpm` packages hold. The Arch package repacks the `.deb`.
+const PACKAGES: &str = include_str!("../../../scripts/linux-packages.py");
 const DESKTOP: &str = include_str!("../../../desktop/src/ssh.rs");
 const BINDINGS: &str = include_str!("../../ffi/src/lib.rs");
 
 /// What Locker Desktop runs over OpenSSH before the operands. The phone must
 /// send the same text.
-const LAUNCHER: &str = r#"unset LOCKER_FLEET_IDENTITY; bin="$HOME/.locker/engine/current/locker"; if [ ! -x "$bin" ]; then bin="$HOME/.local/bin/locker"; fi; LOCKER_NO_UPDATE=1 exec "$bin""#;
+const LAUNCHER: &str = r#"unset LOCKER_FLEET_IDENTITY; bin="$HOME/.locker/engine/current/locker"; if [ ! -x "$bin" ]; then bin="$HOME/.local/bin/locker"; fi; if [ ! -x "$bin" ]; then bin=/usr/bin/locker; fi; LOCKER_NO_UPDATE=1 exec "$bin""#;
 
 fn squeeze(text: &str) -> String {
     text.chars().filter(|c| !c.is_whitespace()).collect()
@@ -165,7 +167,16 @@ fn sources_still_print_what_the_phone_reads() {
         ],
     );
     // Where the launcher looks is where the installer puts the command, and the
-    // installer refuses root.
+    // installer refuses root. Its last place is where a system package puts it.
+    pinned(
+        "scripts/linux-packages.py",
+        PACKAGES,
+        &["Entry('usr/bin/locker', 0o777, link='../lib/locker/locker'),"],
+    );
+    assert!(
+        LAUNCHER.contains(r#"if [ ! -x "$bin" ]; then bin=/usr/bin/locker; fi; "#),
+        "the launcher no longer looks where the packages put the command"
+    );
     pinned(
         "packaging/install.sh",
         INSTALLER,
@@ -425,7 +436,7 @@ impl World {
         };
         if !self.installed {
             // What dash says when `exec` finds no file. Bash also exits 127.
-            let none = "sh: 1: exec: /home/deploy/.local/bin/locker: not found\n";
+            let none = "sh: 1: exec: /usr/bin/locker: not found\n";
             return (String::new(), none.into(), 127);
         }
         let refused = |error: &str| (String::new(), format!("locker: {error}\n"), 125);

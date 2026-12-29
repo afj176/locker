@@ -17,7 +17,7 @@ SwiftUI. They share one Rust library for everything that is not a screen.
 | `ios/` | The iOS app, `wiki.locker.remote` |
 | `fonts/` | Fredoka, DM Sans and JetBrains Mono with their licences, used by both apps |
 
-## What version 0.1 does
+## What it does
 
 - Saves up to 32 machines by name, address, port and account.
 - Shows the machine's host key fingerprint before saving it, and refuses to
@@ -37,17 +37,27 @@ It does not do these yet:
   under [Clusters](#clusters), but the apps have no binding or screen for it.
 - Terminal, files, deploys, and installing or updating Locker on the machine.
 - Password-only sign-in, other key types, jump hosts, or an SSH agent. The
-  machine must offer an Ed25519 host key and the `curve25519-sha256` key
-  exchange, both OpenSSH defaults since 6.5. A server with only RSA or ECDSA
-  host keys is refused.
+  machine must offer an Ed25519 host key, the `curve25519-sha256` key exchange
+  and the `chacha20-poly1305@openssh.com` cipher, all OpenSSH defaults since
+  6.5. A server with only RSA or ECDSA host keys, or one whose `Ciphers`
+  setting leaves that cipher out, is refused.
 
 ## How the phone talks to a machine
 
 The app opens an SSH session with [russh](https://crates.io/crates/russh) and
 runs the same commands Locker Desktop runs for a host profile, such as
-`locker local list` and `locker service stop web -p shop`. Nothing runs on the
-machine besides OpenSSH and Locker, and no service sits between the phone and
-the machine.
+`locker local list` and `locker service stop web -p shop`. Nothing needs
+installing on the machine besides OpenSSH and Locker. Each command goes through
+one line of shell that finds and starts `locker`, and a password sign-in runs
+one more line, once, that adds the phone's key to `~/.ssh/authorized_keys`. No
+service sits between the phone and the machine.
+
+On the machine the app runs the first `locker` it finds in three places:
+`~/.locker/engine/current/locker`, where Locker Desktop's remote install puts
+it, `~/.local/bin/locker`, where the `.run` installer puts it, and
+`/usr/bin/locker`, where the `.deb` and `.rpm` packages put it. Locker Desktop
+looks in the same places, in the same order. A machine with none of them is
+reported as having no Locker for the account.
 
 The device key and the saved machines live in the app's private storage. On
 Android the app opts out of cloud backup and device transfer. On iOS the folder
@@ -79,10 +89,11 @@ not appear in it.
 ### Pictures for the App Store
 
 `scripts/ci/screenshots.sh FOLDER` takes the App Store screenshots from the demo
-machine: the same five screens on three simulators. It needs a Mac with Xcode.
-The `Locker Remote` workflow runs it when the workflow is started by hand with
-**Take the App Store screenshots** ticked (Actions, Locker Remote, Run
-workflow), and keeps the pictures in that run's
+machine: the same five screens on three simulators. It needs a Mac with Xcode,
+and the core built first with `pwsh mobile/build-core.ps1 -Ios`. The
+`Locker Remote` workflow runs it when the workflow is started by hand with
+**Take the App Store screenshots and skip the builds** ticked (Actions, Locker
+Remote, Run workflow), and keeps the pictures in that run's
 `locker-remote-app-store-screenshots` artifact. From a terminal:
 
 ```sh
@@ -93,9 +104,9 @@ Each set goes to one place on the app's page in App Store Connect:
 
 | Files | Simulator | Size | Where it goes |
 | --- | --- | --- | --- |
-| `iphone63-*.png` | a 6.3-inch iPhone | 1206x2622 | the iPhone pictures App Store Connect requires |
-| `iphone69-*.png` | a 6.9-inch iPhone | 1320x2868 | the optional pictures for a large iPhone |
-| `ipad13-*.png` | a 13-inch iPad | 2064x2752 | the iPad pictures |
+| `iphone63-*.png` | the newest iPhone Pro installed, or else the newest iPhone | 1206x2622 or 1179x2556 | the iPhone pictures App Store Connect requires |
+| `iphone69-*.png` | the newest iPhone Pro Max installed | 1320x2868 or 1290x2796 | the optional pictures for a large iPhone |
+| `ipad13-*.png` | a 13-inch iPad Pro or iPad Air | 2064x2752 or 2048x2732 | the iPad pictures |
 
 App Store Connect refuses a picture of another set's size: in December 2026 it
 answered a 1320x2868 picture among the required ones with "File dimensions are
@@ -112,10 +123,12 @@ simulator reads:
 xcrun simctl launch booted wiki.locker.remote -demo machine -as "Build box"
 ```
 
-`-demo SCREEN` opens the sample machine at `machines`, `add`, `verify`,
-`machine`, `service` or `logs`. `-as NAME` saves it under that name and leaves
-the DEMO labels out, so that a picture shows the app as it looks in use. A build
-for an iPhone or an iPad has neither argument, and no way to hide the labels.
+`-demo SCREEN` opens the app at `machines`, `add`, `verify`, `machine`,
+`service` or `logs`, by the steps a person takes with the sample machine. At
+`add` the form is empty, and at `add` and `verify` nothing is saved yet.
+`-as NAME` gives the sample machine that name and leaves the DEMO labels out,
+so that a picture shows the app as it looks in use. A build for an iPhone or an
+iPad has neither argument, and no way to hide the labels.
 
 ## Clusters
 
@@ -136,11 +149,15 @@ cluster.view(Report::Storage).await?;   // the same with volume health
 cluster.view(Report::Traffic).await?;   // the same with routing and autoscaling
 ```
 
-It only reads. The requests that deploy, scale, roll back or change membership
-are not in the library's console module, so the phone has nothing to send them
-with. The rollback token, each task's key and the routing fingerprint are
-removed before a view leaves the core, as Desktop removes them before its
-window sees it.
+It only reads. The core builds only the three read requests. The requests
+that deploy, scale, roll back or change membership are defined in the `locker`
+command and not in the library, so this code has none to send. The library's
+connection would carry any request, so reading only is a limit of this code and
+not of the connection.
+
+The rollback token, each task's key and the routing fingerprint are removed
+before a view leaves the core, as Desktop removes them before its window sees
+it.
 
 Left to do before the apps show clusters:
 
@@ -157,8 +174,10 @@ Left to do before the apps show clusters:
   to reading, or cut off one lost copy. Reading only is enforced by what this
   app can send, not by the cluster. A separate read-only identity for each
   device would need a change on the nodes.
-- **Reaching the nodes.** The phone connects to each node at the address in the
-  cluster file. Nodes on a private network need a VPN on the phone.
+- **Reaching the nodes.** The phone connects straight to each node, at the
+  address in the cluster file or in the newer list of nodes the cluster has
+  sent. Nodes on a private network can be read only from a network that reaches
+  those addresses.
 - **Screens** in both apps.
 
 ## Build
@@ -177,8 +196,11 @@ rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
 ```
 
 `build-core.ps1` compiles the core and writes the Kotlin or Swift bindings into
-the app. Run it again whenever `core/`, `ffi/` or `../crates/fleet` changes.
-Its outputs are ignored by git.
+the app. Run it again whenever `core/`, `ffi/`, `../crates/fleet` or
+`../crates/core` changes. Its outputs are ignored by git.
+
+A build made here calls itself 0.1.0. A store build carries the number of the
+Locker release it came from.
 
 The Android app needs Android 9 (API 28) or later: the generated Kotlin
 bindings call a method older versions lack. The debug package is about 30 MB,
@@ -214,10 +236,14 @@ listening, and checks that its sample data is never written to the app's
 folder.
 
 `tests/real.rs` runs the same path against a real machine and is skipped by
-default. It only reads unless you name a service to restart:
+default. Each run makes a new device key, so the machine does not know it: set
+`LOCKER_REMOTE_PASSWORD` and the test adds the key to the account's
+`authorized_keys`. Remove the `locker-remote` line afterwards. Apart from that
+the test only reads, unless `LOCKER_REMOTE_RESTART` names one `project/service`
+to restart:
 
 ```sh
-LOCKER_REMOTE_HOST=203.0.113.7 LOCKER_REMOTE_USER=deploy \
+LOCKER_REMOTE_HOST=203.0.113.7 LOCKER_REMOTE_USER=deploy LOCKER_REMOTE_PASSWORD=... \
     cargo test -p locker-remote-core --test real -- --ignored --nocapture
 ```
 
@@ -233,14 +259,28 @@ emulator reaches it at `10.0.2.2`, the iOS simulator at `127.0.0.1`.
 
 ## Where this stands
 
-Checked:
+Checked on every pull request that touches `mobile/` or the shared crates, by
+the `Locker Remote` workflow:
 
-- The core tests pass on Windows. They include the cluster view against three
+- The core tests, on Linux. They include the cluster view against three
   in-process nodes with real identities, pins and TLS and scripted answers.
+- The core against a real Locker install. `scripts/ci/test-remote.sh` installs
+  a published Locker release on the runner and runs `tests/real.rs` against it
+  over the runner's own OpenSSH server: it adds the device key with the account
+  password, lists the services, restarts one and reads its log. It runs twice,
+  on two runners: once with Locker from the `.run` file, in the account's home
+  folder, and once with Locker from the `.deb` package, in `/usr/bin`. No run
+  uses the `.rpm` package.
+- The Android app builds, with the core and the cluster client for
+  `aarch64-linux-android` and `x86_64-linux-android`.
+- The iOS app builds for the simulator and archives for a device on a macOS
+  runner, with the cluster client.
+
+Checked by hand:
+
+- The core tests pass on Windows.
 - The `locker` command's own tests read three real in-process nodes with a
   deployed project through the same cluster client, on Windows and Linux.
-- The core, with the cluster client, builds for `aarch64-linux-android` and
-  `x86_64-linux-android`.
 - The core was run against a real OpenSSH 10.6 server in a container, with a
   stand-in `locker` command: the host key matched `ssh-keygen -lf`, the device
   key was refused, added once with the password, then accepted, and listing,
@@ -259,25 +299,18 @@ Checked:
 
 Not checked yet:
 
-- **The iOS app has never been compiled.** It was written without a Mac. A
-  read-through of the Swift found one certain compile error and three runtime
-  faults, now fixed, which is no substitute for a build. The `Locker Remote`
-  workflow builds it on a macOS runner for any pull request that touches
-  `mobile/` or the shared crates. The cluster client has not been built for iOS
-  either.
 - The cluster view has not read a real cluster over a real network, and no app
   calls it yet.
-- Nothing here has talked to a real Locker install. Every test so far used a
-  stand-in for the `locker` command, and the apps themselves have only met the
-  in-process stand-in machine.
-- Neither app has run on a physical phone.
-- Nobody has tapped through the demo machine in the iOS app. It has been seen
-  there only in the pictures `scripts/ci/screenshots.sh` takes on iPhone and
-  iPad simulators: the list of machines, the check of the host key, a
-  machine's services, one service's details and its log.
+- No test drives the screens of either app. On iOS the demo machine has been
+  seen in the pictures `scripts/ci/screenshots.sh` takes on iPhone and iPad
+  simulators: the list of machines, the check of the host key, a machine's
+  services, one service's details and its log.
+- This file records no run of either app against a real Locker machine. The
+  runs above used the stand-in machine and the demo.
 
 The `Publish to stores` workflow builds the signed uploads for Google Play and
-TestFlight after each Locker release, numbered from the Locker version. It is
-switched off until the store records exist, and its iOS half has never run.
-Before the stores: an upload key, a privacy policy page, store listings and
-screenshots.
+TestFlight after each Locker release, numbered from the Locker version. Each
+store stays off until its repository variable, `STORE_GOOGLE_PLAY` or
+`STORE_TESTFLIGHT`, is `true`. Each release also carries the Android app as
+`locker-remote-android.apk`. [Locker on your phone](https://locker.wiki/docs/remote/)
+says how to get the app.

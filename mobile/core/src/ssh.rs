@@ -21,8 +21,10 @@ use std::{
 use tokio::time::timeout;
 
 /// The same launcher Locker Desktop runs over OpenSSH. Operands follow as
-/// single validated tokens.
-const LOCKER: &str = r#"unset LOCKER_FLEET_IDENTITY; bin="$HOME/.locker/engine/current/locker"; if [ ! -x "$bin" ]; then bin="$HOME/.local/bin/locker"; fi; LOCKER_NO_UPDATE=1 exec "$bin""#;
+/// single validated tokens. It takes the first `locker` of three places: the
+/// one Desktop installed in the account, the one the `.run` installer put on
+/// the account's PATH, then the one a system package installed for everyone.
+const LOCKER: &str = r#"unset LOCKER_FLEET_IDENTITY; bin="$HOME/.locker/engine/current/locker"; if [ ! -x "$bin" ]; then bin="$HOME/.local/bin/locker"; fi; if [ ! -x "$bin" ]; then bin=/usr/bin/locker; fi; LOCKER_NO_UPDATE=1 exec "$bin""#;
 /// The key arrives on stdin. Nothing from the phone becomes shell syntax.
 const AUTHORIZE: &str = r#"umask 077; key=$(cat); [ -n "$key" ] || exit 1; mkdir -p "$HOME/.ssh" && file="$HOME/.ssh/authorized_keys" && touch "$file" || exit 1; grep -qxF -- "$key" "$file" && exit 0; [ -z "$(tail -c1 "$file")" ] || echo >> "$file"; printf '%s\n' "$key" >> "$file""#;
 const COMMENT: &str = "locker-remote";
@@ -347,5 +349,77 @@ impl Session {
         if let Link::Ssh(handle) = self.0 {
             let _ = handle.disconnect(Disconnect::ByApplication, "", "en").await;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::LOCKER;
+
+    /// Where a system package puts the command. See scripts/linux-packages.py.
+    const PACKAGED: &str = "bin=/usr/bin/locker;";
+
+    #[test]
+    fn the_launcher_names_a_packaged_locker_last() {
+        let places = [
+            r#"bin="$HOME/.locker/engine/current/locker";"#,
+            r#"bin="$HOME/.local/bin/locker";"#,
+            PACKAGED,
+            r#"exec "$bin""#,
+        ];
+        let found: Vec<_> = places.iter().map(|place| LOCKER.find(place)).collect();
+        assert!(found.iter().all(Option::is_some), "{found:?}");
+        assert!(found.is_sorted(), "{found:?}");
+        assert_eq!(LOCKER.matches(PACKAGED).count(), 1);
+        // Operands are appended after it, so it must end ready for them.
+        assert!(LOCKER.ends_with(r#"exec "$bin""#));
+    }
+
+    /// The launcher itself, run by a real shell against three stand-in copies
+    /// that say which one they are. Only the system path is replaced by one
+    /// inside the test folder, since a test cannot write to /usr/bin.
+    #[cfg(unix)]
+    #[test]
+    fn the_launcher_runs_the_first_locker_it_finds() {
+        use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("home");
+        let system = dir.path().join("usr/bin/locker");
+        let launcher = LOCKER.replace(PACKAGED, &format!("bin=\"{}\";", system.display()));
+        let copy = |path: &Path, name: &str, mode: u32| {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let script = format!(
+                "#!/bin/sh\necho \"{name} $# $1 $2 $LOCKER_NO_UPDATE ${{LOCKER_FLEET_IDENTITY-unset}}\"\n"
+            );
+            fs::write(path, script).unwrap();
+            fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+        };
+        let run = || {
+            let done = Command::new("sh")
+                .arg("-c")
+                .arg(format!("{launcher} local list"))
+                .env("HOME", &home)
+                .env("LOCKER_FLEET_IDENTITY", "someone")
+                .output()
+                .unwrap();
+            let said = String::from_utf8_lossy(&done.stdout).trim().to_owned();
+            (done.status.code(), said)
+        };
+        // No copy anywhere is the exit code the app reads as "not installed".
+        assert_eq!(run().0, Some(127));
+        copy(&system, "package", 0o755);
+        assert_eq!(run(), (Some(0), "package 2 local list 1 unset".into()));
+        // A file that cannot run is passed over.
+        let bin = home.join(".local/bin/locker");
+        copy(&bin, "installer", 0o644);
+        assert_eq!(run().1, "package 2 local list 1 unset");
+        copy(&bin, "installer", 0o755);
+        assert_eq!(run().1, "installer 2 local list 1 unset");
+        copy(
+            &home.join(".locker/engine/current/locker"),
+            "desktop",
+            0o755,
+        );
+        assert_eq!(run().1, "desktop 2 local list 1 unset");
     }
 }
