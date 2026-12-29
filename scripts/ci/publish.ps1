@@ -35,9 +35,10 @@ $manifest=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($envelope.
 if ($manifest.version -cne $version -or $manifest.files.Count -ne 13) {throw 'Wrong signed version or asset count'}
 ./scripts/ci/authenticode.ps1 -Files @("$dir/locker-desktop-windows-x86_64.exe")
 # Earlier clients hard-code both legacy URLs. Do not redirect them to a new signer.
-# locker-release.json is the manifest of the standalone CLI channel, which ended
-# at 0.2.2. That version alone reads it, so it travels with every release as it
-# is, also after it expires: then 0.2.2 reports that, and nothing else changes.
+# locker-release.json is the manifest of the standalone CLI's own channel. Only
+# the standalone CLI 0.2.2 reads it, so it travels with every release as it is,
+# also after it expires: then 0.2.2 reports that, and nothing else changes. The
+# installers it names stay on the release of its version.
 gh release download $env:PREVIOUS -p locker-release.json -p locker-desktop-release.json -D $dir
 ./scripts/verify-release.ps1 -ManifestOnly -AllowExpired -Directory $dir
 Assert-LockerBridge "$dir/locker-desktop-release.json" $pin.Bridge

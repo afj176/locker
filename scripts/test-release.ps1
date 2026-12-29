@@ -1,6 +1,9 @@
 #Requires -Version 7.4
 # Use on a clean Windows test account with WSL2, no installed package, and
 # two signed versions in target/channel. Never removes or reimports the guest.
+# 0.2.2 was the last version to update from this channel. A later -New is the
+# one last version signed for it: once installed it follows the Desktop releases,
+# so in place of the rollback check the test asks github.com for those.
 [CmdletBinding()]
 param([string]$Old='0.2.0',[string]$New='0.2.2')
 $ErrorActionPreference='Stop'
@@ -63,9 +66,16 @@ do {
 } until ($receipt.version -eq $New)
 if ((& $cli --version) -ne "locker $New") {throw 'Wrong installed version'}
 if (!(& $cli ps -p preserve | Select-String "^web\s+$processLine\s")) {throw 'Update restarted the worker'}
-Set-LockerFeed $Old
-Assert-LockerFailure @('update') 'rollback'
-Set-LockerFeed $New
+if ([version]$New -le [version]'0.2.2') {
+    Set-LockerFeed $Old
+    Assert-LockerFailure @('update') 'rollback'
+    Set-LockerFeed $New
+} else {
+    $seen="$(& $cli update --check --from https://github.com/afj176/locker/releases)"
+    if ($seen -notmatch '^Locker \d+\.\d+\.\d+ (is current|available )') {throw "Locker $New does not follow the Desktop releases. Received $seen"}
+    if ((& $cli --version) -ne "locker $New") {throw 'Check changed the installation'}
+    Write-Host "Follows the Desktop releases: $seen"
+}
 & $cli uninstall
 if ((Test-Path -LiteralPath $cli) -or (Test-Path -LiteralPath "$base\distribution.json")) {throw 'Installation was not removed'}
 if ((Get-LockerMarker) -ne $marker) {throw 'Uninstall broke the running workload'}
@@ -76,4 +86,5 @@ if (!(& $cli ps -p preserve | Select-String "^web\s+$processLine\s")) {throw 'Re
 if ((Get-LockerMarker) -ne $marker) {throw 'Volume data changed after restart'}
 & $cli down -p preserve
 & $cli uninstall
-Write-Host 'Signed install, tamper checks, automatic upgrade, rollback protection, live uninstall and volume round trip passed.'
+$last=if ([version]$New -le [version]'0.2.2') {'rollback protection'} else {'the move to the Desktop releases'}
+Write-Host "Signed install, tamper checks, automatic upgrade, $last, live uninstall and volume round trip passed."

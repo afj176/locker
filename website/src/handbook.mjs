@@ -130,7 +130,7 @@ page(0, 'installation','Install the CLI','Install the CLI',
   <p>Next, <a href="../">start your first container</a>.</p>
   <h2>Update or uninstall</h2>${snippet('locker update --check\nlocker update')}
   <p>An update installs the signed package of the newest release, again without the app. Locker also looks for one about once a day while you use it. <code>locker update --auto off</code> stops that.</p>
-  <p id="earlier">Does <code>locker --version</code> print 0.2.2? That is the earlier standalone CLI, and <code>locker update</code> keeps it at 0.2.2. Run the install command above again to replace it with the current release.</p>
+  <p id="earlier">Does <code>locker --version</code> print 0.2.2? That is the earlier standalone CLI. Run the install command above again to replace it with the current release.</p>
   <p>Use <code>locker uninstall</code> to remove the installation. Running workloads and named volumes stay in place. To stop a project first, run <code>locker down</code> in its directory.</p>
   <p>A copy from a <a href="../desktop/#packages">Linux package</a> leaves both to its package manager.</p>`,'download windows wsl linux macos unix apple setup update uninstall signed terminal command ubuntu apparmor')
 // Locker Remote. `state` says which ways to get the app exist yet: see `remote` in ui.mjs.
