@@ -12,21 +12,21 @@
 
 [Setup guide](https://locker.wiki/docs/desktop/) · [Handbook](https://locker.wiki/docs/) · [GitHub releases](https://github.com/afj176/locker/releases)
 
-Each download includes the app, CLI and runtime. Windows uses WSL2, Linux runs directly on the host and macOS uses a private Lima guest. Locker signs every installer. The Windows app, CLI and installer carry timestamped publisher signatures. The Mac installer, app and CLI are notarized for both architectures. On a Mac, double-click the `.pkg` in Finder, then open Locker Desktop from your home folder’s Applications directory. To check a file yourself, see [Verify a download](https://locker.wiki/docs/desktop/#verify).
+Each download includes the app, CLI and runtime. Windows uses WSL2, Linux runs directly on the host and macOS uses a private Lima guest. Setup turns WSL2 on if needed, and on a Mac it downloads Lima and a Debian system image. Every installer has a Locker signature in a `.sig` file beside it in the release. The Windows app, CLI and installer also carry timestamped publisher signatures. The Mac installer, app and CLI are notarized for both architectures. On a Mac, double-click the `.pkg` in Finder, then open Locker Desktop from your home folder’s Applications directory. To check a file yourself, see [Verify a download](https://locker.wiki/docs/desktop/#verify).
 
 ![Locker Desktop showing live resource graphs and service logs for a sample project](website/assets/desktop.webp)
 
 Choose **Open project** to select one or more files. Open a shell in a running container, browse its files, and watch CPU, memory and task counts as you work. Filter logs by service, severity, time or JSON field.
 
-Switch between projects, inspect images, manage named volumes and pause or resume private networks. [See everything Desktop does](https://locker.wiki/docs/desktop/).
+Switch between projects, inspect images, manage named volumes and pause or resume private bridge networks. [See everything Desktop does](https://locker.wiki/docs/desktop/).
 
-Desktop checks GitHub for signed updates daily. Closing the window sends it to the tray or menu bar. After an update, choose **Quit Locker** and reopen the app. Projects keep running.
+With **Daily updates** on, the default, Desktop checks GitHub for signed updates once a day. Closing the window sends it to the tray or menu bar. After an update, choose **Quit Locker** and reopen the app. Projects keep running.
 
 ## Prefer the CLI?
 
 <img align="right" src="docs/brand/poses/pip-coding.webp" width="132" alt="Pip typing on a laptop">
 
-Desktop already includes it. For just the standalone CLI and runtime, use the command for your shell.
+Desktop already includes the current CLI. The commands below install the standalone CLI and runtime, which stay on version 0.2.2. That version runs local projects and has no cluster commands.
 
 **Windows PowerShell**
 
@@ -87,13 +87,13 @@ Change `RELEASE` from `blue` to `green`, then run `locker preview -f examples/cr
 
 A native cluster runs on 3–32 enrolled Linux nodes. They elect a manager, reserve CPU and memory, discover services by name and carry traffic over mutual TLS. Use the same Locker version on every machine. [Create and run a cluster from Locker Desktop](https://locker.wiki/docs/clusters/#remotes).
 
-Each example is a complete project.
+Each example is a complete project file. Most use placeholder peer addresses: put in your own machines before you enroll them.
 
 | Example | What it shows |
 |---|---|
 | [Relay](examples/relay/locker.toml) | Two web replicas calling an API by its private service name |
 | [Lookout](examples/lookout/locker.toml) | `mode = "global"` runs one worker per eligible voter. Labels select the nodes |
-| [Cubbies](examples/cubbies/locker.toml) | Add and remove machines by editing the same names in `[cluster.nodes]` and `[cluster.peers]`, then `locker preview` and `locker up` |
+| [Cubbies](examples/cubbies/locker.toml) | Add and remove machines by editing the same names in `[cluster.nodes]` and `[cluster.peers]`, then `locker preview` and `locker up`. A new machine joins once you run `locker node join` and `locker node serve` on it |
 | [Keepsake](examples/keepsake/locker.toml) | A counter that writes to `/data` and recovers on another machine |
 | [Five](examples/five/locker.toml) | Three copies of a volume on five voters, with a short peer timeout for low-latency links |
 | [Tag Team](examples/tag-team/locker.toml) | Two standby writers ready to take over |
@@ -183,7 +183,7 @@ Invoke-RestMethod -NoProxy http://127.0.0.1:8083/api/bottle
 
 Open [Parcel Desk](http://127.0.0.1:8083/) to check installed versions against PyPI over HTTPS. Repeat `up` to reuse both stages. Stop it with `& $locker down -p parcel`.
 
-**Network defaults.** Compose services and Dockerfile `RUN` steps have outbound IPv4 and DNS by default. Use `internal: true` or `network_mode: none` for services and `build.network: none` for disconnected builds. Standalone `run` and Locker TOML require opt-in. [Connect services](https://locker.wiki/docs/networking/)
+**Network defaults.** Compose services and Dockerfile `RUN` steps have outbound IPv4 and DNS by default. To cut a Compose service off, set `network_mode: none` on it or attach it only to networks marked `internal: true`. Use `build.network: none` for a disconnected build. A standalone `run` needs `--network default` and a Locker TOML service needs `egress = true`. Build steps in a Locker TOML recipe have outbound access unless they say `network = "none"`. [Connect services](https://locker.wiki/docs/networking/)
 
 ## Build and run Parcel Yard
 
@@ -227,7 +227,7 @@ $locker = '.\target\release\locker.exe'
 & $locker run redis:7-alpine redis-server --version
 ```
 
-`run IMAGE [COMMAND ...]` uses the image's entrypoint and default command unless you supply replacement command arguments. Use `sh -c` explicitly for shell expressions. An omitted tag means `latest`. To run a shell, use `locker run alpine:3.22 sh`. For the built-in test filesystem, use `locker run --builtin sh`.
+`run IMAGE [COMMAND ...]` always starts the image's entrypoint. Arguments after the image name replace the image's default command and go to that entrypoint. Use `sh -c` explicitly for shell expressions. An omitted tag means `latest`. To run a shell, use `locker run alpine:3.22 sh`. For the built-in test filesystem, use `locker run --builtin sh`.
 
 | Operation | Registry behavior |
 |---|---|
@@ -235,7 +235,7 @@ $locker = '.\target\release\locker.exe'
 | `run --pull never IMAGE` | Use only cached images and fail on a miss |
 | `pull IMAGE` or `run --pull always IMAGE` | Refresh the reference and reuse verified content |
 | `verify IMAGE` | Recheck local metadata, compressed blobs and extracted files offline |
-| `images` | List cached names and selected linux/amd64 digests offline |
+| `images` | List cached names and the digest selected for this machine's platform, linux/amd64 or linux/arm64, without contacting the registry |
 
 For a reproducible run, replace the tag with `@sha256:…` using the full source or platform digest printed by `pull`. First pulls verify the registry response and every layer, including its expanded digest. A normal warm launch checks metadata and trusts the published filesystem. Use `verify` for a full cache check.
 
