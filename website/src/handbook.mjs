@@ -118,19 +118,23 @@ sudo apparmor_parser -r /etc/apparmor.d/locker-remote-$(id -u)`,'plain')}
   <p>A copy installed from a <a href="#packages">Linux package</a> has no update settings. Its package manager updates it.</p>
   <p>Prefer the command line? <a href="../installation/">Install the CLI</a>.</p>`,'downloads app macos windows linux tray updates installer system requirements terminal shell file explorer resources graphs logs filters remotes ssh machines operator ubuntu apparmor user namespaces debian fedora deb rpm apt dnf package')
 page(0, 'installation','Install the CLI','Install the CLI',
-  'Already using <a href="../desktop/">Locker Desktop</a>? The CLI is included. For a standalone installation, choose your terminal below.',
-  `<p>The standalone CLI is version 0.2.2, and <code>locker update</code> keeps it there. It runs local projects. The cluster commands and everything newer in this handbook come with the CLI inside Locker Desktop.</p>
+  'Already using <a href="../desktop/">Locker Desktop</a>? The CLI is included. To install the command without the app, choose your terminal below.',
+  `<p>Each command installs <code>locker</code> and its runtime from the signed Locker Desktop package of the current release and leaves the app out. It is the command Desktop includes, cluster commands and all.</p>
   <h2>Windows PowerShell</h2>
   ${snippet('Invoke-RestMethod https://locker.wiki/install.ps1 | Invoke-Expression','plain')}
-  <p>Use Windows x64 with WSL2. Repeat the command if Windows requests a restart, then open a new terminal. <a href="../../install.ps1">View the PowerShell script</a>.</p>
+  <p>Use Windows x64, then open a new terminal. The first <code>locker</code> command you run there sets up the runtime. Windows may ask for approval to turn on WSL2 and then for a restart. <a href="../../install.ps1">View the PowerShell script</a>.</p>
+  <p>In a script or a CI job there is no terminal, and <code>locker</code> stops there instead of setting up the runtime. Run the setup file that the install command kept, once, before the first <code>locker</code> command. This works where WSL2 is already on.</p>
+  ${snippet('& "$env:LOCALAPPDATA\\Locker\\package\\finish-setup.exe" --finish','plain')}
   <h2>Linux and macOS</h2>
   ${snippet('curl -fsSL https://locker.wiki/install.sh | sh','plain')}
   <p>The script chooses x64 or ARM64. Run it as a regular user. Add <code>~/.local/bin</code> to your PATH if needed. <a href="../../install.sh">View the shell script</a>.</p>
-  <p>On Ubuntu 24.04 and later this installer stops at its isolation check. Version 0.2.2 has no <a href="../desktop/#apparmor">AppArmor step</a>, so install Locker Desktop there, from its <code>.run</code> file or its <code>.deb</code> package.</p>
-  <p>These commands execute a hosted script. Review it first if you prefer. It checks the bootstrap against a pinned SHA-256 digest, then the bootstrap verifies the signed release. Setup starts no projects.</p>
+  <p>On Ubuntu 24.04 and later the installer stops at its isolation check and prints one command to run first. <a href="../desktop/#apparmor">Let Locker make user namespaces</a> with it, then run the install command again.</p>
+  <p>These commands execute a hosted script. Review it first if you prefer. It downloads the Desktop package of one release from GitHub and checks it against the SHA-256 digest that the release wrote into the script. Setup starts no projects.</p>
   <h2>Check the installation</h2>${snippet('locker --version')}
   <p>Next, <a href="../">start your first container</a>.</p>
   <h2>Update or uninstall</h2>${snippet('locker update --check\nlocker update')}
+  <p>An update installs the signed package of the newest release, again without the app. Locker also looks for one about once a day while you use it. <code>locker update --auto off</code> stops that.</p>
+  <p id="earlier">Does <code>locker --version</code> print 0.2.2? That is the earlier standalone CLI. Run the install command above again to replace it with the current release.</p>
   <p>Use <code>locker uninstall</code> to remove the installation. Running workloads and named volumes stay in place. To stop a project first, run <code>locker down</code> in its directory.</p>
   <p>A copy from a <a href="../desktop/#packages">Linux package</a> leaves both to its package manager.</p>`,'download windows wsl linux macos unix apple setup update uninstall signed terminal command ubuntu apparmor')
 // Locker Remote. `state` says which ways to get the app exist yet: see `remote` in ui.mjs.
@@ -154,7 +158,7 @@ function remotePage(state = remote) {
       (state.play ? '' : ' The app is in testing before it reaches Google Play, and it needs testers.'),
     `${get}${direct}
   <h2 id="needs">What you need</h2>
-  <p>A 64-bit phone with Android 9 or newer. To use the app you also need a Linux machine with Locker 0.2.6 or later: one from the Linux <code>.run</code> file, one from a <code>.deb</code> or <code>.rpm</code> package, or one <a href="../desktop/#runtime">Locker Desktop</a> installed there. The standalone CLI is too old for it. The machine must accept SSH from your phone with OpenSSH’s default settings: an Ed25519 host key, the curve25519-sha256 key exchange and the chacha20-poly1305 cipher.${state.play ? '' : ' Without one you can still join the test, and you count as a tester either way.'} An iPhone version is not out yet.</p>
+  <p>A 64-bit phone with Android 9 or newer. To use the app you also need a Linux machine with Locker 0.2.6 or later: one from the Linux <code>.run</code> file, one from a <code>.deb</code> or <code>.rpm</code> package, or one <a href="../desktop/#runtime">Locker Desktop</a> installed there. The <a href="../installation/#earlier">earlier standalone CLI</a> is too old for it. The machine must accept SSH from your phone with OpenSSH’s default settings: an Ed25519 host key, the curve25519-sha256 key exchange and the chacha20-poly1305 cipher.${state.play ? '' : ' Without one you can still join the test, and you count as a tester either way.'} An iPhone version is not out yet.</p>
   <p id="demo">To look around first, choose <strong>Add a machine</strong> and then <strong>Try the demo</strong>. The app opens a sample machine it carries inside. It is marked as a demo on every screen, and it connects to nothing.</p>
   <h2 id="does">What it does</h2>
   <div class="tour"><div><dl><dt>Machines</dt><dd>Save up to 32 machines by name, address, port and account.</dd>
@@ -221,7 +225,7 @@ page(1,'clusters','Clusters','Scale a service',
   <p>Run <code>locker up</code>, then <code>locker ps</code>. Change the count to four and run <code>locker preview</code> to see the scaling plan. Apply it with <code>locker up</code>.</p>
   <h2>Roll out changes</h2><p>Locker checks replacement workers before retiring old ones. Add a health check that tests application readiness. Leave enough capacity for both versions to overlap. Replicas accept read-only mounts. Keep shared writes in a separate service.</p>
   <h2 id="remotes">Across machines with Remotes</h2>
-  <p>Use <a href="../desktop/#remotes">Locker Desktop ${desktopVersion}</a> and its bundled CLI on the operator machine. Enroll at least three Linux nodes with matching versions. The standalone CLI channel remains on 0.2.2 for local projects.</p>
+  <p>Use <a href="../desktop/#remotes">Locker Desktop ${desktopVersion}</a> and its bundled CLI on the operator machine. Enroll at least three Linux nodes with matching versions.</p>
   <p>For each machine, use a regular Linux account with a verified OpenSSH alias and batch login. Give every node a stable address reachable from the operator and all other nodes. Desktop can install the signed packages during enrollment. For manual setup, download the archive and signature for the machine’s processor.</p>
   ${[['x86_64','Linux x64'],['aarch64','Linux ARM64']].map(([cpu,label])=>{
     const url=`${repo}/releases/download/v${desktopVersion}/locker-node-${desktopVersion}-linux-${cpu}.tgz`

@@ -64,3 +64,29 @@ if "$cli" update > "$root/result" 2>&1; then exit 1; fi
 grep -F 'refusing rollback' "$root/result"
 test "$("$cli" --version)" = "locker $VERSION"
 echo "Upgrade from 0.2.14 through $bridge to $VERSION passed"
+
+# The install commands on locker.wiki run this same installer for the command
+# without the app. The installed command then follows the same signed releases.
+"$cli" uninstall
+[[ ! -e $cli && ! -L $cli ]]
+LOCKER_CLI_ONLY=1 sh "target/verified/$bundle" --install-only
+test "$("$cli" --version)" = "locker $VERSION"
+for left in "$HOME/.local/bin/locker-desktop" "$HOME/.local/share/applications/locker-desktop.desktop"; do
+  [[ ! -e $left && ! -L $left ]]
+done
+"$cli" update --status --json | python3 -c 'import sys,json; s=json.load(sys.stdin); assert s["automatic"] and not s["desktop"]'
+cp target/verified/locker-desktop-v2.json "$latest/"
+"$cli" update --check --from "$root/feed" | grep -Fx "Locker $VERSION is current"
+echo "Install of $VERSION without the app passed"
+
+# The same installer adds the app. Someone then removes the app by hand and
+# runs the install command. It must finish, and leave an installation without
+# the app.
+sh "target/verified/$bundle" --install-only
+"$cli" update --status --json | python3 -c 'import sys,json; assert json.load(sys.stdin)["desktop"]'
+rm "$HOME/.local/bin/locker-desktop"
+LOCKER_CLI_ONLY=1 sh "target/verified/$bundle" --install-only
+test "$("$cli" --version)" = "locker $VERSION"
+[[ ! -e $HOME/.local/bin/locker-desktop && ! -L $HOME/.local/bin/locker-desktop ]]
+"$cli" update --status --json | python3 -c 'import sys,json; assert not json.load(sys.stdin)["desktop"]'
+echo "Install of $VERSION over an app that was removed passed"

@@ -62,6 +62,15 @@ fn leave_own_console() {
 #[cfg(desktop)]
 static WINDOW: std::sync::OnceLock<desktop::window::Progress> = std::sync::OnceLock::new();
 
+// The install command on locker.wiki asks for the command alone, and so does
+// an update of an installation without the app. Setup then leaves out the app,
+// its shortcut and its Installed-apps entry. An installation that has the app
+// keeps it, at this release.
+#[cfg(desktop)]
+fn command_only() -> bool {
+    env::var_os("LOCKER_CLI_ONLY").is_some_and(|value| value == "1")
+}
+
 fn windowed() -> bool {
     #[cfg(desktop)]
     return WINDOW.get().is_some();
@@ -490,6 +499,7 @@ fn run() -> io::Result<ExitCode> {
         println!("{name}-windows-x86_64.exe [--no-path] [locker.toml | --demo | --install-only]");
         if cfg!(desktop) {
             println!("With no arguments, install and open Locker Desktop.");
+            println!("Set LOCKER_CLI_ONLY=1 to install the command without the app.");
         }
         println!("--install-only never asks for approval and opens no window. A first install");
         println!("sets up the programs, and Locker sets up its runtime the first time you use it.");
@@ -534,7 +544,15 @@ fn run() -> io::Result<ExitCode> {
     }
     step(0);
     #[cfg(desktop)]
-    let mut gui = desktop::Stage::prepare(&base)?;
+    let app = mode == "--desktop"
+        || !command_only()
+        || base.join(r"bin\locker-desktop.exe").is_file();
+    #[cfg(desktop)]
+    let mut gui = if app {
+        Some(desktop::Stage::prepare(&base)?)
+    } else {
+        None
+    };
     step(1);
     // Stores, winget and the updater install with nobody watching, so
     // --install-only never asks for approval. A project needs the runtime now.
@@ -574,14 +592,20 @@ fn run() -> io::Result<ExitCode> {
     }
     step(3);
     #[cfg(desktop)]
-    gui.activate()?;
+    if let Some(gui) = gui.as_mut() {
+        gui.activate()?;
+    }
     install_cli(&base, &cli, ready)?;
     #[cfg(desktop)]
-    gui.commit();
+    if let Some(gui) = gui.as_mut() {
+        gui.commit();
+    }
     // Installed apps, winget and the Store read this entry. Setup still
     // succeeds without it, and the next update writes it again.
     #[cfg(all(desktop, not(test_wsl)))]
-    let _ = desktop::registry::register(&base, VERSION);
+    if app {
+        let _ = desktop::registry::register(&base, VERSION);
+    }
     step(4);
     if ready {
         // The guest registration and the new runtime have both been verified.
@@ -590,8 +614,13 @@ fn run() -> io::Result<ExitCode> {
     }
     if env::var_os("LOCKER_VERIFIED_INSTALL").is_none() {
         let mut register = Command::new(&cli);
+        // The installed command records whether the app came with it.
         #[cfg(desktop)]
-        register.env("LOCKER_DESKTOP_INSTALL", "1");
+        if app {
+            register.env("LOCKER_DESKTOP_INSTALL", "1");
+        } else {
+            register.env_remove("LOCKER_DESKTOP_INSTALL");
+        }
         check(
             register.arg("__locker_register"),
             "Could not register automatic updates",

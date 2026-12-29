@@ -897,9 +897,12 @@ fn runtime_ready() -> Result<()> {
         setup.is_file(),
         "Locker's runtime is not set up. Run the Locker installer again"
     );
+    // An installation of the command alone has no app to open. A script or a
+    // CI job has no terminal either, so name what it can run.
     ensure!(
         std::io::stdin().is_terminal() && std::io::stderr().is_terminal(),
-        "Locker's runtime is not set up yet. Open Locker Desktop, or run locker in a terminal, to finish"
+        "{}",
+        runtime_waits(exe.with_file_name("locker-desktop.exe").is_file(), &setup)
     );
     eprintln!("Finishing Locker setup. Windows may ask for administrator approval.");
     let done = Command::new(&setup)
@@ -913,6 +916,21 @@ fn runtime_ready() -> Result<()> {
     );
     let _ = std::fs::remove_file(setup);
     Ok(())
+}
+
+/// What a caller without a terminal is told while the runtime waits. `app`:
+/// Locker Desktop is installed too.
+#[cfg(windows)]
+fn runtime_waits(app: bool, setup: &Path) -> String {
+    let person = if app {
+        "Open Locker Desktop, or run locker in a terminal, to finish"
+    } else {
+        "Run locker in a terminal to finish"
+    };
+    format!(
+        "Locker's runtime is not set up yet. {person}. A script can run \"{}\" --finish instead",
+        setup.display()
+    )
 }
 
 fn linux_command(program: &str, bootstrap: bool) -> Result<Command> {

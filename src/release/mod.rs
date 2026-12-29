@@ -1,5 +1,7 @@
 //! Per-user package lifecycle. No project data is owned by the updater.
 //! A copy that a system package installed leaves all of it to the package manager.
+//! Every other copy installs from the signed Desktop package of a release: the
+//! command and runtime alone, or with the app when the receipt says `desktop`.
 mod cleanup;
 mod feed;
 mod package;
@@ -21,6 +23,8 @@ use std::{
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const DAY: u64 = 86400;
+/// Asks a Desktop package to install the command and runtime without the app.
+const COMMAND_ONLY: &str = "LOCKER_CLI_ONLY";
 
 // Only the native operator chooses the feed. The renderer never supplies a URL.
 pub fn node_package(arch: Option<String>, version: Option<String>) -> Result<u8> {
@@ -32,14 +36,14 @@ pub fn node_package(arch: Option<String>, version: Option<String>) -> Result<u8>
         writeln!(out, "{}", feed::sha256(&bytes))?;
         out.write_all(&bytes)?;
     } else {
-        println!("{}", feed::latest(&source, true)?.version);
+        println!("{}", feed::latest(&source)?.version);
     }
     Ok(0)
 }
 
 #[derive(Args)]
 pub struct Install {
-    /// Install the signed Desktop bundle including the matching CLI and runtime
+    /// Also install the Locker Desktop app from the same signed package
     #[arg(long, conflicts_with_all=["file","demo"])]
     desktop: bool,
     /// HTTPS release root or a local signed channel
@@ -91,6 +95,7 @@ pub struct Update {
 
 #[derive(Serialize, Deserialize)]
 struct Receipt {
+    /// The app is installed too. Without it, updates install the command alone.
     #[serde(default)]
     desktop: bool,
     version: String,
@@ -218,12 +223,19 @@ impl Layout {
         }
         Ok(value)
     }
-    fn apply(&self, source: &str, release: &feed::Release, no_path: bool) -> Result<()> {
+    /// Run the verified package of `release`, with the app or for the command alone.
+    fn apply(
+        &self,
+        source: &str,
+        release: &feed::Release,
+        no_path: bool,
+        desktop: bool,
+    ) -> Result<()> {
         let data = release.download(source)?;
         let temp = tempfile::Builder::new()
             .prefix(".locker-update-")
             .tempdir_in(&self.base)?;
-        let file = temp.path().join(feed::artifact(release.desktop()));
+        let file = temp.path().join(feed::artifact());
         File::create_new(&file)?.write_all(&data)?;
         #[cfg(windows)]
         let mut cmd = Command::new(&file);
@@ -235,6 +247,13 @@ impl Layout {
         };
         if cfg!(windows) && no_path {
             cmd.arg("--no-path");
+        }
+        // The package holds the app either way. Say which installation this is,
+        // whatever the caller's own environment holds.
+        if desktop {
+            cmd.env_remove(COMMAND_ONLY);
+        } else {
+            cmd.env(COMMAND_ONLY, "1");
         }
         let status = cmd
             .arg("--install-only")
@@ -254,7 +273,7 @@ impl Layout {
                     == format!("locker {}", release.version),
             "unexpected installed CLI version"
         );
-        if release.desktop() {
+        if desktop {
             ensure!(
                 self.desktop().is_file(),
                 "Desktop installation is incomplete"
@@ -265,8 +284,8 @@ impl Layout {
     }
 }
 
-fn current(source: &str, floor: [u32; 3], desktop: bool) -> Result<feed::Release> {
-    let release = feed::latest(source, desktop)?;
+fn current(source: &str, floor: [u32; 3]) -> Result<feed::Release> {
+    let release = feed::latest(source)?;
     ensure!(
         feed::version(&release.version)? >= floor,
         "refusing rollback to Locker {}",
@@ -295,13 +314,13 @@ pub fn install(args: Install) -> Result<u8> {
     );
     let lock = paths.lock()?;
     let desktop = args.desktop || paths.read()?.is_some_and(|r| r.desktop);
-    let release = current(&source, paths.floor()?, desktop)?;
+    let release = current(&source, paths.floor()?)?;
     println!(
         "Verified Locker {} for {}",
         release.version,
         std::env::consts::ARCH
     );
-    paths.apply(&source, &release, args.no_path)?;
+    paths.apply(&source, &release, args.no_path, desktop)?;
     paths.record(&Receipt {
         desktop,
         version: release.version,
@@ -345,6 +364,17 @@ pub fn install(args: Install) -> Result<u8> {
     Ok(status.code().and_then(|n| n.try_into().ok()).unwrap_or(125))
 }
 
+/// Whether an installation has the app once an installer has run.
+///
+/// `placed`: the installer says it installed the app, so the app must be there.
+/// An installer of the command alone says nothing. Then an app that this
+/// installation recorded `before` stays part of it while it is `present`, and
+/// one that has since been removed no longer is.
+fn has_app(placed: bool, present: bool, before: bool) -> Result<bool> {
+    ensure!(!placed || present, "Desktop installation is incomplete");
+    Ok(placed || (before && present))
+}
+
 // Direct offline installers also participate in the stable channel.
 pub fn register() -> Result<u8> {
     left_to_package(package::Asked::Install)?;
@@ -356,12 +386,11 @@ pub fn register() -> Result<u8> {
         "older release than this installation"
     );
     let old = paths.read()?;
-    let desktop =
-        env::var_os("LOCKER_DESKTOP_INSTALL").is_some() || old.as_ref().is_some_and(|r| r.desktop);
-    ensure!(
-        !desktop || paths.desktop().is_file(),
-        "Desktop installation is incomplete"
-    );
+    let desktop = has_app(
+        env::var_os("LOCKER_DESKTOP_INSTALL").is_some(),
+        paths.desktop().is_file(),
+        old.as_ref().is_some_and(|r| r.desktop),
+    )?;
     paths.save("release-floor", VERSION.as_bytes())?;
     paths.record(&Receipt {
         desktop,
@@ -376,7 +405,7 @@ pub fn register() -> Result<u8> {
 }
 
 fn refresh(paths: &Layout, receipt: &mut Receipt, source: &str, check: bool) -> Result<()> {
-    let release = current(source, paths.floor()?, receipt.desktop)?;
+    let release = current(source, paths.floor()?)?;
     let newer = feed::version(&release.version)? > feed::version(&receipt.version)?;
     if check {
         if newer {
@@ -390,7 +419,7 @@ fn refresh(paths: &Layout, receipt: &mut Receipt, source: &str, check: bool) -> 
         return Ok(());
     }
     receipt.result = if newer {
-        paths.apply(source, &release, true)?;
+        paths.apply(source, &release, true, receipt.desktop)?;
         receipt.version = release.version;
         format!("updated to Locker {}", receipt.version)
     } else {
@@ -535,4 +564,37 @@ pub fn uninstall() -> Result<u8> {
         "Removed the CLI and automatic updates. Running projects, images and volumes are preserved. Reinstall to manage them."
     );
     Ok(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::has_app;
+
+    #[test]
+    fn an_installer_of_the_app_must_leave_the_app() {
+        assert!(has_app(true, true, false).unwrap());
+        assert!(has_app(true, true, true).unwrap());
+        for before in [false, true] {
+            let error = has_app(true, false, before).unwrap_err();
+            assert_eq!(error.to_string(), "Desktop installation is incomplete");
+        }
+    }
+
+    #[test]
+    fn an_installer_of_the_command_keeps_an_app_that_is_there() {
+        assert!(has_app(false, true, true).unwrap());
+    }
+
+    // Someone moved Locker Desktop to the Trash and ran the install command.
+    #[test]
+    fn an_installer_of_the_command_drops_an_app_that_is_gone() {
+        assert!(!has_app(false, false, true).unwrap());
+    }
+
+    #[test]
+    fn an_installer_of_the_command_adds_no_app() {
+        assert!(!has_app(false, false, false).unwrap());
+        // A file where the app would be belongs to someone else.
+        assert!(!has_app(false, true, false).unwrap());
+    }
 }

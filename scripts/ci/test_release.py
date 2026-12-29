@@ -2,6 +2,7 @@ from pathlib import Path
 import contextlib
 import io
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -178,6 +179,58 @@ class ReleaseTest(unittest.TestCase):
             self.assertIn(f"desktopVersion = '{new}'", (root/"website/src/ui.mjs").read_text(encoding="utf-8"))
             with self.assertRaises(ValueError):
                 release.stamp(new, root)
+
+    def test_install_commands_follow_the_published_packages(self):
+        import base64
+        import json
+        names = [f"locker-desktop-{target}.run" for target in release.UNIX] + ["locker-desktop-windows-x86_64.exe"]
+
+        def envelope(root, number, product="locker-desktop-v1", files=None):
+            if files is None:
+                files = {name: {"size": 1, "sha256": f"{i + 1:x}" * 64} for i, name in enumerate(names)}
+            payload = json.dumps({"product": product, "version": number, "expires": 1, "files": files})
+            path = root/"manifest.json"
+            path.write_text(json.dumps({"payload": base64.b64encode(payload.encode()).decode(), "signature": ""}))
+            return path
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            scripts = [root/"website/src/install.sh", root/"website/src/install.ps1"]
+            scripts[0].parent.mkdir(parents=True)
+            for script in scripts:
+                shutil.copyfile(release.ROOT/"website/src"/script.name, script)
+            before = [script.read_bytes() for script in scripts]
+            written = release.installers("1.2.3", envelope(root, "1.2.3"), root)
+            self.assertEqual(written, ["website/src/install.ps1", "website/src/install.sh"])
+            shell, windows = [script.read_bytes().decode() for script in scripts]
+            self.assertNotIn("\r", shell + windows)
+            self.assertIn("\n    version=1.2.3\n", shell)
+            for i, target in enumerate(release.UNIX):
+                self.assertIn(f"            target={target}\n            expected={f'{i + 1:x}' * 64} ;;\n", shell)
+            self.assertIn("\n    $version = '1.2.3'\n", windows)
+            self.assertIn(f"\n    $expected = '{'5' * 64}'\n", windows)
+            # Nothing else in either script changes, and a later release writes over an earlier one.
+            def rest(text):
+                return re.sub(r"[0-9a-f]{64}", "DIGEST", re.sub(r"(version(?: = '|=))[0-9.]+", r"\1VERSION", text))
+            self.assertEqual([rest(shell), rest(windows)], [rest(old.decode()) for old in before])
+            self.assertEqual((rest(shell).count("DIGEST"), rest(windows).count("DIGEST")), (4, 1))
+            release.installers("1.2.10", envelope(root, "1.2.10"), root)
+            self.assertIn("\n    version=1.2.10\n", scripts[0].read_text())
+            self.assertIn("\n    $version = '1.2.10'\n", scripts[1].read_text())
+            stamped = [script.read_bytes() for script in scripts]
+            # Another release's manifest, another product, a missing package and a placeholder digest are refused.
+            missing = {name: {"size": 1, "sha256": "a" * 64} for name in names[1:]}
+            empty = {name: {"size": 1, "sha256": "0" * 64} for name in names}
+            for manifest in [envelope(root, "1.2.9"), envelope(root, "1.2.11", "locker-stable-v1"),
+                             envelope(root, "1.2.11", files=missing), envelope(root, "1.2.11", files=empty)]:
+                with self.assertRaises((ValueError, KeyError)):
+                    release.installers("1.2.11", manifest, root)
+            self.assertEqual([script.read_bytes() for script in scripts], stamped)
+            # When one script has lost a place for its digest, neither is written.
+            scripts[1].write_text(scripts[1].read_text().replace("$expected = '", "$wanted = '"), newline="\n")
+            with self.assertRaises(ValueError):
+                release.installers("1.2.11", envelope(root, "1.2.11"), root)
+            self.assertEqual(scripts[0].read_bytes(), stamped[0])
 
     def planned(self, latest):
         """What a merged pull request labeled release:patch plans when this is the latest release."""

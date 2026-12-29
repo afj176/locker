@@ -1,24 +1,35 @@
-# Install the standalone Locker CLI for the current Windows user.
+# Install the Locker command and its runtime for the current Windows user,
+# without the Desktop app. They come from the signed Locker Desktop setup of the
+# release named below, and `locker update` keeps them current.
+# The release pipeline writes the version and the digest when it publishes.
 & {
     $ErrorActionPreference = 'Stop'
+    $version = '0.0.0'
+    $expected = '0000000000000000000000000000000000000000000000000000000000000000'
     $cpu = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
     if ($cpu -ne 'AMD64') {
         throw 'Locker requires Windows x64.'
     }
     $file = Join-Path ([IO.Path]::GetTempPath()) ("locker-" + [guid]::NewGuid() + ".exe")
+    $asked = $env:LOCKER_CLI_ONLY
     try {
-        $url = 'https://github.com/afj176/locker/releases/download/v0.2.2/locker-bootstrap-windows-x86_64.exe'
+        # Windows PowerShell draws a progress bar that slows a download of this size.
+        $ProgressPreference = 'SilentlyContinue'
+        $url = "https://github.com/afj176/locker/releases/download/v$version/locker-desktop-windows-x86_64.exe"
         Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $file
         $sha = [Security.Cryptography.SHA256]::Create()
         try {
             $hex = [BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes($file))).Replace('-', '')
         } finally { $sha.Dispose() }
-        if ($hex -ne '515e3abe7ce1ebde8bff6f342e12d426e5478341e4ab98ba066f4e76f94f1c02') {
-            throw 'Locker bootstrap checksum mismatch'
+        if ($hex -ne $expected) {
+            throw 'Locker setup checksum mismatch'
         }
-        & $file install --install-only
+        # The setup file holds the app too. Ask it for the command alone.
+        $env:LOCKER_CLI_ONLY = '1'
+        & $file --install-only
         if ($LASTEXITCODE -ne 0) { throw "Locker setup exited with code $LASTEXITCODE" }
     } finally {
+        $env:LOCKER_CLI_ONLY = $asked
         Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue
     }
 }

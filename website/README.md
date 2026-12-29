@@ -10,7 +10,7 @@ node --test website/test.mjs
 python -m http.server 4173 --bind 127.0.0.1 --directory website/dist
 ```
 
-Open [the local homepage](http://127.0.0.1:4173/). Rebuild after editing. The hosted `src/install.sh` and `src/install.ps1` scripts pin the CLI bootstrap URLs and SHA-256 checksums. Set `desktopVersion` in `src/ui.mjs` to the signed Desktop tag before rebuilding. Check those against GitHub release metadata when refreshing versions.
+Open [the local homepage](http://127.0.0.1:4173/). Rebuild after editing. The hosted `src/install.sh` and `src/install.ps1` scripts install the command from the signed Desktop packages of one release, which they name with its SHA-256 digests. The release pipeline writes that version and those digests, and `desktopVersion` in `src/ui.mjs`, when it publishes. Until the first such release they name no release.
 
 ## Publishing
 
