@@ -388,6 +388,33 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/ci/publish.ps1
 
+  # Opens the pull request that brings the released version back to main. The
+  # release stamps a copy of main and never pushes to main, so without that
+  # merge main and the README on GitHub stay on an older version. The pull
+  # request carries no release label, so merging it releases nothing. It also
+  # runs when publish failed after the release went public, and does nothing
+  # when the release never did. A failure here leaves the release itself public
+  # and complete: run this job again once its cause is fixed.
+  sync:
+    needs: [plan, publish]
+    if: >-
+      !cancelled() && github.repository == 'afj176/locker' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'push' && needs.plan.outputs.previous != '' && needs.publish.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # actions: write starts the required check on the new branch, which GitHub
+    # does not run by itself for a pull request opened with this token.
+    permissions:
+      contents: read
+      pull-requests: write
+      actions: write
+    env: *version
+    steps:
+      - *checkout
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/release.py sync "$VERSION"
+
   # Hands the published release to each store that is switched on. A store that
   # fails here leaves the release itself public and complete.
   stores:
