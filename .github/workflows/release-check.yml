@@ -20,4 +20,6 @@ jobs:
       - name: Check Azure permission scopes with local fixtures
         shell: pwsh
         run: ./scripts/ci/test-azure-setup.ps1
+      - name: Install the command without the app from stand-in installers
+        run: sh scripts/ci/test-cli-install.sh
       - run: node website/build.mjs && node --test desktop/tests/*.mjs website/test.mjs

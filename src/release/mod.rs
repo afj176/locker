@@ -1,5 +1,7 @@
 //! Per-user package lifecycle. No project data is owned by the updater.
 //! A copy that a system package installed leaves all of it to the package manager.
+//! Every other copy installs from the signed Desktop package of a release: the
+//! command and runtime alone, or with the app when the receipt says `desktop`.
 mod cleanup;
 mod feed;
 mod package;
@@ -21,6 +23,8 @@ use std::{
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const DAY: u64 = 86400;
+/// Asks a Desktop package to install the command and runtime without the app.
+const COMMAND_ONLY: &str = "LOCKER_CLI_ONLY";
 
 // Only the native operator chooses the feed. The renderer never supplies a URL.
 pub fn node_package(arch: Option<String>, version: Option<String>) -> Result<u8> {
@@ -32,14 +36,14 @@ pub fn node_package(arch: Option<String>, version: Option<String>) -> Result<u8>
         writeln!(out, "{}", feed::sha256(&bytes))?;
         out.write_all(&bytes)?;
     } else {
-        println!("{}", feed::latest(&source, true)?.version);
+        println!("{}", feed::latest(&source)?.version);
     }
     Ok(0)
 }
 
 #[derive(Args)]
 pub struct Install {
-    /// Install the signed Desktop bundle including the matching CLI and runtime
+    /// Also install the Locker Desktop app from the same signed package
     #[arg(long, conflicts_with_all=["file","demo"])]
     desktop: bool,
     /// HTTPS release root or a local signed channel
@@ -91,6 +95,7 @@ pub struct Update {
 
 #[derive(Serialize, Deserialize)]
 struct Receipt {
+    /// The app is installed too. Without it, updates install the command alone.
     #[serde(default)]
     desktop: bool,
     version: String,
@@ -218,12 +223,19 @@ impl Layout {
         }
         Ok(value)
     }
-    fn apply(&self, source: &str, release: &feed::Release, no_path: bool) -> Result<()> {
+    /// Run the verified package of `release`, with the app or for the command alone.
+    fn apply(
+        &self,
+        source: &str,
+        release: &feed::Release,
+        no_path: bool,
+        desktop: bool,
+    ) -> Result<()> {
         let data = release.download(source)?;
         let temp = tempfile::Builder::new()
             .prefix(".locker-update-")
             .tempdir_in(&self.base)?;
-        let file = temp.path().join(feed::artifact(release.desktop()));
+        let file = temp.path().join(feed::artifact());
         File::create_new(&file)?.write_all(&data)?;
         #[cfg(windows)]
         let mut cmd = Command::new(&file);
@@ -235,6 +247,13 @@ impl Layout {
         };
         if cfg!(windows) && no_path {
             cmd.arg("--no-path");
+        }
+        // The package holds the app either way. Say which installation this is,
+        // whatever the caller's own environment holds.
+        if desktop {
+            cmd.env_remove(COMMAND_ONLY);
+        } else {
+            cmd.env(COMMAND_ONLY, "1");
         }
         let status = cmd
             .arg("--install-only")
@@ -254,7 +273,7 @@ impl Layout {
                     == format!("locker {}", release.version),
             "unexpected installed CLI version"
         );
-        if release.desktop() {
+        if desktop {
             ensure!(
                 self.desktop().is_file(),
                 "Desktop installation is incomplete"
@@ -265,8 +284,8 @@ impl Layout {
     }
 }
 
-fn current(source: &str, floor: [u32; 3], desktop: bool) -> Result<feed::Release> {
-    let release = feed::latest(source, desktop)?;
+fn current(source: &str, floor: [u32; 3]) -> Result<feed::Release> {
+    let release = feed::latest(source)?;
     ensure!(
         feed::version(&release.version)? >= floor,
         "refusing rollback to Locker {}",
@@ -295,13 +314,13 @@ pub fn install(args: Install) -> Result<u8> {
     );
     let lock = paths.lock()?;
     let desktop = args.desktop || paths.read()?.is_some_and(|r| r.desktop);
-    let release = current(&source, paths.floor()?, desktop)?;
+    let release = current(&source, paths.floor()?)?;
     println!(
         "Verified Locker {} for {}",
         release.version,
         std::env::consts::ARCH
     );
-    paths.apply(&source, &release, args.no_path)?;
+    paths.apply(&source, &release, args.no_path, desktop)?;
     paths.record(&Receipt {
         desktop,
         version: release.version,
@@ -376,7 +395,7 @@ pub fn register() -> Result<u8> {
 }
 
 fn refresh(paths: &Layout, receipt: &mut Receipt, source: &str, check: bool) -> Result<()> {
-    let release = current(source, paths.floor()?, receipt.desktop)?;
+    let release = current(source, paths.floor()?)?;
     let newer = feed::version(&release.version)? > feed::version(&receipt.version)?;
     if check {
         if newer {
@@ -390,7 +409,7 @@ fn refresh(paths: &Layout, receipt: &mut Receipt, source: &str, check: bool) -> 
         return Ok(());
     }
     receipt.result = if newer {
-        paths.apply(source, &release, true)?;
+        paths.apply(source, &release, true, receipt.desktop)?;
         receipt.version = release.version;
         format!("updated to Locker {}", receipt.version)
     } else {

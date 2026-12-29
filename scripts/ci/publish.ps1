@@ -35,19 +35,35 @@ $manifest=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($envelope.
 if ($manifest.version -cne $version -or $manifest.files.Count -ne 13) {throw 'Wrong signed version or asset count'}
 ./scripts/ci/authenticode.ps1 -Files @("$dir/locker-desktop-windows-x86_64.exe")
 # Earlier clients hard-code both legacy URLs. Do not redirect them to a new signer.
+# locker-release.json is the manifest of the standalone CLI channel, which ended
+# at 0.2.2. That version alone reads it, so it travels with every release as it
+# is, also after it expires: then 0.2.2 reports that, and nothing else changes.
 gh release download $env:PREVIOUS -p locker-release.json -p locker-desktop-release.json -D $dir
-./scripts/verify-release.ps1 -ManifestOnly -Directory $dir
+./scripts/verify-release.ps1 -ManifestOnly -AllowExpired -Directory $dir
 Assert-LockerBridge "$dir/locker-desktop-release.json" $pin.Bridge
 $files=@("$dir/locker-release.json","$dir/locker-desktop-release.json","$dir/locker-desktop-v2.json","$dir/SHA256SUMS-desktop")
 foreach ($name in $manifest.files.Keys) { $files+="$dir/$name"; $files+="$dir/$name.sig" }
 if ((Get-ChildItem -Force $dir).Count -ne $files.Count) {throw 'Unexpected release assets'}
 python scripts/ci/release.py stamp $version
+# The install commands on the website fetch this release's packages and check
+# them against the digests in the manifest verified above.
+python scripts/ci/release.py installers $version "$dir/locker-desktop-v2.json"
 node website/build.mjs
 node --test website/test.mjs
 if ((Get-Content website/dist/CNAME -Raw).Trim() -cne 'locker.wiki') {throw 'Unexpected custom domain'}
+# What the website serves must install this release, pinned by the signed digests.
+$pins=@{'install.sh'=@('linux-x86_64.run','linux-aarch64.run','macos-x86_64.run','macos-aarch64.run');'install.ps1'=@('windows-x86_64.exe')}
+foreach ($name in $pins.Keys) {
+    $text=Get-Content "website/dist/$name" -Raw
+    if ($text -cnotmatch "(?m)^\s*\`$?version ?= ?'?$([regex]::Escape($version))'?\r?`$") {throw "$name does not install Locker $version"}
+    foreach ($package in $pins[$name]) {
+        $digest=$manifest.files["locker-desktop-$package"].sha256
+        if ($digest -cnotmatch '^[0-9a-f]{64}$' -or !$text.Contains($digest)) {throw "$name does not pin locker-desktop-$package"}
+    }
+}
 git config user.name 'github-actions[bot]'
 git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-git add -u -- Cargo.toml Cargo.lock desktop/Cargo.toml desktop/Cargo.lock website/src/ui.mjs README.md docs
+git add -u -- Cargo.toml Cargo.lock desktop/Cargo.toml desktop/Cargo.lock website/src/ui.mjs website/src/install.sh website/src/install.ps1 README.md docs
 git diff --cached --check
 git commit -m "Release Locker Desktop $version"
 $revision=git rev-parse HEAD

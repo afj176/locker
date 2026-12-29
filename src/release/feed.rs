@@ -1,5 +1,10 @@
 //! The feed is untrusted, including redirects. Only the embedded public key
 //! authorizes a release. Artifact paths are determined locally.
+//!
+//! There is one channel. Every installation reads the Desktop manifest and
+//! installs from the Desktop package, with the app or without it. The separate
+//! channel of the standalone CLI ended at 0.2.2: its manifest is still
+//! published for that version, and nothing here reads it.
 use anyhow::{Context, Result, ensure};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ring::{digest, signature};
@@ -67,6 +72,7 @@ struct Transition {
 }
 
 const POLICY: &[u8] = include_bytes!("../../packaging/desktop-trust.json");
+const PRODUCT: &str = "locker-desktop-v1";
 const LEGACY: &str = "locker-desktop-release.json";
 const CLOUD: &str = "locker-desktop-v2.json";
 
@@ -83,9 +89,8 @@ impl Trust<'_> {
         })
     }
 
-    fn key(&self, number: [u32; 3], desktop: bool) -> Result<Vec<u8>> {
-        if desktop
-            && let Some(t) = &self.transition
+    fn key(&self, number: [u32; 3]) -> Result<Vec<u8>> {
+        if let Some(t) = &self.transition
             && number > version(&t.bridge)?
         {
             let key = STANDARD.decode(&t.public_der)?;
@@ -95,7 +100,7 @@ impl Trust<'_> {
         Ok(self.legacy.to_vec())
     }
 
-    fn verify(&self, bytes: &[u8], now: u64, desktop: bool) -> Result<Release> {
+    fn verify(&self, bytes: &[u8], now: u64) -> Result<Release> {
         let envelope: Envelope =
             serde_json::from_slice(bytes).context("invalid release envelope")?;
         let payload = STANDARD.decode(envelope.payload)?;
@@ -110,7 +115,6 @@ impl Trust<'_> {
             let cloud = self
                 .transition
                 .as_ref()
-                .filter(|_| desktop)
                 .context("Locker release signature is invalid")?;
             ensure!(
                 valid(&STANDARD.decode(&cloud.public_der)?),
@@ -120,20 +124,11 @@ impl Trust<'_> {
         let release: Release = serde_json::from_slice(&payload)?;
         let number = version(&release.version)?;
         ensure!(
-            legacy == (self.key(number, desktop)? == self.legacy),
+            legacy == (self.key(number)? == self.legacy),
             "wrong release signer for version"
         );
-        ensure!(
-            release.product
-                == if desktop {
-                    "locker-desktop-v1"
-                } else {
-                    "locker-stable-v1"
-                },
-            "wrong release channel"
-        );
+        ensure!(release.product == PRODUCT, "wrong release channel");
         if now != 0
-            && desktop
             && let Some(t) = &self.transition
         {
             ensure!(
@@ -205,16 +200,14 @@ fn get(source: &str, suffix: &str, limit: u64) -> Result<Vec<u8>> {
     Ok(data)
 }
 
-pub fn latest(source: &str, desktop: bool) -> Result<Release> {
+pub fn latest(source: &str) -> Result<Release> {
     let trust = Trust::embedded()?;
-    trust.latest(source, desktop, super::now())
+    trust.latest(source, super::now())
 }
 
 impl Trust<'_> {
-    fn latest(&self, source: &str, desktop: bool, now: u64) -> Result<Release> {
-        let name = if !desktop {
-            "locker-release.json"
-        } else if self.transition.is_some() {
+    fn latest(&self, source: &str, now: u64) -> Result<Release> {
+        let name = if self.transition.is_some() {
             CLOUD
         } else {
             LEGACY
@@ -222,16 +215,15 @@ impl Trust<'_> {
         self.verify(
             &get(source, &format!("latest/download/{name}"), LIMIT)?,
             now,
-            desktop,
         )
     }
 }
 
-pub fn artifact(desktop: bool) -> String {
-    let name = if desktop { "locker-desktop" } else { "locker" };
+/// The package this machine installs from, with the app or without it.
+pub fn artifact() -> String {
     match std::env::consts::OS {
-        "windows" => format!("{name}-windows-x86_64.exe"),
-        os => format!("{name}-{os}-{}.run", std::env::consts::ARCH),
+        "windows" => "locker-desktop-windows-x86_64.exe".to_owned(),
+        os => format!("locker-desktop-{os}-{}.run", std::env::consts::ARCH),
     }
 }
 
@@ -253,7 +245,7 @@ impl Trust<'_> {
         let name = format!("locker-node-{release}-linux-{arch}.tgz");
         let sig = get(source, &format!("{base}/{name}.sig"), 1024)?;
         let bytes = get(source, &format!("{base}/{name}"), MAX_SIZE)?;
-        let key = self.key(version(release)?, true)?;
+        let key = self.key(version(release)?)?;
         signature::UnparsedPublicKey::new(&signature::RSA_PSS_2048_8192_SHA256, &key)
             .verify(&bytes, &sig)
             .map_err(|_| anyhow::anyhow!("Invalid Locker node archive signature"))?;
@@ -263,7 +255,6 @@ impl Trust<'_> {
             let signed = self.verify(
                 &get(source, &format!("{base}/{name_of_manifest}"), LIMIT)?,
                 0,
-                true,
             )?;
             let info = signed
                 .files
@@ -281,11 +272,8 @@ impl Trust<'_> {
 }
 
 impl Release {
-    pub fn desktop(&self) -> bool {
-        self.product == "locker-desktop-v1"
-    }
     pub fn download(&self, source: &str) -> Result<Vec<u8>> {
-        let name = artifact(self.desktop());
+        let name = artifact();
         let file = self
             .files
             .get(&name)
@@ -321,21 +309,27 @@ mod tests {
             legacy: &key,
             transition: serde_json::from_slice(&file("policy.json")?)?,
         };
-        let bridge = old.latest(&dir, true, 10)?;
+        let bridge = old.latest(&dir, 10)?;
         ensure!(bridge.version == "0.2.15" && bridge.download(&dir)? == b"bridge");
-        let latest = new.latest(&dir, true, 10)?;
+        let latest = new.latest(&dir, 10)?;
         ensure!(latest.version == "0.3.1" && latest.download(&dir)? == b"latest");
-        ensure!(new.latest(&dir, false, 10)?.version == "0.2.2");
-        ensure!(new.latest(&dir, true, 1000).is_err());
+        ensure!(new.latest(&dir, 1000).is_err());
         ensure!(
-            new.verify(
-                &file("latest/download/locker-desktop-release.json")?,
-                10,
-                true
-            )?
-            .version
+            new.verify(&file("latest/download/locker-desktop-release.json")?, 10)?
+                .version
                 == "0.2.15"
         );
+        // The standalone CLI's own channel ended at 0.2.2. Its manifest is
+        // still published for that version. Nothing newer installs from it,
+        // whichever key signed it.
+        for (trust, name) in [
+            (&old, "latest/download/locker-release.json"),
+            (&new, "latest/download/locker-release.json"),
+            (&new, "cloud-cli.json"),
+        ] {
+            let refused = trust.verify(&file(name)?, 10).err().context(name)?;
+            ensure!(refused.to_string() == "wrong release channel", "{name}");
+        }
         for name in [
             "foreign.json",
             "legacy-future.json",
@@ -343,12 +337,8 @@ mod tests {
             "expired.json",
             "pre-bridge.json",
         ] {
-            ensure!(
-                new.verify(&file(name)?, 10, true).is_err(),
-                "accepted {name}"
-            );
+            ensure!(new.verify(&file(name)?, 10).is_err(), "accepted {name}");
         }
-        ensure!(new.verify(&file("cloud-cli.json")?, 10, false).is_err());
         for arch in ["x86_64", "aarch64"] {
             for v in ["0.2.14", "0.2.15", "0.3.1"] {
                 ensure!(new.node(&dir, v, arch)? == v.as_bytes());
@@ -360,10 +350,10 @@ mod tests {
             b"bad",
         )?;
         ensure!(new.node(&dir, "0.3.1", "aarch64").is_err());
-        fs::write(nodes.join(artifact(true)), b"broken")?;
+        fs::write(nodes.join(artifact()), b"broken")?;
         ensure!(latest.download(&dir).is_err());
         fs::write(Path::new(&dir).join("latest/download").join(CLOUD), b"bad")?;
-        ensure!(new.latest(&dir, true, 10).is_err(), "fell back to v1");
+        ensure!(new.latest(&dir, 10).is_err(), "fell back to v1");
         Ok(())
     }
     #[test]
@@ -382,7 +372,7 @@ mod tests {
         assert!(
             Trust::embedded()
                 .unwrap()
-                .verify(br#"{"payload":"e30=","signature":"YQ=="}"#, 0, false)
+                .verify(br#"{"payload":"e30=","signature":"YQ=="}"#, 0)
                 .err()
                 .unwrap()
                 .to_string()
@@ -391,31 +381,38 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().join("download/v1.0.0");
         fs::create_dir_all(&dir).unwrap();
-        fs::write(dir.join(artifact(false)), b"evil").unwrap();
-        let release = Release {
-            product: "locker-stable-v1".into(),
+        fs::write(dir.join(artifact()), b"evil").unwrap();
+        let mut release = Release {
+            product: PRODUCT.into(),
             version: "1.0.0".into(),
             expires: 1000,
             files: BTreeMap::from([(
-                artifact(false),
+                artifact(),
                 FileInfo {
                     size: 4,
                     sha256: sha256(b"good"),
                 },
             )]),
         };
-        assert!(release.download(tmp.path().to_str().unwrap()).is_err());
-        let desktop = Release {
-            product: "locker-desktop-v1".into(),
-            ..release
-        };
         assert!(
-            desktop
+            release
+                .download(tmp.path().to_str().unwrap())
+                .unwrap_err()
+                .to_string()
+                .contains("disagrees with the signed release")
+        );
+        // A release that lists only the standalone installers of 0.2.2.
+        let info = release.files.remove(&artifact()).unwrap();
+        let standalone = artifact().replacen("locker-desktop-", "locker-", 1);
+        fs::write(dir.join(&standalone), b"good").unwrap();
+        release.files.insert(standalone, info);
+        assert!(
+            release
                 .download(tmp.path().to_str().unwrap())
                 .unwrap_err()
                 .to_string()
                 .contains("platform missing")
         );
-        assert!(artifact(true).starts_with("locker-desktop-"));
+        assert!(artifact().starts_with("locker-desktop-"));
     }
 }

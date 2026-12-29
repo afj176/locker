@@ -193,4 +193,13 @@ quit
 "$cli" uninstall
 confirm 'the app, the command and every release are gone' \
   '[[ ! -e $app && ! -L $app && ! -e $cli && ! -L $cli && ! -e $base/releases ]]'
+
+echo '== Install the command without the app, as the command on locker.wiki does'
+LOCKER_CLI_ONLY=1 install "$new"
+confirm "the $VERSION command is installed" '[[ $("$cli" --version) == "locker $VERSION" ]]'
+confirm 'the app is not' '[[ ! -e $app && ! -L $app ]]'
+confirm 'the command records an installation without the app' \
+  '"$cli" update --status --json | python3 -c "import json, sys; sys.exit(json.load(sys.stdin)[\"desktop\"])"'
+"$cli" uninstall
+confirm 'the command and every release are gone' '[[ ! -e $cli && ! -L $cli && ! -e $base/releases ]]'
 echo 'Mac app update: all checks passed.'

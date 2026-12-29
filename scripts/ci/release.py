@@ -133,6 +133,47 @@ def stamp(new, root=ROOT):
         path.write_text(text, encoding="utf-8", newline="\n")
 
 
+UNIX = ("linux-x86_64", "linux-aarch64", "macos-aarch64", "macos-x86_64")
+
+
+def installers(new, envelope, root=ROOT):
+    """Point the install commands on the website at the Desktop packages of one release.
+
+    `envelope` is that release's signed Desktop manifest. The caller has verified its
+    signature and the files it lists. The scripts keep their text: only the version and
+    the digest of each package change.
+    """
+    version(new)
+    manifest = json.loads(base64.b64decode(json.loads(Path(envelope).read_text())["payload"], validate=True))
+    if manifest.get("product") != "locker-desktop-v1" or manifest.get("version") != new:
+        raise ValueError("Expected the Desktop manifest of the release being published")
+
+    def digest(name):
+        value = manifest["files"][name]["sha256"]
+        if not re.fullmatch(r"[0-9a-f]{64}", value) or value == "0"*64:
+            raise ValueError("Invalid digest for " + name)
+        return value
+
+    rules = {
+        "website/src/install.sh": [(r"(\n    version=)[0-9.]+(\n)", new)] + [
+            (rf"(\n            target={re.escape(target)}\n            expected=)[0-9a-f]{{64}}( ;;\n)",
+             digest(f"locker-desktop-{target}.run")) for target in UNIX],
+        "website/src/install.ps1": [
+            (r"(\n    \$version = ')[0-9.]+('\n)", new),
+            (r"(\n    \$expected = ')[0-9a-f]{64}('\n)", digest("locker-desktop-windows-x86_64.exe"))],
+    }
+    written = {}
+    for file, edits in rules.items():
+        text = (root/file).read_text(encoding="utf-8")
+        for pattern, value in edits:
+            text, count = re.subn(pattern, lambda found: found[1] + value + found[2], text)
+            if count != 1:
+                raise ValueError(f"Expected one place for {value} in {file}")
+        written[root/file] = text
+    for path, text in written.items():
+        path.write_text(text, encoding="utf-8", newline="\n")
+
+
 if __name__ == "__main__":
     if sys.argv[1] == "check":
         print(label(json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())["pull_request"])
@@ -143,5 +184,7 @@ if __name__ == "__main__":
         sys.stdout.buffer.write(desktop_key(sys.argv[2]))
     elif sys.argv[1] == "stamp":
         stamp(sys.argv[2])
+    elif sys.argv[1] == "installers":
+        installers(sys.argv[2], sys.argv[3])
     else:
-        raise SystemExit("Expected check, plan, desktop-key VERSION or stamp VERSION")
+        raise SystemExit("Expected check, plan, desktop-key VERSION, stamp VERSION or installers VERSION MANIFEST")

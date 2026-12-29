@@ -26,7 +26,7 @@ With **Daily updates** on, the default, Desktop checks GitHub for signed updates
 
 <img align="right" src="docs/brand/poses/pip-coding.webp" width="132" alt="Pip typing on a laptop">
 
-Desktop already includes the current CLI. The commands below install the standalone CLI and runtime, which stay on version 0.2.2. That version runs local projects and has no cluster commands.
+Desktop already includes the CLI. The commands below install the same CLI and its runtime without the app, from the signed Desktop package of the current release.
 
 **Windows PowerShell**
 

@@ -6,6 +6,6 @@ export PATH=/usr/bin:/bin:/usr/sbin:/sbin
     echo "Install Locker Desktop for the current user only." >&2
     exit 1
 }
-unset LOCKER_VERIFIED_INSTALL LOCKER_EXPECTED_VERSION
+unset LOCKER_VERIFIED_INSTALL LOCKER_EXPECTED_VERSION LOCKER_CLI_ONLY
 cd "$HOME"
 exec /bin/sh "$(dirname "$0")/setup.run" --install-only

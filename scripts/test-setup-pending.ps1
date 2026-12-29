@@ -1,6 +1,7 @@
 #Requires -Version 7.4
 # Rehearse Windows setup that installs the programs without the runtime: on a
-# PC without WSL2, and when a store starts it. Runs on a PC that has WSL2.
+# PC without WSL2, when a store starts it, and when the install command on
+# locker.wiki asks for the command without the app. Runs on a PC that has WSL2.
 #
 # A test build of the Desktop installer (--cfg test_wsl) is told whether WSL2
 # is on. It installs into temporary profile folders, never asks for approval,
@@ -17,7 +18,7 @@ $root=Split-Path -Parent $PSScriptRoot
 $work="$root\target\setup-test"
 $names='LOCKER_VERSION','LOCKER_WSL_DISTRO','LOCKER_CLI','LOCKER_CLI_HASH','LOCKER_GUEST','LOCKER_RELEASE',
     'LOCKER_DESKTOP','LOCKER_DESKTOP_HASH','LOCKER_DESKTOP_LICENSES','CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS',
-    'LOCALAPPDATA','APPDATA','LOCKER_TEST_WSL','LOCKER_VERIFIED_INSTALL','LOCKER_NO_UPDATE'
+    'LOCALAPPDATA','APPDATA','LOCKER_TEST_WSL','LOCKER_VERIFIED_INSTALL','LOCKER_NO_UPDATE','LOCKER_CLI_ONLY'
 $saved=@{}
 foreach ($name in $names) { $saved[$name]=[Environment]::GetEnvironmentVariable($name,'Process') }
 function Confirm-That([bool]$ok,[string]$what) {
@@ -148,6 +149,37 @@ try {
     $said=(& $setup --no-path --install-only 2>&1 | Out-String)
     Confirm-That ($LASTEXITCODE -ne 0 -and $said -match 'A test build sets up no runtime') 'an update keeps setting up the runtime it has'
     $PSNativeCommandUseErrorActionPreference=$true
+
+    # The install command on locker.wiki runs this setup for the command without
+    # the app. A person starts it and Locker has not checked the file, so the
+    # runtime waits for the first use of the command.
+    $base=New-Profile
+    $note="$base\runtime-pending"
+    $receipt="$base\distribution.json"
+    $shortcut="$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Locker Desktop.lnk"
+    $env:LOCKER_CLI_ONLY='1'
+    & $setup --no-path --install-only
+    Confirm-That ($LASTEXITCODE -eq 0) 'setup asked for the command alone succeeds'
+    Confirm-That ((Get-FileHash -LiteralPath "$base\bin\locker.exe").Hash -eq $env:LOCKER_CLI_HASH) 'the command is installed'
+    Confirm-That (!(Test-Path -LiteralPath "$base\bin\locker-desktop.exe") -and !(Test-Path -LiteralPath $shortcut) -and
+        !(Test-Path -LiteralPath "$base\desktop.sha256")) 'Locker Desktop and its shortcut are not'
+    Confirm-That ((Get-Content -LiteralPath $note -Raw) -eq 'runtime') 'the runtime waits for the first use of the command'
+    Confirm-That ((Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json).desktop -eq $false) 'the command records an installation without the app'
+
+    # The same setup, run for the app, adds it.
+    Remove-Item Env:LOCKER_CLI_ONLY
+    & $setup --no-path --install-only
+    Confirm-That ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $shortcut) -and
+        (Get-FileHash -LiteralPath "$base\bin\locker-desktop.exe").Hash -eq $env:LOCKER_DESKTOP_HASH) 'the same setup adds Locker Desktop later'
+    Confirm-That ((Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json).desktop -eq $true) 'the command records the app'
+
+    # An installation that has the app keeps it, whatever was asked.
+    $env:LOCKER_CLI_ONLY='1'
+    & $setup --no-path --install-only
+    Confirm-That ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $shortcut) -and
+        (Get-FileHash -LiteralPath "$base\bin\locker-desktop.exe").Hash -eq $env:LOCKER_DESKTOP_HASH) 'an installation that has the app keeps it'
+    Confirm-That ((Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json).desktop -eq $true) 'the command still records the app'
+    Remove-Item Env:LOCKER_CLI_ONLY
 
     Confirm-That ((Get-Entry) -eq $before) 'the Installed-apps entry on this PC is untouched'
     Write-Host 'Setup without its runtime: all checks passed.'

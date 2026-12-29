@@ -218,6 +218,22 @@ jobs:
           path: target
       - run: ./scripts/ci/store-install.ps1 -Installer target/desktop-dist/locker-desktop-windows-x86_64.exe -Version $env:VERSION
 
+  # The install command on locker.wiki runs the same setup for the command
+  # without the app. A clean machine with WSL2 on and never used: setup must
+  # leave the app out, and the first use of the command must set up the runtime.
+  cli-install:
+    needs: [plan, package]
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env: *version
+    steps:
+      - *checkout
+      - uses: *download
+        with:
+          name: unsigned-rehearsal
+          path: target
+      - run: ./scripts/ci/cli-install.ps1 -Installer target/desktop-dist/locker-desktop-windows-x86_64.exe -Version $env:VERSION
+
   # The app a Mac reopens, from the Dock or after a restart, has to be the one
   # the update installed. Updates an installation of the last release that
   # linked the app. A stand-in answers for the Linux guest. The Intel Mac also
