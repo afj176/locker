@@ -66,15 +66,17 @@ openssl dgst -sha256 -verify locker-public.pem -signature "$file.sig" \\
   <p>Choose <strong>Deploy project</strong> to review a trusted <code>locker.toml</code> or Compose project. Preview sends resolved settings, environment values and declared files to that machine. Use published images. Local builds and host bind mounts are unsupported. Confirm the machine, project and service changes before deploying. Choose <strong>Logs</strong> on an instance to inspect it or open <strong>Terminal</strong>.</p>
   <p>For a cluster, choose <strong>Create cluster</strong> with a native project, or <strong>Import cluster</strong> with a private <code>operator.locker-id</code> file. <a href="../clusters/#remotes">Prepare the Linux hosts and deploy your project</a>.</p>
   <h2 id="runtime">Manage remote runtimes</h2>
-  <p>Open <strong>Runtime</strong> on a machine or cluster to compare installed versions with the latest signed release. Desktop verifies the Linux package and sends it over SSH to a regular user on an x64 or ARM64 machine. On a machine with Ubuntu 24.04 or later the install stops at its isolation check until <a href="#apparmor">AppArmor</a> has a profile for these programs. The command the failed install shows names a folder the install has already removed. Sign in to the machine as that user and add the profile by hand, then install again.</p>
-  ${snippet(`sudo tee /etc/apparmor.d/locker-remote > /dev/null <<EOF
+  <p>Open <strong>Runtime</strong> on a machine or cluster to compare installed versions with the latest signed release. Desktop verifies the Linux package and sends it over SSH to a regular user on an x64 or ARM64 machine. A machine with Ubuntu 24.04 or later needs a one-time <a href="#apparmor">AppArmor</a> step. The first install stops at its isolation check and shows one command. Sign in to the machine as that user, paste the command, then install again.</p>
+  <p>The command adds an AppArmor profile for the folders Desktop installs into on a machine and on a cluster node, so later updates keep working. It needs <code>sudo</code>. To add the same profile yourself, for example before the first install, run this on the machine as that user.</p>
+  ${snippet(`sudo tee /etc/apparmor.d/locker-remote-$(id -u) > /dev/null <<EOF
 abi <abi/4.0>,
-profile locker-remote "$HOME/.locker/**/releases/*/locker{,-project,-images,-runtime-v1}" flags=(unconfined) {
+profile locker-remote-$(id -u) "$HOME/.locker/{engine,fleets/*/*/engine}/releases/*/locker{,-project,-images,-runtime-v1}" flags=(unconfined) {
   userns,
 }
 EOF
-sudo apparmor_parser -r /etc/apparmor.d/locker-remote`,'plain')}
-  <p>The profile is the one <code>locker apparmor</code> writes, for the folders Desktop installs into on a machine and on a cluster node. To undo it, run <code>sudo apparmor_parser -R /etc/apparmor.d/locker-remote</code> and delete that file.</p>
+sudo apparmor_parser -r /etc/apparmor.d/locker-remote-$(id -u)`,'plain')}
+  <p>To undo it, run <code>sudo apparmor_parser -R</code> with the path of that file, then delete the file.</p>
+  <p>A machine whose Locker came from a <a href="#packages">Linux package</a> shows as <strong>System package</strong> with its version. Desktop opens it and manages its services like any other machine. It installs and updates nothing there, because the package manager owns that copy: update it with the package of a newer release.</p>
   <img class="remote-example" loading="lazy" src="../../assets/runtime.webp" width="2120" height="1272" alt="Runtime showing the planned upgrade of three example voters from Locker 0.2.9 to 0.2.10.">
   <p><strong>Daily updates</strong> are optional for each connection. Desktop checks when due while open or in the tray. A failed upgrade pauses the schedule. <strong>Roll back</strong> restores the previous signed version and pauses daily updates. Running standalone supervisors keep their current binaries until restarted.</p>
   <p>Enable <strong>Start at boot</strong> on accounts with systemd user services and lingering. Cluster nodes reuse their original identities. Deploy standalone projects again after enabling startup. Desktop saves the resolved files and environment, including secrets, in a private file on that machine.</p>
@@ -152,7 +154,7 @@ function remotePage(state = remote) {
       (state.play ? '' : ' The app is in testing before it reaches Google Play, and it needs testers.'),
     `${get}${direct}
   <h2 id="needs">What you need</h2>
-  <p>A 64-bit phone with Android 9 or newer. To use the app you also need a Linux machine with Locker 0.2.6 or later installed in your account’s home folder, from the Linux <code>.run</code> file or by <a href="../desktop/#runtime">Locker Desktop</a>. The app does not find a copy from the <code>.deb</code> or <code>.rpm</code> package yet, and the standalone CLI is too old for it. The machine must accept SSH from your phone with OpenSSH’s default settings: an Ed25519 host key, the curve25519-sha256 key exchange and the chacha20-poly1305 cipher.${state.play ? '' : ' Without one you can still join the test, and you count as a tester either way.'} An iPhone version is not out yet.</p>
+  <p>A 64-bit phone with Android 9 or newer. To use the app you also need a Linux machine with Locker 0.2.6 or later: one from the Linux <code>.run</code> file, one from a <code>.deb</code> or <code>.rpm</code> package, or one <a href="../desktop/#runtime">Locker Desktop</a> installed there. The standalone CLI is too old for it. The machine must accept SSH from your phone with OpenSSH’s default settings: an Ed25519 host key, the curve25519-sha256 key exchange and the chacha20-poly1305 cipher.${state.play ? '' : ' Without one you can still join the test, and you count as a tester either way.'} An iPhone version is not out yet.</p>
   <p id="demo">To look around first, choose <strong>Add a machine</strong> and then <strong>Try the demo</strong>. The app opens a sample machine it carries inside. It is marked as a demo on every screen, and it connects to nothing.</p>
   <h2 id="does">What it does</h2>
   <div class="tour"><div><dl><dt>Machines</dt><dd>Save up to 32 machines by name, address, port and account.</dd>

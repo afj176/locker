@@ -63,9 +63,12 @@ fn transport(alias: &str) -> Result<Command> {
     Ok(ssh)
 }
 
+// The first `locker` of three places: the one Desktop installed in the
+// account, the one the `.run` installer put on the account's PATH, then the
+// one a system package installed for everyone. Locker Remote sends the same text.
 pub(super) fn command(alias: &str) -> Result<Command> {
     let mut ssh = transport(alias)?;
-    ssh.arg(r#"unset LOCKER_FLEET_IDENTITY; bin="$HOME/.locker/engine/current/locker"; if [ ! -x "$bin" ]; then bin="$HOME/.local/bin/locker"; fi; LOCKER_NO_UPDATE=1 exec "$bin""#);
+    ssh.arg(r#"unset LOCKER_FLEET_IDENTITY; bin="$HOME/.locker/engine/current/locker"; if [ ! -x "$bin" ]; then bin="$HOME/.local/bin/locker"; fi; if [ ! -x "$bin" ]; then bin=/usr/bin/locker; fi; LOCKER_NO_UPDATE=1 exec "$bin""#);
     Ok(ssh)
 }
 
@@ -376,6 +379,33 @@ mod tests {
         assert!(terminal("demo", &v, "ok", "web", "desk-not valid").is_err());
         assert!(terminal("demo", &v, "bad", "web", "desk-not valid").is_err());
         assert!(deploy("demo", vec![], Some("-bad")).is_err());
+    }
+
+    #[test]
+    fn the_launcher_names_a_packaged_locker_last() {
+        let cmd = command("demo").unwrap();
+        let launcher = cmd.get_args().last().unwrap().to_str().unwrap();
+        let places = [
+            r#"bin="$HOME/.locker/engine/current/locker";"#,
+            r#"bin="$HOME/.local/bin/locker";"#,
+            "bin=/usr/bin/locker;",
+            r#"exec "$bin""#,
+        ];
+        let found: Vec<_> = places.iter().map(|place| launcher.find(place)).collect();
+        assert!(found.iter().all(Option::is_some), "{found:?}");
+        assert!(found.is_sorted(), "{found:?}");
+        // Operands follow as separate arguments, so it must end ready for them.
+        assert!(launcher.ends_with(r#"exec "$bin""#));
+        // The install script looks in the same three places, in the same order.
+        let script = include_str!("runtime.sh");
+        let places = [
+            "bin=$HOME/.local/bin/locker",
+            r#"[ ! -x "$base/current/locker" ] || bin=$base/current/locker"#,
+            r#"[ -x "$bin" ] || bin=/usr/bin/locker"#,
+        ];
+        let found: Vec<_> = places.iter().map(|place| script.find(place)).collect();
+        assert!(found.iter().all(Option::is_some), "{found:?}");
+        assert!(found.is_sorted(), "{found:?}");
     }
 
     #[test]

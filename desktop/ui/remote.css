@@ -46,6 +46,9 @@
 #content .remote-input input{min-width:0;width:60%;background:white;border:1px solid var(--rule);border-radius:.4rem;padding:.55rem .7rem}
 #content .remote-input input[type=number]{width:6rem}
 #content .remote-diff{max-height:40vh;overflow:auto;font-size:.96rem}
+#content .note+.command{margin-top:-.95rem}
+#content .command+.note{padding-top:.5rem}
+#content .command{margin:.3rem 0;padding:.7rem .8rem;max-height:12rem;overflow:auto;background:#edf5ef;border-radius:.6rem;font:.84rem/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;cursor:text}
 #remote-content .note{padding-top:.85rem}
 @media(max-width:960px){
   #remote-content td,#remote-actions .btn{font-size:.94rem}
