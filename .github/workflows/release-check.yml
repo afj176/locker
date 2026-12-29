@@ -3,6 +3,10 @@ on:
   pull_request:
     branches: [main]
     types: [opened, reopened, synchronize, labeled, unlabeled]
+  # A release starts this on its release-sync branch. GitHub holds or skips the
+  # checks of a pull request that a workflow opened, and this run reports on the
+  # same commit.
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -12,7 +16,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: python3 scripts/ci/release.py check
+      - name: Read the release label, which only a pull request has
+        if: github.event_name == 'pull_request'
+        run: python3 scripts/ci/release.py check
       - run: python3 -m unittest discover -s scripts/ci
       - run: node --test scripts/ci/handoff.test.mjs
       - name: Run the store scripts against stand-in services

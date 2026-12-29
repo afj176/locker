@@ -52,6 +52,29 @@ test('Remotes has searchable setup guidance and signed node packages matching De
     assert.ok(page.includes('/download/v'+desktopVersion+'/locker-node-'+desktopVersion+'-linux-'+cpu+ext+'"'))
   }
 })
+test('the AppArmor profile for remote machines is the one Desktop\'s failed install writes', () => {
+  // desktop/src/runtime.sh prints one command that writes the profile. The
+  // handbook gives the same profile to add by hand, with the shell filling in
+  // the same two values: the account's home folder and its user number.
+  const script=readFileSync(new URL('../desktop/src/runtime.sh',import.meta.url),'utf8').replaceAll('\r','')
+  const command=script.split('\n').find(line=>line.startsWith("  printf '%s\\n' "))
+  assert.ok(command && script.includes('file=/etc/apparmor.d/locker-remote-$(id -u)\n'))
+  const [,quoted,file]=command.match(/^  printf '%s\\n' (.+) \| sudo tee (\$file) > \/dev\/null && sudo apparmor_parser -r \$file$/)
+  const lines=[...quoted.matchAll(/'([^']*)'/g)].map(([,line])=>line.replace('${file##*/}','locker-remote-$(id -u)'))
+  assert.equal(lines.length,4)
+  const name='/etc/apparmor.d/locker-remote-$(id -u)'
+  assert.equal(file,'$file')
+  const page=load('docs/desktop/index.html').replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&quot;','"').replaceAll('&amp;','&')
+  assert.ok(page.includes(`sudo tee ${name} > /dev/null <<EOF\n${lines.join('\n')}\nEOF\nsudo apparmor_parser -r ${name}</code>`))
+  assert.ok(lines[1].includes('"$HOME/.locker/{engine,fleets/*/*/engine}/releases/*/locker{,-project,-images,-runtime-v1}"'))
+  // The address the script gives for a home folder its command cannot carry.
+  assert.ok(script.includes('https://locker.wiki/docs/desktop/#runtime'))
+  assert.ok(load('docs/desktop/index.html').includes('id="runtime"'))
+  const desktop=docs.find(p=>p.path==='docs/desktop/')
+  for (const phrase of ['shows one command','system package','apparmor_parser -r']) assert.ok(desktop.content.includes(phrase),phrase)
+  // Locker Remote finds a packaged copy too.
+  assert.ok(docs.find(p=>p.path==='docs/remote/').content.includes('.deb'))
+})
 test('all local links, snippets, search results and assets work on a project subpath', () => {
   assert.equal(new Set(pages).size,16)
   assert.ok(pages.includes('docs/privacy/') && pages.includes('docs/terms/'))

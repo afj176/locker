@@ -8,7 +8,7 @@ function runtimeRows(plan,mode='update'){
     const to=mode==='rollback'?t.previous:plan.release;
     const change=mode==='rollback'||(['daily','update'].includes(mode) && plan.update && t.upgrade);
     return '<div><span><b>'+escapeHTML(label)+'</b><small>'+escapeHTML((t.cpu==='aarch64'?'ARM64':'x64')+
-      (legacy?' · Legacy voter':'')+(t.boot==='on'?' · Starts at boot':''))+'</small></span>'+
+      (t.packaged?' · System package':'')+(legacy?' · Legacy voter':'')+(t.boot==='on'?' · Starts at boot':''))+'</small></span>'+
       '<strong>'+escapeHTML(from+(change?' → '+to:''))+'</strong></div>';
   }).join('')+'</div>';
 }
@@ -22,6 +22,8 @@ function runtimeDialog(index,plan){
   const boot=plan.targets.every(t=>t.boot==='on');
   const unavailable=plan.targets.some(t=>t.boot==='unavailable');
   const blocked=!!plan.block;
+  // A package manager updates its own copy. Desktop has no schedule for one.
+  const packaged=plan.targets.some(t=>t.packaged);
   const bootText=boot?'Enabled for all managed targets.':unavailable?'Requires a systemd user session with lingering enabled.':
     missing?'Install Locker first.':fleet?'Restart managed voters after reboot.':'Restore future Desktop deployments on reboot.';
   const go=plan.update&&!blocked&&!plan.feedError;
@@ -31,11 +33,12 @@ function runtimeDialog(index,plan){
   dialog('Runtime · '+p.name,
     '<p>'+escapeHTML(info)+'</p>'+runtimeRows(plan)+
     (blocked?remoteNote(plan.block):'')+
-    action('Daily updates',plan.daily?'Checks while Desktop is running, including in the tray.':'Automatic updates are off for this connection.',
-      plan.daily?'Pause':'Enable',plan.daily?'manual':'daily',!plan.daily&&(blocked||missing||!!plan.feedError))+
+    action('Daily updates',plan.daily?'Checks while Desktop is running, including in the tray.':
+      packaged?'A system package is updated by its package manager.':'Automatic updates are off for this connection.',
+      plan.daily?'Pause':'Enable',plan.daily?'manual':'daily',!plan.daily&&(blocked||missing||packaged||!!plan.feedError))+
     action('Start at boot',bootText,boot?'Disable':'Enable',boot?'disable':'boot',!boot&&(unavailable||missing))+
     (plan.rollback?action('Previous release','Keep project data and pause daily updates.','Roll back','rollback',blocked):'')+
-    (plan.last?remoteNote(plan.last):''),go?'enginechoice':null,label);
+    (plan.last?remoteText(plan.last):''),go?'enginechoice':null,label);
 }
 
 function runtimeAction(op,index,choice){
@@ -78,6 +81,6 @@ function runtimeAction(op,index,choice){
       result=await request('runtimeprogress');
     }
     if(token!==generation)return;
-    dialog(result.failed?'Maintenance stopped':'Runtime · '+profile.name,remoteNote(result.message));
+    dialog(result.failed?'Maintenance stopped':'Runtime · '+profile.name,remoteText(result.message));
   });
 }

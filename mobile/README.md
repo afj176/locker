@@ -41,10 +41,6 @@ It does not do these yet:
   and the `chacha20-poly1305@openssh.com` cipher, all OpenSSH defaults since
   6.5. A server with only RSA or ECDSA host keys, or one whose `Ciphers`
   setting leaves that cipher out, is refused.
-- A machine whose Locker came from the `.deb` or `.rpm` package. The app looks
-  for `locker` in the account's home folder, where the `.run` installer and
-  Locker Desktop's remote install put it. It reports any other machine as
-  having no Locker.
 
 ## How the phone talks to a machine
 
@@ -55,6 +51,13 @@ installing on the machine besides OpenSSH and Locker. Each command goes through
 one line of shell that finds and starts `locker`, and a password sign-in runs
 one more line, once, that adds the phone's key to `~/.ssh/authorized_keys`. No
 service sits between the phone and the machine.
+
+On the machine the app runs the first `locker` it finds in three places:
+`~/.locker/engine/current/locker`, where Locker Desktop's remote install puts
+it, `~/.local/bin/locker`, where the `.run` installer puts it, and
+`/usr/bin/locker`, where the `.deb` and `.rpm` packages put it. Locker Desktop
+looks in the same places, in the same order. A machine with none of them is
+reported as having no Locker for the account.
 
 The device key and the saved machines live in the app's private storage. On
 Android the app opts out of cloud backup and device transfer. On iOS the folder
@@ -264,7 +267,10 @@ the `Locker Remote` workflow:
 - The core against a real Locker install. `scripts/ci/test-remote.sh` installs
   a published Locker release on the runner and runs `tests/real.rs` against it
   over the runner's own OpenSSH server: it adds the device key with the account
-  password, lists the services, restarts one and reads its log.
+  password, lists the services, restarts one and reads its log. It runs twice,
+  on two runners: once with Locker from the `.run` file, in the account's home
+  folder, and once with Locker from the `.deb` package, in `/usr/bin`. No run
+  uses the `.rpm` package.
 - The Android app builds, with the core and the cluster client for
   `aarch64-linux-android` and `x86_64-linux-android`.
 - The iOS app builds for the simulator and archives for a device on a macOS

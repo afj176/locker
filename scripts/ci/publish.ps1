@@ -45,11 +45,15 @@ Assert-LockerBridge "$dir/locker-desktop-release.json" $pin.Bridge
 $files=@("$dir/locker-release.json","$dir/locker-desktop-release.json","$dir/locker-desktop-v2.json","$dir/SHA256SUMS-desktop")
 foreach ($name in $manifest.files.Keys) { $files+="$dir/$name"; $files+="$dir/$name.sig" }
 if ((Get-ChildItem -Force $dir).Count -ne $files.Count) {throw 'Unexpected release assets'}
-python scripts/ci/release.py stamp $version
+# stamp prints every file it rewrote. The commit below takes exactly those.
+$stamped=@(python scripts/ci/release.py stamp $version)
+if (!$stamped) {throw 'stamp reported no files'}
 # The install commands on the website fetch this release's packages and check
-# them against the digests in the manifest verified above.
+# them against the digests in the manifest verified above. installers prints
+# the two files it wrote, and they belong in the same commit.
 $installers=@(python scripts/ci/release.py installers $version "$dir/locker-desktop-v2.json")
 if ($installers.Count -ne 2) {throw 'The install commands were not written'}
+$stamped+=$installers
 node website/build.mjs
 node --test website/test.mjs
 if ((Get-Content website/dist/CNAME -Raw).Trim() -cne 'locker.wiki') {throw 'Unexpected custom domain'}
@@ -65,8 +69,11 @@ foreach ($name in $pins.Keys) {
 }
 git config user.name 'github-actions[bot]'
 git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-git add -u -- Cargo.toml Cargo.lock desktop/Cargo.toml desktop/Cargo.lock website/src/ui.mjs README.md docs $installers
+git add -u -- $stamped
 git diff --cached --check
+# A stamped file left out of this commit keeps its old version on main and stops the next release.
+$staged=@(git diff --cached --name-only)
+if (!$staged -or (Compare-Object $stamped $staged -CaseSensitive)) {throw 'The release commit does not hold exactly the stamped files'}
 git commit -m "Release Locker Desktop $version"
 $revision=git rev-parse HEAD
 git fetch --no-tags origin gh-pages
@@ -92,7 +99,8 @@ Assert-Assets (gh api "repos/$repo/releases/latest" | ConvertFrom-Json) $false
 git -C target/site push "--force-with-lease=refs/heads/gh-pages:$pages" origin "${site}:refs/heads/gh-pages"
 # GITHUB_TOKEN pushes do not trigger the legacy Pages build automatically.
 gh api --method POST "repos/$repo/pages/builds" --silent
-"Review the version-only changes on [release-sync/$tag](https://github.com/$repo/compare/main...release-sync/$tag?expand=1). Leave the PR unlabeled." >> $env:GITHUB_STEP_SUMMARY
+# The sync job opens the pull request for this branch. The link is for the day it cannot.
+"The version-only changes are on [release-sync/$tag](https://github.com/$repo/compare/main...release-sync/$tag?expand=1). The sync job opens their pull request. Leave it unlabeled." >> $env:GITHUB_STEP_SUMMARY
 for ($i=0; $i -lt 36; $i++) {
     $build=gh api "repos/$repo/pages/builds/latest" |ConvertFrom-Json
     if ($build.commit -eq $site -and $build.status -eq 'built') {

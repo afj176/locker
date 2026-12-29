@@ -1,4 +1,4 @@
-"""Plan a merged PR release and stamp an isolated checkout. No Git writes."""
+"""Plan a merged PR release, stamp an isolated checkout and ask for the version back on main. No Git writes."""
 import base64
 import json
 import os
@@ -48,8 +48,14 @@ def bump(previous, kind):
     return result
 
 
-def api(path):
-    return json.loads(subprocess.check_output(["gh", "api", "repos/afj176/locker/" + path]))
+def api(path, method="GET", **fields):
+    command = ["gh", "api", "repos/afj176/locker/" + path]
+    if method != "GET":
+        command += ["--method", method]
+    for key, value in fields.items():
+        command += ["-f", f"{key}={value}"]
+    reply = subprocess.check_output(command)
+    return json.loads(reply) if reply.strip() else None
 
 
 def plan(sha):
@@ -131,6 +137,93 @@ def stamp(new, root=ROOT):
         raise ValueError("Missing or stale release links in README.md")
     for path, text in replacements.items():
         path.write_text(text, encoding="utf-8", newline="\n")
+    # The release commit takes exactly this list, so it cannot leave a stamped file behind.
+    return sorted(path.relative_to(root).as_posix() for path in replacements)
+
+
+def returned(pull):
+    """The version a pull request from this repository's release-sync branch brings to main."""
+    match = re.fullmatch(r"release-sync/v(.+)", pull["head"]["ref"])
+    repo = pull["head"]["repo"]
+    if not match or not repo or repo["full_name"] != "afj176/locker" or pull["base"]["ref"] != "main":
+        return None
+    try:
+        return version(match[1])
+    except ValueError:
+        return None
+
+
+def sync(number):
+    """Open the pull request that brings a published release's version back to main.
+
+    A release stamps a copy of main and pushes that commit to release-sync/vX.Y.Z.
+    Until it is merged, main and the README on GitHub stay on an older version.
+    Safe to run again: it opens nothing twice.
+    """
+    tag = "v" + number
+    branch = "release-sync/" + tag
+    # A publish that stopped before going public, or a rerun after a later release.
+    if api("releases/latest")["tag_name"] != tag:
+        print(f"{tag} is not the latest release, so there is nothing to bring to main")
+        return
+    known = [pull for pull in api(f"pulls?state=all&base=main&head=afj176:{branch}")
+             if returned(pull) == version(number)]
+    pull = next((item for item in known if item["state"] == "open"), None)
+    if known and not pull:
+        print(f"{known[0]['html_url']} was already merged or closed. Leaving it to that decision.")
+        return
+    compare = f"https://github.com/afj176/locker/compare/main...{branch}?expand=1"
+    if not pull:
+        run = "{}/{}/actions/runs/{}".format(*(os.environ.get(name, "") for name in (
+            "GITHUB_SERVER_URL", "GITHUB_REPOSITORY", "GITHUB_RUN_ID")))
+        body = "\n".join([
+            f"Locker Desktop {number} is published. This brings its version back to `main`: the one "
+            "commit the release made, which changes only version numbers (the Cargo manifests and "
+            "lockfiles, the website's `desktopVersion`), the download links in the README, and the "
+            "version and package digests in the website's install commands.",
+            "",
+            "Until it is merged, the README on GitHub offers the installers of an older release.",
+            "",
+            "- Leave it without a `release:` label. Merging it then releases nothing.",
+            "- The release started the `check` job on this branch. If GitHub also shows workflows "
+            "waiting for approval, approve them: checks on a pull request opened by a workflow wait "
+            "for a person.",
+            "- If `main` has moved since the release, update the branch before merging.",
+            "",
+            f"Opened by the release workflow: {run}",
+        ])
+        try:
+            pull = api("pulls", "POST", base="main", head=branch, body=body,
+                       title=f"Bring main to Locker Desktop {number}: version numbers and download links")
+        except subprocess.CalledProcessError as error:
+            if b"not permitted to create" not in (error.output or b""):
+                raise
+            raise ValueError(
+                "GitHub Actions may not create pull requests in this repository. Its owner can allow it "
+                "under Settings > Actions > General > Workflow permissions > Allow GitHub Actions to "
+                "create and approve pull requests, then run this job again. "
+                f"To open it by hand instead, without a release: label, use {compare}") from None
+    print(f"{pull['html_url']} brings {number} to main")
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+            print(f"[Pull request {pull['number']}]({pull['html_url']}) brings {number} back to `main`. "
+                  "Merge it without a `release:` label.", file=out)
+    # GitHub holds or skips the checks of a pull request opened with the workflow's own token.
+    # A run started on the branch reports on the same commit and waits for nobody.
+    try:
+        api("actions/workflows/release-check.yml/dispatches", "POST", ref=branch)
+    except subprocess.CalledProcessError:
+        print(f"::warning::Could not start the check on {branch}. Approve the workflows waiting on "
+              f"{pull['html_url']}, or close and reopen it, so the required check runs.")
+    # An older release never merged changes the same lines and would only conflict now.
+    for old in api("pulls?state=open&base=main&per_page=100"):
+        earlier = returned(old)
+        if earlier and earlier < version(number):
+            api(f"issues/{old['number']}/comments", "POST",
+                body=f"Locker Desktop {number} is out, and #{pull['number']} brings that version to "
+                     "`main` instead. Closing this one. Its branch and tag are untouched.")
+            api(f"pulls/{old['number']}", "PATCH", state="closed")
+            print(f"Closed {old['html_url']}, replaced by #{pull['number']}")
 
 
 UNIX = ("linux-x86_64", "linux-aarch64", "macos-aarch64", "macos-x86_64")
@@ -184,8 +277,11 @@ if __name__ == "__main__":
     elif sys.argv[1] == "desktop-key":
         sys.stdout.buffer.write(desktop_key(sys.argv[2]))
     elif sys.argv[1] == "stamp":
-        stamp(sys.argv[2])
+        print("\n".join(stamp(sys.argv[2])))
     elif sys.argv[1] == "installers":
         print(*installers(sys.argv[2], sys.argv[3]), sep="\n")
+    elif sys.argv[1] == "sync":
+        sync(sys.argv[2])
     else:
-        raise SystemExit("Expected check, plan, desktop-key VERSION, stamp VERSION or installers VERSION MANIFEST")
+        raise SystemExit("Expected check, plan, desktop-key VERSION, stamp VERSION, "
+                         "installers VERSION MANIFEST or sync VERSION")

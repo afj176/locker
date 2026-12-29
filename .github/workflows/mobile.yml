@@ -14,7 +14,9 @@ on:
       - src/main.rs
       - src/local.rs
       - desktop/src/ssh.rs
+      - desktop/src/runtime.sh
       - packaging/install.sh
+      - scripts/linux-packages.py
       - packaging/smoke/**
       - scripts/ci/test-remote.sh
       - scripts/ci/testflight.sh
@@ -44,10 +46,15 @@ jobs:
           persist-credentials: false
       - run: cargo test --locked --manifest-path mobile/Cargo.toml
 
-  # The same core against a real Locker install over real OpenSSH. The runner is
+  # The same core against a real Locker install over real OpenSSH, once for a
+  # copy in the account's home and once for the system package. The runner is
   # thrown away afterwards, so the script may open password sign-in on it.
   real:
     if: github.event_name != 'workflow_dispatch' || !inputs.screenshots
+    strategy:
+      fail-fast: false
+      matrix:
+        install: [run, package]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -57,7 +64,7 @@ jobs:
       - run: |
           sudo apt-get update -q
           sudo apt-get install -y --no-install-recommends libgtk-3-0t64 libwebkit2gtk-4.1-0 openssh-server
-          bash scripts/ci/test-remote.sh
+          bash scripts/ci/test-remote.sh ${{ matrix.install }}
 
   android:
     if: github.event_name != 'workflow_dispatch' || !inputs.screenshots

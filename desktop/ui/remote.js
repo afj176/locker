@@ -10,6 +10,11 @@ const remoteCell = (value,sub) => `<b title="${escapeHTML(value)}">${escapeHTML(
 const remoteTable = (labels,rows) => `<table><thead><tr>${labels.map(([key,w])=>`<th style="width:${w}%">${key}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${row.map(cell=>`<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 const remoteState = (label,kind='') => `<span class="state">${dot(kind)}${escapeHTML(label)}</span>`;
 const remoteNote = message => `<p class="note">${escapeHTML(message)}</p>`;
+// What a machine or a finished job said, one element for each paragraph. A
+// paragraph indented by two spaces is a command to paste, as the locker
+// command prints its own. It keeps its line and one click selects all of it.
+const remoteText = (message,tag='p',attrs=' class="note"') => String(message??'').split(/\n{2,}/).map(part=>
+  /^ {2}\S/.test(part)?`<pre class="command">${escapeHTML(part.trim())}</pre>`:`<${tag}${attrs}>${escapeHTML(part)}</${tag}>`).join('');
 const remoteCount = (n,noun) => (n??'—')+' '+noun+(n===1?'':'s');
 const remoteBand = (text,warn=false) => `<div class="remote-band${warn?' warn':''}">${text}</div>`;
 const remoteSize = (n,unit=' MiB') => n==null?'—':Number(n).toLocaleString()+unit;
