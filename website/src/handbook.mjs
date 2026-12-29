@@ -58,6 +58,7 @@ openssl dgst -sha256 -verify locker-public.pem -signature "$file.sig" \\
   -sigopt rsa_padding_mode:pss -sigopt rsa_pss_saltlen:32 "$file"`,'plain')}
   <h2>Updating an older installation</h2>
   <p>If you’re on 0.2.14 or earlier, Locker first installs 0.2.15 so it can verify updates signed with the new key. The next check picks up the latest version. To check sooner, run <code>locker update</code> again. If Settings shows a newer installed version, choose <strong>Quit Locker</strong> and reopen the app. Your projects keep running.</p>
+  <p>Does that update say the signed release metadata expired? Then the step through 0.2.15 has ended. Download the current version as described above and install it over the old one.</p>
   <h2>Open projects</h2><p>Choose <strong>Open project</strong> and select one or more <code>locker.toml</code> or <a href="../compose/">Docker Compose</a> files. Review the proposed changes and choose <strong>Start project</strong> when ready. Opening a file leaves services untouched.</p>
   <p><strong>Projects</strong> shows saved files and active local supervisors. Switch between projects to view services, logs and resource usage. Files with the same project name control the same supervisor. Give independent projects different names.</p>
   <h2 id="remotes">Remote machines and clusters</h2>

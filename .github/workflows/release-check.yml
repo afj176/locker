@@ -26,4 +26,7 @@ jobs:
       - name: Check Azure permission scopes with local fixtures
         shell: pwsh
         run: ./scripts/ci/test-azure-setup.ps1
+      - name: Check what publishing accepts as the bridge manifest, near and past its end date
+        shell: pwsh
+        run: ./scripts/ci/test-bridge.ps1
       - run: node website/build.mjs && node --test desktop/tests/*.mjs website/test.mjs
