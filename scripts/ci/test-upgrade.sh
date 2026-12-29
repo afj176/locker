@@ -78,6 +78,7 @@ if (( by_hand )); then
   echo "58ba7470904d645b267dac17646699b17feac7961a3afae3d56c2b0978c75186  $root/feed/download/v$bridge/$bundle" | sha256sum -c -
   sh "$root/feed/download/v$bridge/$bundle" --install-only
   test "$("$cli" --version)" = "locker $bridge"
+  echo "0.2.14 reached $bridge by its installer, not by an update"
   # An installation made by hand reads github.com. This update moves it to the feed.
   "$cli" update --from "$root/feed"
 else
@@ -97,8 +98,4 @@ else
   grep -F 'refusing rollback' "$root/result"
 fi
 test "$("$cli" --version)" = "locker $VERSION"
-if (( by_hand )); then
-  echo "Upgrade from 0.2.14 by the $bridge installer and on to $VERSION passed"
-else
-  echo "Upgrade from 0.2.14 through $bridge to $VERSION passed"
-fi
+echo "Upgrade from 0.2.14 through $bridge to $VERSION passed"
