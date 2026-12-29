@@ -139,7 +139,8 @@ class ReleaseTest(unittest.TestCase):
             for script in scripts:
                 shutil.copyfile(release.ROOT/"website/src"/script.name, script)
             before = [script.read_bytes() for script in scripts]
-            release.installers("1.2.3", envelope(root, "1.2.3"), root)
+            written = release.installers("1.2.3", envelope(root, "1.2.3"), root)
+            self.assertEqual(written, ["website/src/install.ps1", "website/src/install.sh"])
             shell, windows = [script.read_bytes().decode() for script in scripts]
             self.assertNotIn("\r", shell + windows)
             self.assertIn("\n    version=1.2.3\n", shell)

@@ -141,7 +141,7 @@ def installers(new, envelope, root=ROOT):
 
     `envelope` is that release's signed Desktop manifest. The caller has verified its
     signature and the files it lists. The scripts keep their text: only the version and
-    the digest of each package change.
+    the digest of each package change. Returns the files it wrote, for the release commit.
     """
     version(new)
     manifest = json.loads(base64.b64decode(json.loads(Path(envelope).read_text())["payload"], validate=True))
@@ -172,6 +172,7 @@ def installers(new, envelope, root=ROOT):
         written[root/file] = text
     for path, text in written.items():
         path.write_text(text, encoding="utf-8", newline="\n")
+    return sorted(path.relative_to(root).as_posix() for path in written)
 
 
 if __name__ == "__main__":
@@ -185,6 +186,6 @@ if __name__ == "__main__":
     elif sys.argv[1] == "stamp":
         stamp(sys.argv[2])
     elif sys.argv[1] == "installers":
-        installers(sys.argv[2], sys.argv[3])
+        print(*installers(sys.argv[2], sys.argv[3]), sep="\n")
     else:
         raise SystemExit("Expected check, plan, desktop-key VERSION, stamp VERSION or installers VERSION MANIFEST")

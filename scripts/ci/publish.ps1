@@ -47,7 +47,8 @@ if ((Get-ChildItem -Force $dir).Count -ne $files.Count) {throw 'Unexpected relea
 python scripts/ci/release.py stamp $version
 # The install commands on the website fetch this release's packages and check
 # them against the digests in the manifest verified above.
-python scripts/ci/release.py installers $version "$dir/locker-desktop-v2.json"
+$installers=@(python scripts/ci/release.py installers $version "$dir/locker-desktop-v2.json")
+if ($installers.Count -ne 2) {throw 'The install commands were not written'}
 node website/build.mjs
 node --test website/test.mjs
 if ((Get-Content website/dist/CNAME -Raw).Trim() -cne 'locker.wiki') {throw 'Unexpected custom domain'}
@@ -63,7 +64,7 @@ foreach ($name in $pins.Keys) {
 }
 git config user.name 'github-actions[bot]'
 git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-git add -u -- Cargo.toml Cargo.lock desktop/Cargo.toml desktop/Cargo.lock website/src/ui.mjs website/src/install.sh website/src/install.ps1 README.md docs
+git add -u -- Cargo.toml Cargo.lock desktop/Cargo.toml desktop/Cargo.lock website/src/ui.mjs README.md docs $installers
 git diff --cached --check
 git commit -m "Release Locker Desktop $version"
 $revision=git rev-parse HEAD
