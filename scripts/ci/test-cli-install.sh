@@ -92,6 +92,24 @@ confirm 'the command is the new one' '[ "$("$cli" --version)" = "locker 9.0.2" ]
 confirm 'the app moved to the new release with it' with_app
 confirm 'the command still records the app' '[ "$(cat "$HOME/recorded")" = "9.0.2 app=1" ]'
 
+echo '== The app removed by hand, then the install command'
+rm "$app"
+LOCKER_CLI_ONLY=1 sh "$root/next.run" --install-only
+confirm 'the install command finishes' '[ "$("$cli" --version)" = "locker 9.0.2" ]'
+confirm 'the app is not put back' '[ ! -e "$app" ] && [ ! -L "$app" ]'
+confirm 'the command is told that no app was installed' '[ "$(cat "$HOME/recorded")" = "9.0.2 app=0" ]'
+
+echo '== A release folder that an uninstall kept for a running project'
+home kept
+LOCKER_CLI_ONLY=1 sh "$root/desktop.run" --install-only
+kept=$(release)
+# What locker uninstall leaves while a project runs: the folder without the command.
+rm "$cli" "$kept/locker"
+sh "$root/desktop.run" --install-only
+confirm 'the installer for the app succeeds at once' '[ "$(release)" = "$kept" ] && [ "$("$cli" --version)" = "locker 9.0.1" ]'
+confirm 'the app and its menu entry are linked from that folder' with_app
+confirm 'the command records the app' '[ "$(cat "$HOME/recorded")" = "9.0.1 app=1" ]'
+
 echo '== An installation from a standalone installer, as 0.2.2 was'
 home earlier
 sh "$root/standalone.run" --install-only

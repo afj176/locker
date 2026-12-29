@@ -123,6 +123,8 @@ page(0, 'installation','Install the CLI','Install the CLI',
   <h2>Windows PowerShell</h2>
   ${snippet('Invoke-RestMethod https://locker.wiki/install.ps1 | Invoke-Expression','plain')}
   <p>Use Windows x64, then open a new terminal. The first <code>locker</code> command you run there sets up the runtime. Windows may ask for approval to turn on WSL2 and then for a restart. <a href="../../install.ps1">View the PowerShell script</a>.</p>
+  <p>In a script or a CI job there is no terminal, and <code>locker</code> stops there instead of setting up the runtime. Run the setup file that the install command kept, once, before the first <code>locker</code> command. This works where WSL2 is already on.</p>
+  ${snippet('& "$env:LOCALAPPDATA\\Locker\\package\\finish-setup.exe" --finish','plain')}
   <h2>Linux and macOS</h2>
   ${snippet('curl -fsSL https://locker.wiki/install.sh | sh','plain')}
   <p>The script chooses x64 or ARM64. Run it as a regular user. Add <code>~/.local/bin</code> to your PATH if needed. <a href="../../install.sh">View the shell script</a>.</p>

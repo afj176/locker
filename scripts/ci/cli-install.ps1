@@ -33,13 +33,22 @@ function Get-Receipt {Get-Content -LiteralPath "$base\distribution.json" -Raw | 
 
 function Test-NoApp {!(Test-Path -LiteralPath $app) -and !(Test-Path -LiteralPath $shortcut) -and !(Test-Path -LiteralPath $entry)}
 
+# Run a program in this console and wait for it alone. Returns its exit code.
+# A pipe would also wait for every program it started that still runs, and the
+# programs of the runtime stay.
+function Wait-Program([string] $File, [string[]] $Arguments) {
+    $proc=Start-Process -FilePath $File -ArgumentList $Arguments -NoNewWindow -PassThru
+    $null=$proc.Handle
+    $proc.WaitForExit()
+    $proc.ExitCode
+}
+
 # Run setup as website/src/install.ps1 does once it has checked the download.
 # Returns the exit code.
 function Install-Command {
     $env:LOCKER_CLI_ONLY='1'
     try {
-        & $setup --install-only | Out-Host
-        $LASTEXITCODE
+        Wait-Program $setup '--install-only'
     } finally {
         Remove-Item Env:LOCKER_CLI_ONLY
     }
@@ -60,8 +69,7 @@ Write-Host "  the runtime waits for: $waiting"
 
 if ($waiting -eq 'runtime') {
     # WSL2 is on here, so do what the first locker command in a terminal does.
-    & "$base\finish-setup.exe" --finish | Out-Host
-    Confirm-That ($LASTEXITCODE -eq 0) 'the first use of the command sets up the runtime'
+    Confirm-That ((Wait-Program "$base\finish-setup.exe" '--finish') -eq 0) 'the first use of the command sets up the runtime'
     Confirm-That (!(Test-Path -LiteralPath $note) -and (Test-Path -LiteralPath "$base\guest\ext4.vhdx")) 'the runtime is there'
     Confirm-That (Test-NoApp) 'setting up the runtime added no app'
     $said=(& $cli --version | Out-String).Trim()
@@ -73,8 +81,7 @@ if ($waiting -eq 'runtime') {
 }
 
 # Setup run for the app afterwards adds it, as on a machine without Locker.
-& $setup --install-only | Out-Host
-Confirm-That ($LASTEXITCODE -eq 0) 'setup run for the app succeeds over the command'
+Confirm-That ((Wait-Program $setup '--install-only') -eq 0) 'setup run for the app succeeds over the command'
 Confirm-That ((Test-Path -LiteralPath $app) -and (Test-Path -LiteralPath $shortcut) -and (Test-Path -LiteralPath $entry)) `
     'Locker Desktop, its shortcut and its entry in Installed apps are there'
 Confirm-That ((Get-Receipt).desktop -eq $true) 'the command records the app'
@@ -82,5 +89,11 @@ Confirm-That ((Get-Receipt).desktop -eq $true) 'the command records the app'
 # An installation that has the app keeps it, whatever was asked.
 Confirm-That ((Install-Command) -eq 0) 'the install command runs over an installation that has the app'
 Confirm-That ((Test-Path -LiteralPath $app) -and (Test-Path -LiteralPath $entry) -and (Get-Receipt).desktop -eq $true) 'the app is kept'
+
+# Someone removes the app by hand and runs the install command. Setup must
+# finish, and the installation is then one without the app.
+Remove-Item -LiteralPath $app
+Confirm-That ((Install-Command) -eq 0) 'the install command finishes after the app was removed'
+Confirm-That (!(Test-Path -LiteralPath $app) -and (Get-Receipt).desktop -eq $false) 'it does not put the app back, and the command records none'
 Write-Host 'Command-only install: all checks passed.'
 $global:LASTEXITCODE=0

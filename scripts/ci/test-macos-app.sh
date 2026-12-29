@@ -200,6 +200,21 @@ confirm "the $VERSION command is installed" '[[ $("$cli" --version) == "locker $
 confirm 'the app is not' '[[ ! -e $app && ! -L $app ]]'
 confirm 'the command records an installation without the app' \
   '"$cli" update --status --json | python3 -c "import json, sys; sys.exit(json.load(sys.stdin)[\"desktop\"])"'
+
+echo '== Add the app with the same installer'
+sh "$new" --install-only
+confirm 'the app is a real folder in Applications' '[[ -d $app && ! -L $app ]]'
+confirm 'the command records the app' \
+  '"$cli" update --status --json | python3 -c "import json, sys; sys.exit(not json.load(sys.stdin)[\"desktop\"])"'
+
+echo '== Move the app to the Trash, then run the install command'
+# The Trash takes the app out of Applications. Nothing else changes.
+mv "$app" "$work/trashed.app"
+LOCKER_CLI_ONLY=1 sh "$new" --install-only
+confirm "the $VERSION command is still installed" '[[ $("$cli" --version) == "locker $VERSION" ]]'
+confirm 'the app is not put back' '[[ ! -e $app && ! -L $app ]]'
+confirm 'the command records an installation without the app' \
+  '"$cli" update --status --json | python3 -c "import json, sys; sys.exit(json.load(sys.stdin)[\"desktop\"])"'
 "$cli" uninstall
 confirm 'the command and every release are gone' '[[ ! -e $cli && ! -L $cli && ! -e $base/releases ]]'
 echo 'Mac app update: all checks passed.'

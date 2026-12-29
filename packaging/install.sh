@@ -165,7 +165,12 @@ if [ ! -x "$release/locker" ]; then
         tar -xzf "$tmp/lima.tgz" -C "$tmp/release/lima"
     fi
     if [ -d "$release" ]; then
+        # An uninstall kept this folder for a running project, without the
+        # command. It has no menu entry if the command was installed alone.
         [ "$(cat "$release/.locker-release")" = "$id" ] || fail "Unrecognized release directory"
+        if [ -f "$tmp/release/locker-desktop.desktop" ] && [ ! -f "$release/locker-desktop.desktop" ]; then
+            mv "$tmp/release/locker-desktop.desktop" "$release/locker-desktop.desktop"
+        fi
         mv "$tmp/release/locker" "$release/locker"
     else
         echo "$id" > "$tmp/release/.locker-release"

@@ -364,6 +364,17 @@ pub fn install(args: Install) -> Result<u8> {
     Ok(status.code().and_then(|n| n.try_into().ok()).unwrap_or(125))
 }
 
+/// Whether an installation has the app once an installer has run.
+///
+/// `placed`: the installer says it installed the app, so the app must be there.
+/// An installer of the command alone says nothing. Then an app that this
+/// installation recorded `before` stays part of it while it is `present`, and
+/// one that has since been removed no longer is.
+fn has_app(placed: bool, present: bool, before: bool) -> Result<bool> {
+    ensure!(!placed || present, "Desktop installation is incomplete");
+    Ok(placed || (before && present))
+}
+
 // Direct offline installers also participate in the stable channel.
 pub fn register() -> Result<u8> {
     left_to_package(package::Asked::Install)?;
@@ -375,12 +386,11 @@ pub fn register() -> Result<u8> {
         "older release than this installation"
     );
     let old = paths.read()?;
-    let desktop =
-        env::var_os("LOCKER_DESKTOP_INSTALL").is_some() || old.as_ref().is_some_and(|r| r.desktop);
-    ensure!(
-        !desktop || paths.desktop().is_file(),
-        "Desktop installation is incomplete"
-    );
+    let desktop = has_app(
+        env::var_os("LOCKER_DESKTOP_INSTALL").is_some(),
+        paths.desktop().is_file(),
+        old.as_ref().is_some_and(|r| r.desktop),
+    )?;
     paths.save("release-floor", VERSION.as_bytes())?;
     paths.record(&Receipt {
         desktop,
@@ -554,4 +564,37 @@ pub fn uninstall() -> Result<u8> {
         "Removed the CLI and automatic updates. Running projects, images and volumes are preserved. Reinstall to manage them."
     );
     Ok(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::has_app;
+
+    #[test]
+    fn an_installer_of_the_app_must_leave_the_app() {
+        assert!(has_app(true, true, false).unwrap());
+        assert!(has_app(true, true, true).unwrap());
+        for before in [false, true] {
+            let error = has_app(true, false, before).unwrap_err();
+            assert_eq!(error.to_string(), "Desktop installation is incomplete");
+        }
+    }
+
+    #[test]
+    fn an_installer_of_the_command_keeps_an_app_that_is_there() {
+        assert!(has_app(false, true, true).unwrap());
+    }
+
+    // Someone moved Locker Desktop to the Trash and ran the install command.
+    #[test]
+    fn an_installer_of_the_command_drops_an_app_that_is_gone() {
+        assert!(!has_app(false, false, true).unwrap());
+    }
+
+    #[test]
+    fn an_installer_of_the_command_adds_no_app() {
+        assert!(!has_app(false, false, false).unwrap());
+        // A file where the app would be belongs to someone else.
+        assert!(!has_app(false, true, false).unwrap());
+    }
 }

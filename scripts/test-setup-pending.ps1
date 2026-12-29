@@ -97,6 +97,8 @@ try {
     $code=$LASTEXITCODE
     $PSNativeCommandUseErrorActionPreference=$true
     Confirm-That ($code -eq 125 -and $said -match 'runtime is not set up yet') 'the command explains what is missing'
+    Confirm-That ($said -match 'Open Locker Desktop, or run locker in a terminal' -and $said.Contains("`"$base\finish-setup.exe`" --finish")) `
+        'it names the app, a terminal and what a script can run'
     Confirm-That ((Get-Content -LiteralPath $note -Raw) -eq 'wsl') 'the command changed nothing'
 
     # The person agrees to turn WSL2 on. Windows then wants a restart.
@@ -165,6 +167,13 @@ try {
         !(Test-Path -LiteralPath "$base\desktop.sha256")) 'Locker Desktop and its shortcut are not'
     Confirm-That ((Get-Content -LiteralPath $note -Raw) -eq 'runtime') 'the runtime waits for the first use of the command'
     Confirm-That ((Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json).desktop -eq $false) 'the command records an installation without the app'
+    # A script that calls the command is not sent to an app that is not there.
+    $PSNativeCommandUseErrorActionPreference=$false
+    $said=(& "$base\bin\locker.exe" local list 2>&1 | Out-String)
+    $code=$LASTEXITCODE
+    $PSNativeCommandUseErrorActionPreference=$true
+    Confirm-That ($code -eq 125 -and $said -match 'Run locker in a terminal to finish' -and $said -notmatch 'Locker Desktop' -and
+        $said.Contains("`"$base\finish-setup.exe`" --finish")) 'without a terminal the command names a terminal and what a script can run, and no app'
 
     # The same setup, run for the app, adds it.
     Remove-Item Env:LOCKER_CLI_ONLY
@@ -179,6 +188,14 @@ try {
     Confirm-That ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $shortcut) -and
         (Get-FileHash -LiteralPath "$base\bin\locker-desktop.exe").Hash -eq $env:LOCKER_DESKTOP_HASH) 'an installation that has the app keeps it'
     Confirm-That ((Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json).desktop -eq $true) 'the command still records the app'
+
+    # Someone removes the app by hand and runs the install command. Setup must
+    # finish, and the installation is then one without the app.
+    Remove-Item -LiteralPath "$base\bin\locker-desktop.exe"
+    & $setup --no-path --install-only
+    Confirm-That ($LASTEXITCODE -eq 0 -and !(Test-Path -LiteralPath "$base\bin\locker-desktop.exe")) `
+        'the install command finishes after the app was removed, and does not put it back'
+    Confirm-That ((Get-Content -LiteralPath $receipt -Raw | ConvertFrom-Json).desktop -eq $false) 'the command records an installation without the app'
     Remove-Item Env:LOCKER_CLI_ONLY
 
     Confirm-That ((Get-Entry) -eq $before) 'the Installed-apps entry on this PC is untouched'
