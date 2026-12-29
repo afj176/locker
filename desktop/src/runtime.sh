@@ -11,6 +11,8 @@ op=$1 pin=$2 key=$3
 base=$HOME/.locker/engine
 bin=$HOME/.local/bin/locker
 [ ! -x "$base/current/locker" ] || bin=$base/current/locker
+# A system package keeps one copy for every account, with its command here.
+[ -x "$bin" ] || bin=/usr/bin/locker
 root=$base
 unit=locker-projects.service
 if [ "$pin" != host ]; then
@@ -52,6 +54,9 @@ version() {
         echo none
     fi
 }
+# A package manager leaves this marker beside the programs it owns. It updates
+# them. Desktop reports such a copy and never stages a release over it.
+packaged() { [ -x "$bin" ] && real=$(readlink -f "$bin") && [ -f "${real%/*}/packaged" ]; }
 busy() { ! (flock -n 8) 8>>"$dir/node.lock"; }
 bootable() {
     command -v systemctl >/dev/null && command -v loginctl >/dev/null &&
@@ -60,7 +65,8 @@ bootable() {
 }
 if [ "$op" = inspect ]; then
     command -v flock >/dev/null && command -v sha256sum >/dev/null && command -v tar >/dev/null || fail "Install flock, sha256sum and tar"
-    prev=none boot=off active=host managed=no
+    prev=none boot=off active=host managed=no source=own
+    if packaged; then source=package; fi
     if [ -f "$root/current/.locker-previous" ]; then prev=$(cat "$root/current/.locker-previous"); fi
     if [ -L "$root/current" ]; then managed=yes; fi
     if [ "$pin" != host ]; then
@@ -75,7 +81,7 @@ if [ "$op" = inspect ]; then
     fi
     if ! bootable; then boot=unavailable; elif [ -f "$root/boot" ] && systemctl --user is-enabled --quiet "$unit"; then boot=on; fi
     value=$(version "$bin")
-    echo "$(uname -m) $value $prev $boot $managed $active"
+    echo "$(uname -m) $value $prev $boot $managed $active $source"
     exit
 fi
 mkdir -p "$root"
@@ -148,6 +154,33 @@ START
     : > "$root/boot"
     exit
 fi
+! packaged || fail "Locker on this machine belongs to its package manager. Update it there."
+# Ubuntu 24.04 and later: AppArmor refuses user namespaces to programs without
+# a profile, and says so in the kernel's own words for older releases.
+refused() {
+    [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ] &&
+    grep -Eqi 'apparmor|not permitted|permission denied' "$1"
+}
+# The answer to a refusal: one command for a terminal on this machine. It needs
+# no file of the release, whose slot is removed on the way out. Its profile
+# names every folder Desktop puts a release in for this account, on a machine
+# and on a cluster node, so the next update is covered too.
+profile() {
+    echo apparmor
+    told="AppArmor on this machine does not let Locker make user namespaces yet, and Locker runs containers in them."
+    case "$HOME" in *[!A-Za-z0-9/._+@-]*)
+        echo "$told This account's home folder has characters a ready-made command cannot carry. Add the profile by hand: https://locker.wiki/docs/desktop/#runtime"
+        return;;
+    esac
+    file=/etc/apparmor.d/locker-remote-$(id -u)
+    cat <<STEP
+$told Sign in to it as $(id -un) and paste this command once:
+
+  printf '%s\n' 'abi <abi/4.0>,' 'profile ${file##*/} "$HOME/.locker/{engine,fleets/*/*/engine}/releases/*/locker{,-project,-images,-runtime-v1}" flags=(unconfined) {' '  userns,' '}' | sudo tee $file > /dev/null && sudo apparmor_parser -r $file
+
+Then try again. The command adds an AppArmor profile for the Locker programs Desktop installs in this account, and updates keep using it. To read or undo it: https://locker.wiki/docs/desktop/#runtime
+STEP
+}
 if [ "$op" = stage ]; then
     mkdir -p "$root/releases"
     work=$(mktemp -d "$root/releases/slot.XXXXXXXX")
@@ -158,7 +191,13 @@ if [ "$op" = stage ]; then
     rm -f "$work/package.tgz"
     [ "$(version "$work/locker")" = "$5" ] || fail "Wrong archive version or CPU"
     for name in locker locker-images locker-project locker-runtime-v1; do [ -x "$work/$name" ] || fail "Incomplete node package"; done
-    "$work/locker" run --builtin true </dev/null >/dev/null 9>&- || fail "Rootless runtime test failed"
+    if ! "$work/locker" run --builtin true </dev/null >/dev/null 2>"$work/.locker-check" 9>&-; then
+        # What the release says names its own slot, which is about to go.
+        if refused "$work/.locker-check"; then profile; exit 0; fi
+        cat "$work/.locker-check" >&2
+        fail "Rootless runtime test failed"
+    fi
+    rm -f "$work/.locker-check"
     echo "$old" > "$work/.locker-previous"
     trap - EXIT
     echo "${work##*/}"

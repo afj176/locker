@@ -53,13 +53,19 @@ struct Target {
     previous: String,
     boot: String,
     owned: bool,
+    /// A system package's copy. Its package manager updates it, not Desktop.
+    packaged: bool,
     state: String,
 }
 impl Target {
     fn probe(name: &str, alias: &str, pin: &str, key: &str) -> Result<Self> {
         let reply = ssh::engine(alias, &["inspect", pin, key], vec![])?;
+        Self::read(name, alias, pin, key, &reply)
+    }
+    /// One line from `inspect` in runtime.sh.
+    fn read(name: &str, alias: &str, pin: &str, key: &str, reply: &str) -> Result<Self> {
         let words: Vec<_> = reply.split_whitespace().collect();
-        let [cpu, installed, previous, boot, owned, state] = words.as_slice() else {
+        let [cpu, installed, previous, boot, owned, state, source] = words.as_slice() else {
             bail!("Unexpected runtime inspection on {alias}")
         };
         ensure!(
@@ -68,7 +74,8 @@ impl Target {
         );
         ensure!(
             matches!(*boot, "off" | "on" | "unavailable")
-                && matches!(*state, "host" | "legacy" | "drain" | "stopped"),
+                && matches!(*state, "host" | "legacy" | "drain" | "stopped")
+                && matches!(*source, "own" | "package"),
             "Unexpected runtime status"
         );
         version(installed)?;
@@ -83,6 +90,7 @@ impl Target {
             previous: previous.to_string(),
             boot: boot.to_string(),
             owned: *owned == "yes",
+            packaged: *source == "package",
             state: state.to_string(),
         })
     }
@@ -117,15 +125,40 @@ impl Target {
             );
         }
         let (hash, archive) = &cache[&k];
-        let slot = self.send("stage", &self.installed, &[release, hash], archive.clone())?;
-        ensure!(
-            slot.len() == 13
-                && slot.starts_with("slot.")
-                && slot[5..].bytes().all(|c| c.is_ascii_alphanumeric()),
-            "Invalid staging receipt"
-        );
-        Ok(slot)
+        let reply = self.send("stage", &self.installed, &[release, hash], archive.clone())?;
+        receipt(&self.alias, reply)
     }
+}
+
+/// What staging answered: the slot that holds the checked release, or the
+/// one-time step the machine needs before any release passes its check there.
+/// The step is text for the person, with a command to paste on the machine.
+fn receipt(alias: &str, reply: String) -> Result<String> {
+    if let Some(step) = reply.strip_prefix("apparmor\n") {
+        bail!("{alias} · {step}")
+    }
+    ensure!(
+        reply.len() == 13
+            && reply.starts_with("slot.")
+            && reply[5..].bytes().all(|c| c.is_ascii_alphanumeric()),
+        "Invalid staging receipt"
+    );
+    Ok(reply)
+}
+
+/// A system package's copy that is behind the release. Its package manager
+/// updates it, and until then Desktop changes no machine of the connection.
+fn held(targets: &[Target], release: &str) -> Result<Option<String>> {
+    let wanted = version(release)?;
+    for t in targets {
+        if t.packaged && version(&t.installed)? < wanted {
+            return Ok(Some(format!(
+                "Locker {} on {} came from a system package. Update it there with the package manager, then review again.",
+                t.installed, t.name
+            )));
+        }
+    }
+    Ok(None)
 }
 
 pub(super) fn bootstrap(alias: &str, cli: &Command) -> Result<()> {
@@ -266,6 +299,9 @@ impl Plan {
                 }
                 plan.targets.sort_by_key(|t| view["leader"] == t.name);
             }
+        }
+        if plan.block.is_none() {
+            plan.block = held(&plan.targets, &plan.release)?;
         }
         Ok(plan)
     }
@@ -680,7 +716,9 @@ impl Connections {
             });
             let mut summary = json!({"revision_id":req.id,"release":plan.release,"targets":plan.targets,"block":plan.block,"feedError":error,"update":update,"rollback":rollback,"daily":settings.daily,"last":settings.result,"next":settings.next});
             for t in summary["targets"].as_array_mut().unwrap() {
-                t["upgrade"] = (version(t["installed"].as_str().unwrap())? < release).into();
+                t["upgrade"] = (t["packaged"] == false
+                    && version(t["installed"].as_str().unwrap())? < release)
+                    .into();
             }
             self.engine.review = Some((index, req.id, plan));
             return Ok(summary);
@@ -705,6 +743,12 @@ impl Connections {
                             && plan.targets.iter().all(|t| t.installed != "none"),
                         "Install Locker and check the connection before enabling daily updates."
                     );
+                    if let Some(t) = plan.targets.iter().find(|t| t.packaged) {
+                        bail!(
+                            "Locker on {} came from a system package, and its package manager updates it. Daily updates are for copies Desktop installed.",
+                            t.name
+                        )
+                    }
                 }
                 settings.next = 0;
                 settings.result = if settings.daily {
@@ -825,6 +869,138 @@ mod tests {
             *v.pointer_mut(key).unwrap() = json!("new");
             assert_ne!(stamp(&v), previous);
         }
+    }
+
+    /// What runtime.sh answers when AppArmor refuses the staged release, for
+    /// the account `pat` with user number 1000.
+    const STEP: &str = "apparmor\nAppArmor on this machine does not let Locker make user namespaces yet, \
+and Locker runs containers in them. Sign in to it as pat and paste this command once:\n\n  \
+printf '%s\\n' 'abi <abi/4.0>,' 'profile locker-remote-1000 \
+\"/home/pat/.locker/{engine,fleets/*/*/engine}/releases/*/locker{,-project,-images,-runtime-v1}\" \
+flags=(unconfined) {' '  userns,' '}' | sudo tee /etc/apparmor.d/locker-remote-1000 > /dev/null \
+&& sudo apparmor_parser -r /etc/apparmor.d/locker-remote-1000\n\nThen try again.";
+
+    #[test]
+    fn staging_answers_a_slot_or_the_step_the_machine_needs() {
+        assert_eq!(
+            receipt("web1", "slot.aB3dE5fG".into()).unwrap(),
+            "slot.aB3dE5fG"
+        );
+        for invalid in [
+            "",
+            "slot.aB3dE5f",
+            "slot.aB3dE5fG9",
+            "slot.aB3d/5fG",
+            "apparmor",
+            "none",
+        ] {
+            let error = receipt("web1", invalid.into()).unwrap_err();
+            assert_eq!(error.to_string(), "Invalid staging receipt", "{invalid}");
+        }
+        // The step reaches the person whole: the machine's name, then the text
+        // with its command on a line of its own, as the window shows it.
+        let told = format!("{:#}", receipt("web1", STEP.into()).unwrap_err());
+        assert!(
+            told.starts_with("web1 · AppArmor on this machine"),
+            "{told}"
+        );
+        let parts: Vec<_> = told.split("\n\n").collect();
+        assert_eq!(parts.len(), 3, "{told}");
+        assert!(
+            parts[1]
+                .starts_with("  printf '%s\\n' 'abi <abi/4.0>,' 'profile locker-remote-1000 \"")
+        );
+        assert!(
+            parts[1].ends_with("&& sudo apparmor_parser -r /etc/apparmor.d/locker-remote-1000")
+        );
+        assert!(!parts[1].contains('\n'));
+        assert_eq!(parts[2], "Then try again.");
+    }
+
+    #[test]
+    fn the_step_the_script_prints_needs_no_file_of_the_release() {
+        let script = include_str!("runtime.sh").replace('\r', "");
+        let (_, rest) = script.split_once("\nprofile() {\n").unwrap();
+        let (step, _) = rest.split_once("\n}\n").unwrap();
+        // One command, set apart by blank lines and indented, as STEP above.
+        let command = step
+            .lines()
+            .find(|line| line.starts_with("  printf "))
+            .expect("the command line");
+        let at = step.find(command).unwrap();
+        assert!(step[..at].ends_with("\n\n") && step[at + command.len()..].starts_with("\n\n"));
+        assert_eq!(
+            command,
+            "  printf '%s\\n' 'abi <abi/4.0>,' 'profile ${file##*/} \
+             \"$HOME/.locker/{engine,fleets/*/*/engine}/releases/*/locker{,-project,-images,-runtime-v1}\" \
+             flags=(unconfined) {' '  userns,' '}' | sudo tee $file > /dev/null && sudo apparmor_parser -r $file"
+        );
+        assert!(step.contains("file=/etc/apparmor.d/locker-remote-$(id -u)\n"));
+        // Nothing in it is the slot, which is gone by the time a person reads this,
+        // and the release's own advice, which names the slot, is never passed on.
+        assert!(
+            !step.contains("$work") && !step.contains("slot") && !step.contains("locker apparmor")
+        );
+        assert!(script.contains("2>\"$work/.locker-check\""));
+        assert!(script.contains("if refused \"$work/.locker-check\"; then profile; exit 0; fi"));
+        // A home folder the command cannot carry gets the handbook, not a broken command.
+        assert!(step.contains("case \"$HOME\" in *[!A-Za-z0-9/._+@-]*)"));
+        // The profile names every program of a release, as `locker apparmor` does.
+        let cli = include_str!("../../src/apparmor.rs");
+        assert!(cli.contains(r#"const PROGRAMS: &str = "{,-project,-images,-runtime-v1}";"#));
+        assert!(cli.contains(r#"abi <abi/4.0>,\nprofile {name} \"{programs}\" flags=(unconfined) {{\n  userns,\n}}\n"#));
+        // Both folders Desktop stages into are under the two the profile names.
+        assert!(script.contains("base=$HOME/.locker/engine\n"));
+        assert!(script.contains("dir=$HOME/.locker/fleets/$pin/$key\n    root=$dir/engine\n"));
+        assert!(script.contains("work=$(mktemp -d \"$root/releases/slot.XXXXXXXX\")"));
+    }
+
+    fn target(reply: &str) -> Result<Target> {
+        Target::read("web1", "web1", "host", "host", reply)
+    }
+
+    #[test]
+    fn inspection_says_when_a_package_manager_owns_the_copy() {
+        let own = target("x86_64 0.2.23 0.2.22 on yes host own").unwrap();
+        assert!(!own.packaged && own.owned && own.installed == "0.2.23");
+        let packaged = target("aarch64 0.2.23 none off no host package").unwrap();
+        assert!(packaged.packaged && packaged.previous == "none");
+        assert_eq!(serde_json::to_value(&packaged).unwrap()["packaged"], true);
+        for invalid in [
+            // Six words are what the script printed before it told the two apart.
+            "x86_64 0.2.23 none off no host",
+            "x86_64 0.2.23 none off no host deb",
+            "x86_64 0.2.23 none off no host own more",
+        ] {
+            assert!(target(invalid).is_err(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn a_packaged_copy_behind_the_release_holds_the_plan() {
+        let own = target("x86_64 0.2.22 none off yes host own").unwrap();
+        let mut packaged = target("x86_64 0.2.23 none off no host package").unwrap();
+        packaged.name = "atlas".into();
+        let both = [own.clone(), packaged.clone()];
+        // Desktop updates its own copies. A package that is current is no obstacle.
+        assert_eq!(held(&[own], "0.2.24").unwrap(), None);
+        assert_eq!(held(&both, "0.2.23").unwrap(), None);
+        assert_eq!(held(&both, "none").unwrap(), None);
+        let reason = held(&both, "0.2.24").unwrap().unwrap();
+        assert!(
+            reason.starts_with("Locker 0.2.23 on atlas came from a system package."),
+            "{reason}"
+        );
+        // The script refuses as well, whatever Desktop sends.
+        let script = include_str!("runtime.sh");
+        let guard = script.find("! packaged || fail ").unwrap();
+        assert!(guard < script.find(r#"if [ "$op" = stage ]; then"#).unwrap());
+        assert!(
+            script
+                .find(r#"if [ "$op" = boot ] || [ "$op" = disable ]; then"#)
+                .unwrap()
+                < guard
+        );
     }
 
     #[test]

@@ -3,7 +3,7 @@
 const provisionOps = new Set(['setupfleet','createfleet','nodelist','confirmnodes','provision','newnode','reviewadd','reviewremove','choosehost','reviewhost','submithost','watch','stopwatch']);
 const remoteField = (label,id,extra='') => `<label class="remote-input">${escapeHTML(label)}<input id="${id}" autocomplete="off" ${extra}></label>`;
 const pairList = pairs => '<div class="remote-diff">'+pairs.map(([name,value])=>
-  `<div class="item"><b>${escapeHTML(name)}</b><small>${escapeHTML(value)}</small></div>`).join('')+'</div>';
+  `<div class="item"><b>${escapeHTML(name)}</b>${remoteText(value,'small','')}</div>`).join('')+'</div>';
 
 async function listNodes(index,directory){
   const data=await request('nodelist',{index,revision:remote.list.revision});
