@@ -15,11 +15,12 @@ repo=$(cd "$(dirname "$0")/../.." && pwd)
 work=$(mktemp -d /tmp/locker-userns.XXXXXXXXXX)
 profile="/etc/apparmor.d/locker-$(id -u)"
 cli=
+jobs=
 cleanup() {
   local status=$?
   if [[ -n $cli ]]; then for project in shop plain jobs; do "$cli" down -p "$project" > /dev/null 2>&1 || :; done; fi
   if [[ -f $profile ]]; then sudo apparmor_parser -R "$profile" || :; sudo rm -f "$profile"; fi
-  rm -rf -- "$work"
+  rm -rf -- "$work" ${jobs:+"$jobs"}
   exit "$status"
 }
 trap cleanup EXIT
@@ -82,8 +83,11 @@ done
 "$cli" down -p shop
 
 echo '=== A Compose project: an override file, another registry, a job that must finish first ==='
-mkdir -p "$work/jobs/shared"
-cat > "$work/jobs/compose.yaml" <<'EOF'
+# In the home folder: a container has its own /tmp, so the runtime cannot
+# mount a folder of a project kept there.
+jobs=$(mktemp -d "$HOME/locker-jobs.XXXXXXXXXX")
+mkdir "$jobs/shared"
+cat > "$jobs/compose.yaml" <<'EOF'
 services:
   migrate:
     image: public.ecr.aws/docker/library/busybox:1.37
@@ -96,23 +100,23 @@ services:
       migrate: {condition: service_completed_successfully}
     command: ["sh", "-c", "echo $$LAYER $$(cat /out/schema) > /out/seen && sleep 600"]
 EOF
-cat > "$work/jobs/compose.override.yaml" <<'EOF'
+cat > "$jobs/compose.override.yaml" <<'EOF'
 services:
   web:
     environment: {LAYER: override}
 EOF
-(cd "$work/jobs" && "$cli" up -p jobs)
+(cd "$jobs" && "$cli" up -p jobs)
 # The web service read what the job wrote, so it started after the job ended.
-[[ $(< "$work/jobs/shared/seen") == 'override v1' ]]
+[[ $(< "$jobs/shared/seen") == 'override v1' ]]
 "$cli" ps -p jobs | tee "$work/ps"
 grep -Eq '^migrate +[^ ]+ +completed' "$work/ps"
 grep -Eq '^web +[^ ]+ +running' "$work/ps"
 # Each up runs the job again, as Docker Compose does. The web service stays.
-rm "$work/jobs/shared/schema"
-(cd "$work/jobs" && "$cli" up -p jobs) | tee "$work/again"
+rm "$jobs/shared/schema"
+(cd "$jobs" && "$cli" up -p jobs) | tee "$work/again"
 grep -q 'recreate  migrate' "$work/again"
 grep -q 'unchanged web' "$work/again"
-[[ $(< "$work/jobs/shared/schema") == v1 ]]
+[[ $(< "$jobs/shared/schema") == v1 ]]
 "$cli" down -p jobs
 
 echo '=== The undo line from the script puts the refusal back ==='
