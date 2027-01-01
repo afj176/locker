@@ -4,8 +4,8 @@
 # The release pipeline writes the version and the digest when it publishes.
 & {
     $ErrorActionPreference = 'Stop'
-    $version = '0.0.0'
-    $expected = '0000000000000000000000000000000000000000000000000000000000000000'
+    $version = '0.2.24'
+    $expected = 'e285f7942a5cd9a626349b5bbc2f905ab232cce026a4141c461f04fd5b0817bb'
     $cpu = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
     if ($cpu -ne 'AMD64') {
         throw 'Locker requires Windows x64.'
