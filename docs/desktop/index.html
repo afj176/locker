@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Locker Desktop · Locker Handbook</title>
+  <meta name="description" content="The desktop app includes the Locker CLI and runtime. Choose your operating system and processor.">
+  <meta name="theme-color" content="#fffcf6">
+  <link rel="icon" href="../../assets/favicon.svg">
+  <link rel="preload" as="font" href="../../assets/fonts/source-serif-4.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../../style.css">
+  <script defer src="../../site.js"></script>
+</head>
+<body class="docs" data-root="../../">
+  <a class="skip" href="#main">Skip to content</a>
+  <aside id="sidebar">
+    <a class="logo" href="../../" aria-label="Locker home"><img src="../../assets/locker.svg" alt="Locker" width="637" height="144"></a>
+    <button class="search" aria-label="Search docs" aria-haspopup="dialog"><i aria-hidden="true" class="icon i-magnifying-glass"></i> Search docs <kbd>/</kbd></button>
+    <nav aria-label="Handbook"><h2>Getting started</h2><a href="../../docs/">Quickstart</a><a href="../../docs/desktop/" aria-current="page">Locker Desktop</a><a href="../../docs/installation/">Install the CLI</a><a href="../../docs/remote/">Locker Remote</a><a href="../../docs/concepts/">Core concepts</a><h2>Guides</h2><a href="../../docs/build/">Build an image</a><a href="../../docs/compose/">Docker Compose</a><a href="../../docs/networking/">Networking</a><a href="../../docs/volumes/">Volumes</a><a href="../../docs/clusters/">Clusters</a><h2>Reference</h2><a href="../../docs/manifest/">locker.toml</a><a href="../../docs/cli/">CLI commands</a><a href="../../docs/examples/">Examples</a><h2>About</h2><a href="../../docs/privacy/">Privacy</a><a href="../../docs/terms/">Terms</a></nav>
+  </aside>
+  <main id="main">
+    <header class="docs-head">
+      <button class="menu" aria-controls="sidebar" aria-expanded="false" aria-label="Handbook menu"><i aria-hidden="true" class="icon i-list"></i></button>
+      <a class="handbook" href="../../docs/"><i aria-hidden="true" class="icon i-book-open"></i>Locker Handbook</a>
+      <a class="examples" href="../../docs/examples/">Examples</a>
+      <button class="search mobile" aria-label="Search docs" aria-haspopup="dialog"><i aria-hidden="true" class="icon i-magnifying-glass"></i></button><a class="git" href="https://github.com/afj176/locker"><i aria-hidden="true" class="icon i-github"></i>GitHub<i aria-hidden="true" class="icon i-arrow-up-right"></i></a>
+    </header>
+    <article>
+      <header class="intro">
+        <div class="kicker">Getting started</div>
+        <h1>Get Locker Desktop</h1>
+        <p>The desktop app includes the Locker CLI and runtime. Choose your operating system and processor.</p>
+        <img class="reading pose" src="../../assets/pip-wave.webp" width="480" height="480" alt="Pip waving hello">
+      </header>
+      <div class="body"><div class="systems"><div id="windows"><b>Windows</b><a href="https://github.com/afj176/locker/releases/download/v0.2.24/locker-desktop-windows-x86_64.exe" data-cpu="x86_64" aria-label="Download Locker Desktop for Windows x64">x64 <i aria-hidden="true" class="icon i-download-simple"></i></a></div><div id="macos"><b>macOS</b><a href="https://github.com/afj176/locker/releases/download/v0.2.24/locker-desktop-macos-aarch64.pkg" data-cpu="aarch64" aria-label="Download Locker Desktop for macOS Apple silicon">Apple silicon <i aria-hidden="true" class="icon i-download-simple"></i></a><a href="https://github.com/afj176/locker/releases/download/v0.2.24/locker-desktop-macos-x86_64.pkg" data-cpu="x86_64" aria-label="Download Locker Desktop for macOS Intel">Intel <i aria-hidden="true" class="icon i-download-simple"></i></a></div><div id="linux"><b>Linux</b><a href="https://github.com/afj176/locker/releases/download/v0.2.24/locker-desktop-linux-x86_64.run" data-cpu="x86_64" aria-label="Download Locker Desktop for Linux x64">x64 <i aria-hidden="true" class="icon i-download-simple"></i></a><a href="https://github.com/afj176/locker/releases/download/v0.2.24/locker-desktop-linux-aarch64.run" data-cpu="aarch64" aria-label="Download Locker Desktop for Linux ARM64">ARM64 <i aria-hidden="true" class="icon i-download-simple"></i></a></div></div>
+  <p><a href="https://github.com/afj176/locker/releases/tag/v0.2.24">Version 0.2.24</a> · <a href="https://github.com/afj176/locker/releases/download/v0.2.24/SHA256SUMS-desktop">Checksums</a> · <a href="#verify">Verify a download</a></p>
+  <p>Every installer has a Locker signature in a <code>.sig</code> file beside it in the release. The Windows app, CLI and installer also have timestamped publisher signatures. Apple has notarized the Mac installer, app and CLI.</p>
+  <h2>Windows</h2><p>Open the downloaded .exe and follow the setup window. Stay online: setup downloads Microsoft’s WebView2 runtime if Windows does not have it. Setup adds Locker Desktop to Start and opens it when it finishes. If WSL2 is off, setup asks for administrator approval to turn it on. If Windows then needs a restart, restart and open Locker Desktop from Start. It finishes setting up the runtime itself.</p>
+  <p>A new release can show <strong>Windows protected your PC</strong> until Microsoft SmartScreen has seen enough installs. Choose <strong>More info</strong>, confirm the publisher, then choose <strong>Run anyway</strong>.</p>
+  <p id="stores">Locker Desktop is also in the <a href="https://apps.microsoft.com/detail/XPFC24JH0166DB">Microsoft Store<i aria-hidden="true" class="icon i-arrow-up-right"></i></a> and on winget. Either one runs the same signed setup program without showing its window. When it finishes, open Locker Desktop from Start.</p>
+  <div class="snippet plain"><button type="button" class="copy" aria-label="Copy code" title="Copy code"><i aria-hidden="true" class="icon i-copy-simple"></i></button><pre tabindex="0"><code>winget install Locker.LockerDesktop</code></pre></div>
+  <p>A store can list an earlier release than this page. Locker Desktop updates itself from there, like a direct download.</p>
+  <h2>macOS</h2>
+  <p>Choose Apple silicon for a Mac with an Apple M-series chip, or Intel for a Mac with an Intel processor. You can check in <strong>Apple menu → About This Mac</strong>.</p>
+  <p>Double-click the downloaded <code>.pkg</code> and follow the instructions in Installer. Stay online while Locker downloads Lima and sets up its private Linux virtual machine. Apple virtualization is required.</p>
+  <p>In Finder, choose <strong>Go → Home → Applications</strong> and open <strong>Locker Desktop</strong>.</p>
+  <h2>Linux</h2><p>Open a terminal in your downloads folder and run <code>sh</code> followed by the verified filename. For Linux x64, use the following command.</p>
+  <div class="snippet sh"><button type="button" class="copy" aria-label="Copy code" title="Copy code"><i aria-hidden="true" class="icon i-copy-simple"></i></button><pre tabindex="0"><code><span class="prompt" aria-hidden="true">$ </span>sh ./locker-desktop-linux-x86_64.run</code></pre></div>
+  <p>Use a glibc desktop with GTK 3, WebKitGTK 4.1 and unprivileged user namespaces.</p>
+  <h2 id="apparmor">Ubuntu 24.04 and later</h2>
+  <p>Ubuntu lets only programs with an AppArmor profile make user namespaces, and Locker runs containers in them. The installer stops at its isolation check and prints one command that ends in <code>locker apparmor | sudo sh</code>. Run that command once for your account, then run the installer again. If Locker is already installed, for example after you upgrade Ubuntu, use the short form.</p>
+  <div class="snippet sh"><button type="button" class="copy" aria-label="Copy code" title="Copy code"><i aria-hidden="true" class="icon i-copy-simple"></i></button><pre tabindex="0"><code><span class="prompt" aria-hidden="true">$ </span>locker apparmor | sudo sh</code></pre></div>
+  <p>The first half prints a short script. Run it alone to read it first. As root, the script writes one profile for the Locker programs in your home folder to <code>/etc/apparmor.d</code> and loads it. The profile covers each release you install there, so updates keep working. The script’s own comments say how to undo it.</p>
+  <h2 id="packages">Debian, Ubuntu and Fedora packages</h2>
+  <p>To install Locker Desktop for every account on a machine, use a package instead of the <code>.run</code> file. Download the one for your system: Debian and Ubuntu <a href="https://github.com/afj176/locker/releases/download/v0.2.24/locker-desktop-linux-x86_64.deb">x64</a> or <a href="https://github.com/afj176/locker/releases/download/v0.2.24/locker-desktop-linux-aarch64.deb">ARM64</a>, Fedora <a href="https://github.com/afj176/locker/releases/download/v0.2.24/locker-desktop-linux-x86_64.rpm">x64</a> or <a href="https://github.com/afj176/locker/releases/download/v0.2.24/locker-desktop-linux-aarch64.rpm">ARM64</a>. Then install it from your downloads folder.</p>
+  <div class="snippet sh"><button type="button" class="copy" aria-label="Copy code" title="Copy code"><i aria-hidden="true" class="icon i-copy-simple"></i></button><pre tabindex="0"><code><span class="prompt" aria-hidden="true">$ </span>sudo apt install ./locker-desktop-linux-x86_64.deb</code></pre></div>
+  <div class="snippet sh"><button type="button" class="copy" aria-label="Copy code" title="Copy code"><i aria-hidden="true" class="icon i-copy-simple"></i></button><pre tabindex="0"><code><span class="prompt" aria-hidden="true">$ </span>sudo dnf install ./locker-desktop-linux-x86_64.rpm</code></pre></div>
+  <p>The package manager adds GTK 3 and WebKitGTK 4.1. The programs go to <code>/usr/lib/locker</code>, with <code>locker</code> and <code>locker-desktop</code> on the PATH and Locker Desktop in the application menu. Projects, images and volumes stay in each account’s home folder. On Ubuntu 24.04 and later the <code>.deb</code> installs Locker’s AppArmor profile itself.</p>
+  <p>The package manager owns this copy. <strong>Settings</strong> says so, and <code>locker update</code> and <code>locker uninstall</code> change nothing. The packages are not in a repository yet: to update, install the package of a newer release the same way. To remove Locker, run <code>sudo apt remove locker-desktop</code> or <code>sudo dnf remove locker-desktop</code>. Your projects and volumes stay.</p>
+  <p>If you installed the <code>.run</code> file before, run <code>locker uninstall</code> first. That copy sits in your home folder and usually comes first on the PATH.</p>
+  <h2 id="verify">Verify a download</h2>
+  <p>Windows lists the publisher under <strong>Properties → Digital Signatures</strong>. On a Mac, run <code>pkgutil --check-signature</code> followed by the path of the <code>.pkg</code>.</p>
+  <p>Each download also has a Locker signature in a <code>.sig</code> file beside it in the release. To check it yourself, use a checkout of the Locker repository at the matching release, Python 3.11 or later and OpenSSL. Set <code>file</code> to the download and keep its <code>.sig</code> in the same directory. Expect <code>Verified OK</code>. The same check works for the Linux node archives.</p>
+  <div class="snippet plain"><button type="button" class="copy" aria-label="Copy code" title="Copy code"><i aria-hidden="true" class="icon i-copy-simple"></i></button><pre tabindex="0"><code>file=locker-desktop-linux-x86_64.run
+python3 scripts/ci/release.py desktop-key 0.2.24 &gt; locker-public.der
+openssl rsa -RSAPublicKey_in -inform DER -in locker-public.der -pubout -out locker-public.pem
+openssl dgst -sha256 -verify locker-public.pem -signature &quot;$file.sig&quot; \
+  -sigopt rsa_padding_mode:pss -sigopt rsa_pss_saltlen:32 &quot;$file&quot;</code></pre></div>
+  <h2>Updating an older installation</h2>
+  <p>If you’re on 0.2.14 or earlier, Locker first installs 0.2.15 so it can verify updates signed with the new key. The next check picks up the latest version. To check sooner, run <code>locker update</code> again. If Settings shows a newer installed version, choose <strong>Quit Locker</strong> and reopen the app. Your projects keep running.</p>
+  <p>Does that update say the signed release metadata expired? Then the step through 0.2.15 has ended. Download the current version as described above and install it over the old one.</p>
+  <h2>Open projects</h2><p>Choose <strong>Open project</strong> and select one or more <code>locker.toml</code> or <a href="../compose/">Docker Compose</a> files. Review the proposed changes and choose <strong>Start project</strong> when ready. Opening a file leaves services untouched.</p>
+  <p><strong>Projects</strong> shows saved files and active local supervisors. Switch between projects to view services, logs and resource usage. Files with the same project name control the same supervisor. Give independent projects different names.</p>
+  <h2 id="remotes">Remote machines and clusters</h2>
+  <p>Open <strong>Remotes</strong> to connect to a Linux machine or an enrolled Locker cluster. Choose <strong>Forget</strong> to remove the connection with its update and backup schedules. Remote services keep running, and backups already saved stay on this computer. On an Android phone, <a href="../remote/">Locker Remote</a> starts, stops and checks the services on single machines.</p>
+  <p>For one machine, configure a trusted OpenSSH alias and verify its host key. Choose <strong>Add machine</strong>, enter the alias and save it. In the connection list, choose <strong>Runtime → Install Locker</strong>. Check the destination and version, then confirm. Choose <strong>Open</strong> to manage the machine.</p>
+  <p>Choose <strong>Deploy project</strong> to review a trusted <code>locker.toml</code> or Compose project. Preview sends resolved settings, environment values and declared files to that machine. Use published images. Local builds and host bind mounts are unsupported. Confirm the machine, project and service changes before deploying. Choose <strong>Logs</strong> on an instance to inspect it or open <strong>Terminal</strong>.</p>
+  <p>For a cluster, choose <strong>Create cluster</strong> with a native project, or <strong>Import cluster</strong> with a private <code>operator.locker-id</code> file. <a href="../clusters/#remotes">Prepare the Linux hosts and deploy your project</a>.</p>
+  <h2 id="runtime">Manage remote runtimes</h2>
+  <p>Open <strong>Runtime</strong> on a machine or cluster to compare installed versions with the latest signed release. Desktop verifies the Linux package and sends it over SSH to a regular user on an x64 or ARM64 machine. A machine with Ubuntu 24.04 or later needs a one-time <a href="#apparmor">AppArmor</a> step. The first install stops at its isolation check and shows one command. Sign in to the machine as that user, paste the command, then install again.</p>
+  <p>The command adds an AppArmor profile for the folders Desktop installs into on a machine and on a cluster node, so later updates keep working. It needs <code>sudo</code>. To add the same profile yourself, for example before the first install, run this on the machine as that user.</p>
+  <div class="snippet plain"><button type="button" class="copy" aria-label="Copy code" title="Copy code"><i aria-hidden="true" class="icon i-copy-simple"></i></button><pre tabindex="0"><code>sudo tee /etc/apparmor.d/locker-remote-$(id -u) &gt; /dev/null &lt;&lt;EOF
+abi &lt;abi/4.0&gt;,
+profile locker-remote-$(id -u) &quot;$HOME/.locker/{engine,fleets/*/*/engine}/releases/*/locker{,-project,-images,-runtime-v1}&quot; flags=(unconfined) {
+  userns,
+}
+EOF
+sudo apparmor_parser -r /etc/apparmor.d/locker-remote-$(id -u)</code></pre></div>
+  <p>To undo it, run <code>sudo apparmor_parser -R</code> with the path of that file, then delete the file.</p>
+  <p>A machine whose Locker came from a <a href="#packages">Linux package</a> shows as <strong>System package</strong> with its version. Desktop opens it and manages its services like any other machine. It installs and updates nothing there, because the package manager owns that copy: update it with the package of a newer release.</p>
+  <img class="remote-example" loading="lazy" src="../../assets/runtime.webp" width="2120" height="1272" alt="Runtime showing the planned upgrade of three example voters from Locker 0.2.9 to 0.2.10.">
+  <p><strong>Daily updates</strong> are optional for each connection. Desktop checks when due while open or in the tray. A failed upgrade pauses the schedule. <strong>Roll back</strong> restores the previous signed version and pauses daily updates. Running standalone supervisors keep their current binaries until restarted.</p>
+  <p>Enable <strong>Start at boot</strong> on accounts with systemd user services and lingering. Cluster nodes reuse their original identities. Deploy standalone projects again after enabling startup. Desktop saves the resolved files and environment, including secrets, in a private file on that machine.</p>
+  <p><a href="../clusters/#runtime">Review cluster upgrade requirements</a></p>
+  <h2 id="global-services">Global services</h2>
+  <p>Run a log forwarder or health reporter once on each eligible machine. Use matching versions of Desktop and the Linux runtime. Voters running versions before 0.2.13 cannot read a journal that contains a global service.</p>
+  <div class="snippet toml"><button type="button" class="copy" aria-label="Copy code" title="Copy code"><i aria-hidden="true" class="icon i-copy-simple"></i></button><pre tabindex="0"><code><b>[lookout]</b>
+<strong>mode</strong> = <em>&quot;global&quot;</em>
+<strong>image</strong> = <em>&quot;alpine:3.22&quot;</em>
+<strong>command</strong> = [<em>&quot;tail&quot;</em>, <em>&quot;-f&quot;</em>, <em>&quot;/dev/null&quot;</em>]</code></pre></div>
+  <p>Add the service to a native cluster project. Open <strong>Remotes → Deploy project</strong> and preview its placement. In <strong>Services</strong>, check <strong>Target nodes</strong>. If you see <strong>No matches</strong>, compare the requested labels and resources with the nodes in your cluster.</p>
+  <img class="remote-example" loading="lazy" src="../../assets/global-services.webp" width="2120" height="1700" alt="Lookout has one worker on each of three nodes. A second global service has no matching nodes.">
+  <p>Control coverage with node labels. Omit replica counts, autoscaling and volumes. A new eligible voter gains a worker. A failed node’s copy returns when it rejoins. Rolling updates stop the old copy on one node, start the new one and wait for readiness before moving on.</p>
+  <p><a href="https://github.com/afj176/locker/blob/main/examples/lookout/locker.toml">Complete Lookout example<i aria-hidden="true" class="icon i-arrow-up-right"></i></a> · <a href="#traffic">Manage cluster traffic</a></p>
+  <h2 id="traffic">Manage cluster traffic</h2>
+  <p>Update Desktop and every voter to 0.2.24. In <strong>Remotes</strong>, open the cluster and choose <strong>Traffic</strong>. Deploy domains, addresses and TLS settings from <code>locker.toml</code> first.</p>
+  <img class="remote-example" loading="lazy" src="../../assets/traffic.webp" width="2120" height="1576" alt="Example Traffic tab with 25 percent of requests going to green and a five request per second limit on orders.">
+  <p>Choose a route and a second service as the canary. Both services need a health check, one published port and no volumes. Try 5% first. Check errors and latency in your application before increasing the share. Set it back to zero to send traffic to the original service. Each edit needs a preview and confirmation. Copy the final settings into <code>locker.toml</code> to keep them on the next deploy.</p>
+  <p>Set a per-client limit and burst size on each path. Under <strong>Service traffic</strong>, choose round robin, least connections or adaptive balancing. The counts show open connections. Use a client to verify responses after a change or a shared TLS rotation.</p>
+  <p><strong>Start here</strong> opens the configured ports on this computer. Check which networks can reach them. Keep Desktop running in the tray to serve requests. To close the local gateway while disconnected, choose <strong>All remotes → Stop here</strong> and confirm the project name.</p>
+  <p><a href="#recovery">Back up and restore volumes</a></p>
+  <h2 id="recovery">Back up and restore a volume</h2>
+  <p>Seeing fewer verified copies during a disk scan? <a href="../clusters/#storage-verification">Check storage verification</a> and update the Linux voters to match Desktop.</p>
+  <p>In <strong>Remotes</strong>, update the Linux runtime on every machine to match Desktop. On a cluster, choose <strong>Storage</strong> and select the volume name. On a single machine, choose <strong>Manage</strong> under <strong>Named volumes</strong>.</p>
+  <img class="remote-example" loading="lazy" src="../../assets/recovery.webp" width="2120" height="1272" alt="Snapshot history and hourly backups for an example ledger volume in Locker Desktop.">
+  <p><strong>Snapshot</strong> saves a version on the machine or cluster. <strong>Back up now</strong> saves a copy on this computer. Pause application writes first if your data needs a consistent transaction boundary.</p>
+  <p>Choose <strong>Schedule</strong> to enable scheduled backups. The first is due immediately. Keep Desktop open or in the tray. Missed backups resume at the next launch. Check <strong>Backups → Backup location</strong> and protect that directory with disk encryption. Desktop keeps backups until you remove them.</p>
+  <p>To recover data, choose <strong>Details → Verify</strong>. Stop the whole project and reopen the volume. Select the recovery point again and choose <strong>Restore</strong>. Confirm the exact project and volume. Locker saves a safety snapshot before replacing data. Choose <strong>Deploy project</strong> when ready to restart services. Stopping discards writable layers.</p>
+  <h2>Container tools</h2>
+  <p>Select a running project. The bottom panel has three tabs. Choose a container beside the tabs, then drag the top edge to resize the panel or expand it to fill the workspace.</p>
+  <p><strong>Terminal</strong> runs <code>/bin/sh</code> inside the selected container. Commands can change the workload and its mounted data. Changing projects or containers disconnects the shell. Images without a shell can still use Files.</p>
+  <p><strong>Files</strong> lets you browse directories and preview the first 64 KiB of a text file. The explorer is read-only. It lists symbolic links and the system directories <code>/dev</code>, <code>/proc</code> and <code>/sys</code> but does not open them.</p>
+  <p><strong>Logs</strong> lets you narrow output by service, level and time. Press <kbd>Ctrl</kbd> + <kbd>F</kbd> to include or exclude text. Enter <code>timeout | retry</code> to match either word or <code>request.id=72</code> to find a JSON field. Times show when Desktop received each line.</p>
+  <p>Open <strong>Resources</strong> above the panel for one or five minutes of live CPU, memory and task graphs. Select an instance or view all services. Hover to compare readings at the same time.</p>
+  <p>Older projects keep running during an update. To enable Terminal and Files on an older supervisor, save any changes in writable layers, then stop the project and start it again from its file. Named volumes survive.</p>
+  <h2>Manage local resources</h2>
+  <p><strong>Images</strong> lets you pull an image, inspect its references, verify it offline and remove an idle tag. Shared layers stay cached.</p>
+  <p><strong>Volumes</strong> shows which services mount your data. Stop the owning project before creating or deleting a named volume. Deletion is permanent and requires typing the full project and volume name.</p>
+  <p><strong>Networks</strong> shows members, addresses and aliases. Pause a private bridge to test how services handle an interruption. Resume it before applying changes. Older supervisors may need a project restart to report networks.</p>
+  <h2>Close, reopen and quit</h2><p>Closing the window keeps Locker in the system tray or Mac menu bar. Select <strong>Open Locker</strong> to restore it. If no tray is available, look for the minimized window. Choose <strong>Quit Locker</strong> in Settings or the tray menu to leave the app. Your projects keep running.</p>
+  <h2>Updates</h2><p>Leave <strong>Settings → Daily updates</strong> on to receive signed releases from GitHub. Desktop checks when due on launch or while running in the tray. Use <strong>Update now</strong> to check and install right away. After an upgrade, choose <strong>Quit Locker</strong> and reopen the app to load the new version. Locker removes unused application versions and keeps your workloads and volumes.</p>
+  <p>A copy installed from a <a href="#packages">Linux package</a> has no update settings. Its package manager updates it.</p>
+  <p>Prefer the command line? <a href="../installation/">Install the CLI</a>.</p></div>
+    </article>
+    <footer><a href="../../docs/"><i aria-hidden="true" class="icon i-caret-left"></i>Quickstart</a>
+      <a href="../../docs/installation/">Install the CLI<i aria-hidden="true" class="icon i-caret-right"></i></a></footer>
+  </main>
+  <dialog aria-label="Search the Locker Handbook">
+    <form method="dialog"><i aria-hidden="true" class="icon i-magnifying-glass"></i><input type="search" aria-label="Search docs" placeholder="Search the handbook" autocomplete="off"><button aria-label="Close search"><i aria-hidden="true" class="icon i-x"></i></button></form>
+    <div id="results" aria-live="polite"></div>
+  </dialog>
+  <div id="notice" role="status"></div>
+</body>
+</html>

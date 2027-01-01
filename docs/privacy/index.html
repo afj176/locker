@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy · Locker Handbook</title>
+  <meta name="description" content="Locker runs on your own machines. It has no accounts, no analytics and no ads. This page lists what leaves your device and why.">
+  <meta name="theme-color" content="#fffcf6">
+  <link rel="icon" href="../../assets/favicon.svg">
+  <link rel="preload" as="font" href="../../assets/fonts/source-serif-4.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../../style.css">
+  <script defer src="../../site.js"></script>
+</head>
+<body class="docs" data-root="../../">
+  <a class="skip" href="#main">Skip to content</a>
+  <aside id="sidebar">
+    <a class="logo" href="../../" aria-label="Locker home"><img src="../../assets/locker.svg" alt="Locker" width="637" height="144"></a>
+    <button class="search" aria-label="Search docs" aria-haspopup="dialog"><i aria-hidden="true" class="icon i-magnifying-glass"></i> Search docs <kbd>/</kbd></button>
+    <nav aria-label="Handbook"><h2>Getting started</h2><a href="../../docs/">Quickstart</a><a href="../../docs/desktop/">Locker Desktop</a><a href="../../docs/installation/">Install the CLI</a><a href="../../docs/remote/">Locker Remote</a><a href="../../docs/concepts/">Core concepts</a><h2>Guides</h2><a href="../../docs/build/">Build an image</a><a href="../../docs/compose/">Docker Compose</a><a href="../../docs/networking/">Networking</a><a href="../../docs/volumes/">Volumes</a><a href="../../docs/clusters/">Clusters</a><h2>Reference</h2><a href="../../docs/manifest/">locker.toml</a><a href="../../docs/cli/">CLI commands</a><a href="../../docs/examples/">Examples</a><h2>About</h2><a href="../../docs/privacy/" aria-current="page">Privacy</a><a href="../../docs/terms/">Terms</a></nav>
+  </aside>
+  <main id="main">
+    <header class="docs-head">
+      <button class="menu" aria-controls="sidebar" aria-expanded="false" aria-label="Handbook menu"><i aria-hidden="true" class="icon i-list"></i></button>
+      <a class="handbook" href="../../docs/"><i aria-hidden="true" class="icon i-book-open"></i>Locker Handbook</a>
+      <a class="examples" href="../../docs/examples/">Examples</a>
+      <button class="search mobile" aria-label="Search docs" aria-haspopup="dialog"><i aria-hidden="true" class="icon i-magnifying-glass"></i></button><a class="git" href="https://github.com/afj176/locker"><i aria-hidden="true" class="icon i-github"></i>GitHub<i aria-hidden="true" class="icon i-arrow-up-right"></i></a>
+    </header>
+    <article>
+      <header class="intro">
+        <div class="kicker">About</div>
+        <h1>Privacy</h1>
+        <p>Locker runs on your own machines. It has no accounts, no analytics and no ads. This page lists what leaves your device and why.</p>
+        <img class="reading" src="../../assets/reading.webp" width="432" height="402" alt="Pip reading the handbook">
+      </header>
+      <div class="body"><p>Last updated January 1, 2027. This page covers Locker Desktop, the <code>locker</code> command, Locker Remote for Android and iOS, and this website. Locker is published by Antonio Fernandes, the name on its signed installers.</p>
+  <h2 id="collects">What Locker collects</h2>
+  <p>Nothing. Locker sends no usage data, crash reports or identifiers to its publisher. Your projects, images, logs, volumes and settings stay on the machines where you run them.</p>
+  <h2 id="connections">Connections Locker makes</h2>
+  <p>Locker contacts other services only to do what you asked. Each one receives your IP address and the request, as any website does, and handles them under its own privacy policy.</p>
+  <p><strong>Updates.</strong> With <strong>Daily updates</strong> on, Locker asks GitHub for the latest signed release once a day and downloads it from GitHub. Locker Desktop checks while it is open, and the <code>locker</code> command starts the check in the background when you run <code>up</code>, <code>ps</code>, <code>images</code> or <code>inspect</code>. Turn it off in <strong>Settings</strong> or with <code>locker update --auto off</code>. <code>locker update</code> checks whenever you run it. A copy from a Linux package never checks.</p>
+  <p><strong>Images.</strong> Locker downloads the container images your project names from Docker Hub, or from the registry an image’s name starts with. A sign-in you give with <code>locker login</code> stays on your machine and goes only to that registry and the sign-in service it names.</p>
+  <p><strong>Setup.</strong> On Windows, setup can download the WebView2 runtime from Microsoft, and if WSL2 is off it asks Windows to turn it on, which Windows downloads from Microsoft. On a Mac, setup downloads Lima from GitHub and, the first time, a Debian system image from debian.org.</p>
+  <p><strong>Remotes and clusters.</strong> Locker connects straight to the machines you add, over SSH or the cluster’s own encrypted connection. No Locker service sits in between.</p>
+  <p>The containers you run make whatever connections their own software makes.</p>
+  <h2 id="remote">Locker Remote</h2>
+  <p>The app keeps the machines you save, with their name, address, port and account, and one key it creates to sign in to them. Both stay in the app’s private storage on your phone and are left out of cloud and computer backups. If you type a machine’s password to set up the key, the app uses it once and does not store it.</p>
+  <p>The app connects only to the machines you add, directly over SSH, and asks for network access for that alone. It has no ads, no analytics and no tracking code.</p>
+  <h2 id="website">This website</h2>
+  <p>locker.wiki sets no cookies and loads no analytics, ads or scripts from other sites. Search runs in your browser. GitHub hosts the site and the downloads, so GitHub receives your IP address when you visit or download, under the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub Privacy Statement<i aria-hidden="true" class="icon i-arrow-up-right"></i></a>. If you install Locker from a store, such as the Microsoft Store, winget, Google Play or the App Store, that store handles the install under its own privacy policy.</p>
+  <h2 id="changes">Changes and contact</h2>
+  <p>If any of this changes, this page and its date change with it. Send questions to the <a href="https://github.com/afj176/locker/issues">Locker issue tracker<i aria-hidden="true" class="icon i-arrow-up-right"></i></a>. See also the <a href="../terms/">terms of use</a>.</p></div>
+    </article>
+    <footer><a href="../../docs/examples/"><i aria-hidden="true" class="icon i-caret-left"></i>Examples</a>
+      <a href="../../docs/terms/">Terms<i aria-hidden="true" class="icon i-caret-right"></i></a></footer>
+  </main>
+  <dialog aria-label="Search the Locker Handbook">
+    <form method="dialog"><i aria-hidden="true" class="icon i-magnifying-glass"></i><input type="search" aria-label="Search docs" placeholder="Search the handbook" autocomplete="off"><button aria-label="Close search"><i aria-hidden="true" class="icon i-x"></i></button></form>
+    <div id="results" aria-live="polite"></div>
+  </dialog>
+  <div id="notice" role="status"></div>
+</body>
+</html>

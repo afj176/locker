@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Docker Compose · Locker Handbook</title>
+  <meta name="description" content="Locker reads supported Docker Compose files directly. Start by checking the plan for an existing project.">
+  <meta name="theme-color" content="#fffcf6">
+  <link rel="icon" href="../../assets/favicon.svg">
+  <link rel="preload" as="font" href="../../assets/fonts/source-serif-4.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../../style.css">
+  <script defer src="../../site.js"></script>
+</head>
+<body class="docs" data-root="../../">
+  <a class="skip" href="#main">Skip to content</a>
+  <aside id="sidebar">
+    <a class="logo" href="../../" aria-label="Locker home"><img src="../../assets/locker.svg" alt="Locker" width="637" height="144"></a>
+    <button class="search" aria-label="Search docs" aria-haspopup="dialog"><i aria-hidden="true" class="icon i-magnifying-glass"></i> Search docs <kbd>/</kbd></button>
+    <nav aria-label="Handbook"><h2>Getting started</h2><a href="../../docs/">Quickstart</a><a href="../../docs/desktop/">Locker Desktop</a><a href="../../docs/installation/">Install the CLI</a><a href="../../docs/remote/">Locker Remote</a><a href="../../docs/concepts/">Core concepts</a><h2>Guides</h2><a href="../../docs/build/">Build an image</a><a href="../../docs/compose/" aria-current="page">Docker Compose</a><a href="../../docs/networking/">Networking</a><a href="../../docs/volumes/">Volumes</a><a href="../../docs/clusters/">Clusters</a><h2>Reference</h2><a href="../../docs/manifest/">locker.toml</a><a href="../../docs/cli/">CLI commands</a><a href="../../docs/examples/">Examples</a><h2>About</h2><a href="../../docs/privacy/">Privacy</a><a href="../../docs/terms/">Terms</a></nav>
+  </aside>
+  <main id="main">
+    <header class="docs-head">
+      <button class="menu" aria-controls="sidebar" aria-expanded="false" aria-label="Handbook menu"><i aria-hidden="true" class="icon i-list"></i></button>
+      <a class="handbook" href="../../docs/"><i aria-hidden="true" class="icon i-book-open"></i>Locker Handbook</a>
+      <a class="examples" href="../../docs/examples/">Examples</a>
+      <button class="search mobile" aria-label="Search docs" aria-haspopup="dialog"><i aria-hidden="true" class="icon i-magnifying-glass"></i></button><a class="git" href="https://github.com/afj176/locker"><i aria-hidden="true" class="icon i-github"></i>GitHub<i aria-hidden="true" class="icon i-arrow-up-right"></i></a>
+    </header>
+    <article>
+      <header class="intro">
+        <div class="kicker">Guides</div>
+        <h1>Bring your Compose file</h1>
+        <p>Locker reads supported Docker Compose files directly. Start by checking the plan for an existing project.</p>
+        <img class="reading pose" src="../../assets/pip-checklist.webp" width="480" height="480" alt="Pip ticking off a checklist">
+      </header>
+      <div class="body"><p>In <a href="../desktop/">Locker Desktop</a>, choose <strong>Open project</strong> and select the <code>.yaml</code> or <code>.yml</code> file. Review the changes before applying them. From the terminal, use these commands.</p>
+  <div class="snippet sh"><button type="button" class="copy" aria-label="Copy code" title="Copy code"><i aria-hidden="true" class="icon i-copy-simple"></i></button><pre tabindex="0"><code><span class="prompt" aria-hidden="true">$ </span>locker plan -f compose.yaml
+<span class="prompt" aria-hidden="true">$ </span>locker preview -f compose.yaml
+<span class="prompt" aria-hidden="true">$ </span>locker up -f compose.yaml</code></pre></div>
+  <p>In a directory with only a Compose file, <code>locker up</code> finds it automatically. Locker looks for <code>locker.toml</code> first, then <code>compose.yaml</code>, <code>compose.yml</code> and their <code>docker-compose</code> equivalents.</p>
+  <h2>Try a small service</h2><div class="snippet compose"><button type="button" class="copy" aria-label="Copy code" title="Copy code"><i aria-hidden="true" class="icon i-copy-simple"></i></button><pre tabindex="0"><code><strong>services</strong>:
+  <strong>web</strong>:
+    <strong>image</strong>: nginxinc/nginx-unprivileged:alpine
+    <strong>ports</strong>: [<em>&quot;8080:8080&quot;</em>]</code></pre></div>
+  <p>Open <a href="http://localhost:8080/">localhost:8080</a>. The unprivileged nginx image listens on port 8080 inside the container. Run <code>locker down</code> when finished.</p>
+  <h2>Compatibility</h2><p>Locker supports images from Docker Hub and other registries, local <a href="../build/">Dockerfile builds</a> that use the common instructions, commands, environment variables, <code>.env</code> interpolation, TCP port mappings written as <code>HOST:CONTAINER</code> or in the long form, named volumes, relative bind mounts on Windows and Linux, and bridge networks. Health checks, restart policies, profiles and startup dependencies are also available.</p>
+  <p>Locker refuses a Compose key it cannot honour when it reads the file, and says what to use instead. It accepts keys that only describe a project, such as <code>labels</code>, <code>x-</code> fields and <code>container_name</code>. Other services can reach a service by its <code>container_name</code> as well as its own name. An unsupported Dockerfile instruction stops <code>locker preview</code> or <code>locker up</code> instead.</p>
+  <h2>More than one file</h2><p>When Locker finds the Compose file itself, it also reads <code>compose.override.yaml</code> beside it and lays it over the first file. To choose the layers yourself, give <code>-f</code> more than once. Locker then reads only the files you name. A later file replaces single values and adds to lists and tables, as Docker Compose does. Locker Desktop opens the one file you choose.</p>
+  <div class="snippet sh"><button type="button" class="copy" aria-label="Copy code" title="Copy code"><i aria-hidden="true" class="icon i-copy-simple"></i></button><pre tabindex="0"><code><span class="prompt" aria-hidden="true">$ </span>locker up -f compose.yaml -f compose.prod.yaml</code></pre></div>
+  <h2>Profiles</h2><p>A service with <code>profiles</code> starts only when one of them is on. Turn a profile on with <code>--profile</code>, or list them in <code>COMPOSE_PROFILES</code> in your environment or <code>.env</code>.</p>
+  <div class="snippet sh"><button type="button" class="copy" aria-label="Copy code" title="Copy code"><i aria-hidden="true" class="icon i-copy-simple"></i></button><pre tabindex="0"><code><span class="prompt" aria-hidden="true">$ </span>locker up --profile debug</code></pre></div>
+  <h2>Jobs that run first</h2><p>A service can wait for another to finish, such as a database migration. Give the dependency the condition <code>service_completed_successfully</code>. Locker starts the service once the job exits with success. It stops the launch if the job fails or takes more than two minutes. <code>locker ps</code> shows a finished job as <code>completed</code>. Each <code>locker up</code> runs the job again, as Docker Compose does.</p>
+  <h2>Other registries and private images</h2><p>An image name that starts with a registry’s host, such as <code>ghcr.io/org/app:1.2</code>, comes from that registry over HTTPS. Sign in once to pull private images. Locker asks for a token or password and hides what you type. A script can pipe it in.</p>
+  <div class="snippet sh"><button type="button" class="copy" aria-label="Copy code" title="Copy code"><i aria-hidden="true" class="icon i-copy-simple"></i></button><pre tabindex="0"><code><span class="prompt" aria-hidden="true">$ </span>locker login ghcr.io --username NAME
+<span class="prompt" aria-hidden="true">$ </span>locker logout ghcr.io</code></pre></div>
+  <p>Locker checks the sign-in with the registry, then keeps it unencrypted in a file only your account can read, so use a token that can only read packages. Each machine pulls with its own sign-ins. Run <code>locker login</code> on a remote machine before you deploy a private image there.</p>
+  <h2>What differs from Docker</h2><p>Locker runs every container as user 1000 without added privileges, whatever user the image asks for, so an image that needs root can fail. It refuses <code>privileged</code>, <code>cap_add</code>, <code>devices</code> and a <code>user</code> other than 1000. Ports are TCP and open on this computer only. A bind mount must stay inside the project folder, and a named volume starts empty.</p></div>
+    </article>
+    <footer><a href="../../docs/build/"><i aria-hidden="true" class="icon i-caret-left"></i>Build an image</a>
+      <a href="../../docs/networking/">Networking<i aria-hidden="true" class="icon i-caret-right"></i></a></footer>
+  </main>
+  <dialog aria-label="Search the Locker Handbook">
+    <form method="dialog"><i aria-hidden="true" class="icon i-magnifying-glass"></i><input type="search" aria-label="Search docs" placeholder="Search the handbook" autocomplete="off"><button aria-label="Close search"><i aria-hidden="true" class="icon i-x"></i></button></form>
+    <div id="results" aria-live="polite"></div>
+  </dialog>
+  <div id="notice" role="status"></div>
+</body>
+</html>

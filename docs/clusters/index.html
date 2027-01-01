@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Clusters · Locker Handbook</title>
+  <meta name="description" content="Run several replicas on one machine or use Desktop to place services across a native Locker cluster.">
+  <meta name="theme-color" content="#fffcf6">
+  <link rel="icon" href="../../assets/favicon.svg">
+  <link rel="preload" as="font" href="../../assets/fonts/source-serif-4.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../../style.css">
+  <script defer src="../../site.js"></script>
+</head>
+<body class="docs" data-root="../../">
+  <a class="skip" href="#main">Skip to content</a>
+  <aside id="sidebar">
+    <a class="logo" href="../../" aria-label="Locker home"><img src="../../assets/locker.svg" alt="Locker" width="637" height="144"></a>
+    <button class="search" aria-label="Search docs" aria-haspopup="dialog"><i aria-hidden="true" class="icon i-magnifying-glass"></i> Search docs <kbd>/</kbd></button>
+    <nav aria-label="Handbook"><h2>Getting started</h2><a href="../../docs/">Quickstart</a><a href="../../docs/desktop/">Locker Desktop</a><a href="../../docs/installation/">Install the CLI</a><a href="../../docs/remote/">Locker Remote</a><a href="../../docs/concepts/">Core concepts</a><h2>Guides</h2><a href="../../docs/build/">Build an image</a><a href="../../docs/compose/">Docker Compose</a><a href="../../docs/networking/">Networking</a><a href="../../docs/volumes/">Volumes</a><a href="../../docs/clusters/" aria-current="page">Clusters</a><h2>Reference</h2><a href="../../docs/manifest/">locker.toml</a><a href="../../docs/cli/">CLI commands</a><a href="../../docs/examples/">Examples</a><h2>About</h2><a href="../../docs/privacy/">Privacy</a><a href="../../docs/terms/">Terms</a></nav>
+  </aside>
+  <main id="main">
+    <header class="docs-head">
+      <button class="menu" aria-controls="sidebar" aria-expanded="false" aria-label="Handbook menu"><i aria-hidden="true" class="icon i-list"></i></button>
+      <a class="handbook" href="../../docs/"><i aria-hidden="true" class="icon i-book-open"></i>Locker Handbook</a>
+      <a class="examples" href="../../docs/examples/">Examples</a>
+      <button class="search mobile" aria-label="Search docs" aria-haspopup="dialog"><i aria-hidden="true" class="icon i-magnifying-glass"></i></button><a class="git" href="https://github.com/afj176/locker"><i aria-hidden="true" class="icon i-github"></i>GitHub<i aria-hidden="true" class="icon i-arrow-up-right"></i></a>
+    </header>
+    <article>
+      <header class="intro">
+        <div class="kicker">Guides</div>
+        <h1>Scale a service</h1>
+        <p>Run several replicas on one machine or use Desktop to place services across a native Locker cluster.</p>
+        <img class="reading pose" src="../../assets/pip-treasure-map.webp" width="480" height="480" alt="Pip reading a map">
+      </header>
+      <div class="body"><h2>Share one port</h2><div class="snippet toml"><button type="button" class="copy" aria-label="Copy code" title="Copy code"><i aria-hidden="true" class="icon i-copy-simple"></i></button><pre tabindex="0"><code><b>[web]</b>
+<strong>image</strong> = <em>&quot;nginxinc/nginx-unprivileged:alpine&quot;</em>
+<strong>ports</strong> = [<em>&quot;8080:8080&quot;</em>]
+<strong>replicas</strong> = 3
+<strong>rolling</strong> = true</code></pre></div>
+  <p>Run <code>locker up</code>, then <code>locker ps</code>. Change the count to four and run <code>locker preview</code> to see the scaling plan. Apply it with <code>locker up</code>.</p>
+  <h2>Roll out changes</h2><p>Locker checks replacement workers before retiring old ones. Add a health check that tests application readiness. Leave enough capacity for both versions to overlap. Replicas accept read-only mounts. Keep shared writes in a separate service.</p>
+  <h2 id="remotes">Across machines with Remotes</h2>
+  <p>Use <a href="../desktop/#remotes">Locker Desktop 0.2.24</a> and its bundled CLI on the operator machine. Enroll at least three Linux nodes with matching versions.</p>
+  <p>For each machine, use a regular Linux account with a verified OpenSSH alias and batch login. Give every node a stable address reachable from the operator and all other nodes. Desktop can install the signed packages during enrollment. For manual setup, download the archive and signature for the machine’s processor.</p>
+  <p><a href="https://github.com/afj176/locker/releases/download/v0.2.24/locker-node-0.2.24-linux-x86_64.tgz">Linux x64 node archive</a> · <a href="https://github.com/afj176/locker/releases/download/v0.2.24/locker-node-0.2.24-linux-x86_64.tgz.sig">Signature</a></p><p><a href="https://github.com/afj176/locker/releases/download/v0.2.24/locker-node-0.2.24-linux-aarch64.tgz">Linux ARM64 node archive</a> · <a href="https://github.com/afj176/locker/releases/download/v0.2.24/locker-node-0.2.24-linux-aarch64.tgz.sig">Signature</a></p>
+  <p><a href="../desktop/#verify">Verify each archive</a> before you unpack it. For a manual installation, check that <code>~/.local/bin/locker --version</code> matches Desktop.</p>
+  <h2>Start a cluster</h2>
+  <p>Choose <strong>Remotes → Create cluster</strong>. Select a trusted <code>locker.toml</code> with matching <code>[cluster.nodes]</code> and <code>[cluster.peers]</code> sections. Review the names, slots and addresses. Create the credentials and back up the private operator folder. To reconnect to an existing cluster, choose <strong>Import cluster</strong> and select <code>operator.locker-id</code>.</p>
+  <p>Match each node to its SSH alias. Review the destinations, leave <strong>Install signed Locker packages where missing</strong> checked and choose <strong>Send tickets and start</strong>. Each machine gets its own ticket. Once the cluster has a leader and a majority, choose <strong>Deploy project</strong> and review the same file. Use <strong>Runtime → Start at boot</strong> for automatic startup or <strong>Start nodes</strong> with the original aliases for a manual restart.</p>
+  <img class="remote-example" loading="lazy" src="../../assets/remotes.webp" width="2120" height="1272" alt="The Nodes view of a sample Locker cluster with three online voters and their assigned replicas.">
+  <h2 id="runtime">Upgrade a cluster</h2>
+  <p>Choose <strong>Runtime → Review upgrade</strong>. Check that every voter is online, storage is healthy and each service has ready replicas on at least two nodes. Use redundant ingress or <code>locker fleet forward</code>. Desktop does not upgrade a cluster while a service with a volume is deployed, so plan a maintenance window for that service.</p>
+  <p>Desktop stages the signed packages, then restarts one voter at a time with the original leader last. It waits for readiness between nodes. If a step fails, it attempts to restore changed voters in reverse order while protecting quorum and the last ready replica.</p>
+  <p>New voters drain active connections before restarting. The first upgrade from 0.2.9 cannot drain requests. Choose a quiet period for that switch. Direct node connections and terminals can disconnect. Back up persistent data before upgrading. <a href="../desktop/#runtime">Configure daily updates and startup</a>.</p>
+  <h2>Check placement and health</h2>
+  <p><strong>Nodes</strong> shows the elected leader, voting majority, placements and available resources. Select a machine to inspect its capacity and assigned replicas. If a connection drops, Desktop marks the last reading as disconnected and disables changes until it reconnects.</p>
+  <h2 id="storage-verification">Storage verification during writes</h2>
+  <p>Open <strong>Remotes</strong>, choose the cluster and select <strong>Storage</strong>. If a disk is slow, a spare node can save a write while the original owner catches up. Since 0.2.14, Locker checks delayed blocks as they arrive. A replica counts as verified only when it has all the data needed for the reported version.</p>
+  <p>Voters older than 0.2.14 lack this check, so <a href="#runtime">upgrade every Linux voter</a>. If the count stays low, check the affected node’s connection and free space.</p>
+  <p><strong>Storage</strong> compares verified copies with the number required. Check the writer, warm standbys, snapshots and free disk space. Use <strong>Check &amp; repair</strong> to scan all storage owners and repair damaged blocks from healthy copies. Select a node to follow repair progress. <a href="../desktop/#recovery">Schedule backups and restore a volume</a>.</p>
+  <h2>Change the roster</h2>
+  <p>After the first deployment, use <strong>Nodes → Add node</strong> to review and apply an invitation. Choose <strong>Start nodes</strong> to bring the new machine online. To remove a node, select its name and choose <strong>Preview removal</strong>. Check where its replicas will move. Keep at least three voters. Leave the view open while Desktop finishes cleanup. Copy roster changes into your local file before deploying it again.</p>
+  <h2>Inspect a replica</h2>
+  <p>Open <strong>Services → Replicas → Logs &amp; terminal</strong> on a ready replica. Filter the latest output or choose <strong>Terminal</strong> to open a shell inside the container. The image needs a shell. If the replica moves or loses contact with the majority, select a ready replica to reconnect.</p>
+  <h2>Scale or update a cluster</h2>
+  <p>In <strong>Services</strong>, choose <strong>Scale</strong> for a stateless service and enter the new count. Choose <strong>Preview placement</strong> to check which replicas will move, start or stop. Applying changes the live count. Edit <code>locker.toml</code> to keep it on the next deployment. Three kinds of service have no <strong>Scale</strong> button: an autoscaled service takes its bounds from the file, a global service runs once on each eligible node, and a volume writer stays at one replica.</p>
+  <p>For later updates, choose <strong>Deploy project</strong>. Use a trusted <code>locker.toml</code> in a directory named for the enrolled project. The preview sends the resolved workload and its files to the leader. Review the placements and membership changes, then choose <strong>Apply changes</strong>.</p>
+  <p>Follow <strong>Rollout</strong> until all replicas are ready. During an eligible update, <strong>Roll back</strong> restores the previous service revision. Volume writers can briefly restart and keep the latest data. Replaced containers lose their writable layers.</p></div>
+    </article>
+    <footer><a href="../../docs/volumes/"><i aria-hidden="true" class="icon i-caret-left"></i>Volumes</a>
+      <a href="../../docs/manifest/">locker.toml<i aria-hidden="true" class="icon i-caret-right"></i></a></footer>
+  </main>
+  <dialog aria-label="Search the Locker Handbook">
+    <form method="dialog"><i aria-hidden="true" class="icon i-magnifying-glass"></i><input type="search" aria-label="Search docs" placeholder="Search the handbook" autocomplete="off"><button aria-label="Close search"><i aria-hidden="true" class="icon i-x"></i></button></form>
+    <div id="results" aria-live="polite"></div>
+  </dialog>
+  <div id="notice" role="status"></div>
+</body>
+</html>

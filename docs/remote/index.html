@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Locker Remote · Locker Handbook</title>
+  <meta name="description" content="Start, stop and check the services on your Locker machines from an Android phone. The app is in testing before it reaches Google Play, and it needs testers.">
+  <meta name="theme-color" content="#fffcf6">
+  <link rel="icon" href="../../assets/favicon.svg">
+  <link rel="preload" as="font" href="../../assets/fonts/source-serif-4.woff2" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../../style.css">
+  <script defer src="../../site.js"></script>
+</head>
+<body class="docs" data-root="../../">
+  <a class="skip" href="#main">Skip to content</a>
+  <aside id="sidebar">
+    <a class="logo" href="../../" aria-label="Locker home"><img src="../../assets/locker.svg" alt="Locker" width="637" height="144"></a>
+    <button class="search" aria-label="Search docs" aria-haspopup="dialog"><i aria-hidden="true" class="icon i-magnifying-glass"></i> Search docs <kbd>/</kbd></button>
+    <nav aria-label="Handbook"><h2>Getting started</h2><a href="../../docs/">Quickstart</a><a href="../../docs/desktop/">Locker Desktop</a><a href="../../docs/installation/">Install the CLI</a><a href="../../docs/remote/" aria-current="page">Locker Remote</a><a href="../../docs/concepts/">Core concepts</a><h2>Guides</h2><a href="../../docs/build/">Build an image</a><a href="../../docs/compose/">Docker Compose</a><a href="../../docs/networking/">Networking</a><a href="../../docs/volumes/">Volumes</a><a href="../../docs/clusters/">Clusters</a><h2>Reference</h2><a href="../../docs/manifest/">locker.toml</a><a href="../../docs/cli/">CLI commands</a><a href="../../docs/examples/">Examples</a><h2>About</h2><a href="../../docs/privacy/">Privacy</a><a href="../../docs/terms/">Terms</a></nav>
+  </aside>
+  <main id="main">
+    <header class="docs-head">
+      <button class="menu" aria-controls="sidebar" aria-expanded="false" aria-label="Handbook menu"><i aria-hidden="true" class="icon i-list"></i></button>
+      <a class="handbook" href="../../docs/"><i aria-hidden="true" class="icon i-book-open"></i>Locker Handbook</a>
+      <a class="examples" href="../../docs/examples/">Examples</a>
+      <button class="search mobile" aria-label="Search docs" aria-haspopup="dialog"><i aria-hidden="true" class="icon i-magnifying-glass"></i></button><a class="git" href="https://github.com/afj176/locker"><i aria-hidden="true" class="icon i-github"></i>GitHub<i aria-hidden="true" class="icon i-arrow-up-right"></i></a>
+    </header>
+    <article>
+      <header class="intro">
+        <div class="kicker">Getting started</div>
+        <h1>Locker on your phone</h1>
+        <p>Start, stop and check the services on your Locker machines from an Android phone. The app is in testing before it reaches Google Play, and it needs testers.</p>
+        <img class="reading" src="../../assets/reading.webp" width="432" height="402" alt="Pip reading the handbook">
+      </header>
+      <div class="body"><h2 id="test">Become a tester</h2>
+  <p>Google Play lets a new app go public once 12 people have tested it for 14 days. Joining is free and takes about two minutes. Leave whenever you like.</p>
+  <div class="step"><span>01</span><div><h2>Join the testers group</h2><p>Open the <a href="https://groups.google.com/g/locker-remote-testers">Locker Remote testers group<i aria-hidden="true" class="icon i-arrow-up-right"></i></a> and sign in with the Google account your phone uses for Google Play. Then choose <strong>Join group</strong>, which appears once you are signed in.</p>
+    <p>The group is only the list of who may install the test. It sends no email, and other members cannot see your address.</p></div></div>
+  <div class="step"><span>02</span><div><h2>Accept the test</h2><p>Open the <a href="https://play.google.com/apps/testing/wiki.locker.remote">Locker Remote test page<i aria-hidden="true" class="icon i-arrow-up-right"></i></a> with the same account and choose <strong>Become a tester</strong>.</p></div></div>
+  <div class="step"><span>03</span><div><h2>Install the app</h2><p><a href="https://play.google.com/store/apps/details?id=wiki.locker.remote">Get Locker Remote on Google Play<i aria-hidden="true" class="icon i-arrow-up-right"></i></a> and stay in the test for 14 days. Google counts only the testers who stay for the whole two weeks.</p>
+    <p>If Google Play says the app is not available, your membership has not reached Google Play yet. Check that you joined the group and accepted the test with the same account, then try again in a few hours.</p></div></div><h2 id="download">Install without Google Play</h2>
+  <p><a href="https://github.com/afj176/locker/releases/latest/download/locker-remote-android.apk">Download locker-remote-android.apk <i aria-hidden="true" class="icon i-download-simple"></i></a> from the latest Locker release. Open it on your phone and let Android install it.</p>
+  <p>This copy does not update itself, so come back here for new versions. Google signs its own copy of the app, and Android will not install one copy over the other. Remove the first one, which also removes the machines saved in it. Installing this way does not count toward the 12 testers.</p>
+  <h2 id="needs">What you need</h2>
+  <p>A 64-bit phone with Android 9 or newer. To use the app you also need a Linux machine with Locker 0.2.6 or later: one from the Linux <code>.run</code> file, one from a <code>.deb</code> or <code>.rpm</code> package, or one <a href="../desktop/#runtime">Locker Desktop</a> installed there. The <a href="../installation/#earlier">earlier standalone CLI</a> is too old for it. The machine must accept SSH from your phone with OpenSSH’s default settings: an Ed25519 host key, the curve25519-sha256 key exchange and the chacha20-poly1305 cipher. Without one you can still join the test, and you count as a tester either way. An iPhone version is not out yet.</p>
+  <p id="demo">To look around first, choose <strong>Add a machine</strong> and then <strong>Try the demo</strong>. The app opens a sample machine it carries inside. It is marked as a demo on every screen, and it connects to nothing.</p>
+  <h2 id="does">What it does</h2>
+  <div class="tour"><div><dl><dt>Machines</dt><dd>Save up to 32 machines by name, address, port and account.</dd>
+  <dt>Host keys</dt><dd>Check a machine’s host key fingerprint before you save it. The app refuses to connect if the machine later presents a different key.</dd>
+  <dt>Sign-in</dt><dd>The app makes one key on your phone. Paste it into <code>~/.ssh/authorized_keys</code>, or type the account password once and the app adds the key for you. The password is not stored.</dd>
+  <dt>Services</dt><dd>List projects and services with their state and memory. Start, stop or restart a service and read its log.</dd></dl>
+  <p>Clusters, the terminal, files and deploys stay in <a href="../desktop/#remotes">Locker Desktop</a> for now. Your phone connects straight to your machines, as the <a href="../privacy/#remote">privacy page</a> describes.</p></div>
+  <img src="../../assets/locker-remote.webp" width="540" height="920" loading="lazy" alt="Locker Remote listing the services of two projects on a machine named atlas. Five of six are running."></div>
+  <h2 id="report">Report a problem</h2>
+  <p>Open an issue on the <a href="https://github.com/afj176/locker/issues">Locker issue tracker<i aria-hidden="true" class="icon i-arrow-up-right"></i></a> and include your phone model and Android version.</p></div>
+    </article>
+    <footer><a href="../../docs/installation/"><i aria-hidden="true" class="icon i-caret-left"></i>Install the CLI</a>
+      <a href="../../docs/concepts/">Core concepts<i aria-hidden="true" class="icon i-caret-right"></i></a></footer>
+  </main>
+  <dialog aria-label="Search the Locker Handbook">
+    <form method="dialog"><i aria-hidden="true" class="icon i-magnifying-glass"></i><input type="search" aria-label="Search docs" placeholder="Search the handbook" autocomplete="off"><button aria-label="Close search"><i aria-hidden="true" class="icon i-x"></i></button></form>
+    <div id="results" aria-live="polite"></div>
+  </dialog>
+  <div id="notice" role="status"></div>
+</body>
+</html>
