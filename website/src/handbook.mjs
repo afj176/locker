@@ -1,4 +1,4 @@
-import { downloads, desktopVersion, examples, icon, remote, remoteLinks, repo, sample, compose, snippet } from './ui.mjs'
+import { downloads, desktopVersion, examples, icon, remote, remoteLinks, repo, sample, compose, snippet, stores } from './ui.mjs'
 
 const group = ['Getting started', 'Guides', 'Reference', 'About']
 const source = (path, label) => `<a href="${repo}/blob/main/${path}">${label}${icon('arrow-up-right')}</a>`
@@ -30,6 +30,9 @@ page(0, 'desktop','Locker Desktop','Get Locker Desktop',
   <p>Every installer has a Locker signature in a <code>.sig</code> file beside it in the release. The Windows app, CLI and installer also have timestamped publisher signatures. Apple has notarized the Mac installer, app and CLI.</p>
   <h2>Windows</h2><p>Open the downloaded .exe and follow the setup window. Stay online: setup downloads Microsoft’s WebView2 runtime if Windows does not have it. Setup adds Locker Desktop to Start and opens it when it finishes. If WSL2 is off, setup asks for administrator approval to turn it on. If Windows then needs a restart, restart and open Locker Desktop from Start. It finishes setting up the runtime itself.</p>
   <p>A new release can show <strong>Windows protected your PC</strong> until Microsoft SmartScreen has seen enough installs. Choose <strong>More info</strong>, confirm the publisher, then choose <strong>Run anyway</strong>.</p>
+  <p id="stores">Locker Desktop is also in the <a href="${stores.microsoft}">Microsoft Store${icon('arrow-up-right')}</a> and on winget. Either one runs the same signed setup program without showing its window. When it finishes, open Locker Desktop from Start.</p>
+  ${snippet(stores.winget,'plain')}
+  <p>A store can list an earlier release than this page. Locker Desktop updates itself from there, like a direct download.</p>
   <h2>macOS</h2>
   <p>Choose Apple silicon for a Mac with an Apple M-series chip, or Intel for a Mac with an Intel processor. You can check in <strong>Apple menu → About This Mac</strong>.</p>
   <p>Double-click the downloaded <code>.pkg</code> and follow the instructions in Installer. Stay online while Locker downloads Lima and sets up its private Linux virtual machine. Apple virtualization is required.</p>
@@ -116,7 +119,7 @@ sudo apparmor_parser -r /etc/apparmor.d/locker-remote-$(id -u)`,'plain')}
   <h2>Close, reopen and quit</h2><p>Closing the window keeps Locker in the system tray or Mac menu bar. Select <strong>Open Locker</strong> to restore it. If no tray is available, look for the minimized window. Choose <strong>Quit Locker</strong> in Settings or the tray menu to leave the app. Your projects keep running.</p>
   <h2>Updates</h2><p>Leave <strong>Settings → Daily updates</strong> on to receive signed releases from GitHub. Desktop checks when due on launch or while running in the tray. Use <strong>Update now</strong> to check and install right away. After an upgrade, choose <strong>Quit Locker</strong> and reopen the app to load the new version. Locker removes unused application versions and keeps your workloads and volumes.</p>
   <p>A copy installed from a <a href="#packages">Linux package</a> has no update settings. Its package manager updates it.</p>
-  <p>Prefer the command line? <a href="../installation/">Install the CLI</a>.</p>`,'downloads app macos windows linux tray updates installer system requirements terminal shell file explorer resources graphs logs filters remotes ssh machines operator ubuntu apparmor user namespaces debian fedora deb rpm apt dnf package')
+  <p>Prefer the command line? <a href="../installation/">Install the CLI</a>.</p>`,'downloads app macos windows linux tray updates installer system requirements terminal shell file explorer resources graphs logs filters remotes ssh machines operator ubuntu apparmor user namespaces debian fedora deb rpm apt dnf package microsoft store winget')
 page(0, 'installation','Install the CLI','Install the CLI',
   'Already using <a href="../desktop/">Locker Desktop</a>? The CLI is included. To install the command without the app, choose your terminal below.',
   `<p>Each command installs <code>locker</code> and its runtime from the signed Locker Desktop package of the current release and leaves the app out. It is the command Desktop includes, cluster commands and all.</p>
@@ -282,7 +285,7 @@ page(2,'examples','Examples','Example projects',
 
 page(3,'privacy','Privacy','Privacy',
   'Locker runs on your own machines. It has no accounts, no analytics and no ads. This page lists what leaves your device and why.',
-  `<p>Last updated December 29, 2026. This page covers Locker Desktop, the <code>locker</code> command, Locker Remote for Android and iOS, and this website. Locker is published by Antonio Fernandes, the name on its signed installers.</p>
+  `<p>Last updated January 1, 2027. This page covers Locker Desktop, the <code>locker</code> command, Locker Remote for Android and iOS, and this website. Locker is published by Antonio Fernandes, the name on its signed installers.</p>
   <h2 id="collects">What Locker collects</h2>
   <p>Nothing. Locker sends no usage data, crash reports or identifiers to its publisher. Your projects, images, logs, volumes and settings stay on the machines where you run them.</p>
   <h2 id="connections">Connections Locker makes</h2>
@@ -296,7 +299,7 @@ page(3,'privacy','Privacy','Privacy',
   <p>The app keeps the machines you save, with their name, address, port and account, and one key it creates to sign in to them. Both stay in the app’s private storage on your phone and are left out of cloud and computer backups. If you type a machine’s password to set up the key, the app uses it once and does not store it.</p>
   <p>The app connects only to the machines you add, directly over SSH, and asks for network access for that alone. It has no ads, no analytics and no tracking code.</p>
   <h2 id="website">This website</h2>
-  <p>locker.wiki sets no cookies and loads no analytics, ads or scripts from other sites. Search runs in your browser. GitHub hosts the site and the downloads, so GitHub receives your IP address when you visit or download, under the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub Privacy Statement${icon('arrow-up-right')}</a>.</p>
+  <p>locker.wiki sets no cookies and loads no analytics, ads or scripts from other sites. Search runs in your browser. GitHub hosts the site and the downloads, so GitHub receives your IP address when you visit or download, under the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub Privacy Statement${icon('arrow-up-right')}</a>. If you install Locker from a store, such as the Microsoft Store, winget, Google Play or the App Store, that store handles the install under its own privacy policy.</p>
   <h2 id="changes">Changes and contact</h2>
   <p>If any of this changes, this page and its date change with it. Send questions to the ${issues}. See also the <a href="../terms/">terms of use</a>.</p>`,
   'privacy policy data collection telemetry analytics cookies tracking personal information')

@@ -237,6 +237,8 @@ dialog input:focus-visible{outline:0}
 .get h2{font:700 calc(var(--unit)*3.76)/1.08 Fredoka,Nunito,sans-serif;letter-spacing:-.01em}
 .get p{font-size:.9em;line-height:1.42;margin:.7em 0 .85em}
 .get p a{color:var(--green);font-weight:700;text-decoration:underline;text-underline-offset:.15em}
+.get .also{font-size:.77em;margin:1.1em 0 0}
+.get .also code{font-weight:700;white-space:nowrap}
 .links{display:flex;gap:1.5em;font-size:.77em;margin:1.4em 0 0;font-weight:700}
 .links a{text-decoration:underline;text-underline-offset:.2em}
 .frame{border:2px solid var(--ink);border-radius:.68em;overflow:hidden;box-shadow:.3em .36em 0 #91e6bd;background:#e3f6e6}
@@ -267,5 +269,6 @@ dialog input:focus-visible{outline:0}
 .systems a,.links{font-size:.9em}
 .get h2{font-size:7.6vw}
 .get p{font-size:1em}
+.get .also{font-size:.9em}
 .news{margin-top:1.1em;border-radius:1.2em;font-size:.86em}}
 @media(max-width:560px){.tour{display:block}.tour img{width:min(62%,270px);margin:1.5em auto .6em}}

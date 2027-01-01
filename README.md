@@ -12,6 +12,8 @@
 
 [Setup guide](https://locker.wiki/docs/desktop/) · [Handbook](https://locker.wiki/docs/) · [GitHub releases](https://github.com/afj176/locker/releases)
 
+On Windows, Locker Desktop is also in the [Microsoft Store](https://apps.microsoft.com/detail/XPFC24JH0166DB) and on winget: `winget install Locker.LockerDesktop`. A store can list an earlier release, and Desktop updates itself from there.
+
 Each download includes the app, CLI and runtime. Windows uses WSL2, Linux runs directly on the host and macOS uses a private Lima guest. Setup turns WSL2 on if needed, and on a Mac it downloads Lima and a Debian system image. Every installer has a Locker signature in a `.sig` file beside it in the release. The Windows app, CLI and installer also carry timestamped publisher signatures. The Mac installer, app and CLI are notarized for both architectures. On a Mac, double-click the `.pkg` in Finder, then open Locker Desktop from your home folder’s Applications directory. To check a file yourself, see [Verify a download](https://locker.wiki/docs/desktop/#verify).
 
 ![Locker Desktop showing live resource graphs and service logs for a sample project](website/assets/desktop.webp)
