@@ -90,9 +90,12 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # GitHub's Xcode 27 image, not macos-latest: from April 2027 Apple takes only
+  # uploads built with the iOS 27 SDK, and macos-latest still has Xcode 26. The
+  # archive step below fails on an older SDK. stores.yml builds on the same image.
   ios:
     if: github.event_name != 'workflow_dispatch' || !inputs.screenshots
-    runs-on: macos-latest
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -124,7 +127,7 @@ jobs:
   # artifact.
   screenshots:
     if: github.event_name == 'workflow_dispatch' && inputs.screenshots
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
