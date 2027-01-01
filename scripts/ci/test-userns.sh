@@ -30,6 +30,7 @@ cd "$repo"
 target=x86_64-unknown-linux-musl
 cargo build --locked --target "$target" -p locker -p locker-runtime -p locker-images
 cargo test --locked --target "$target" -p locker-runtime --lib userns
+cargo test --locked --target "$target" -p locker-runtime --bin locker-project limits::
 built="target/$target/debug"
 
 # A published release, pinned by the digest GitHub lists for the file. It
