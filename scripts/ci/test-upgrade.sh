@@ -49,19 +49,54 @@ test "$("$cli" --version)" = 'locker 0.2.14'
 bridge=$(python3 -c 'import json;print(json.load(open("packaging/desktop-trust.json"))["bridge"])')
 [[ $bridge =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 mkdir -p "$root/feed/download/v$bridge" "$root/feed/download/v$VERSION"
-fetch "$base/v$bridge/$legacy" "$latest/$legacy"
+# 0.2.14 and earlier reach the cloud key through the bridge release. They read
+# its manifest from the latest release, where each release carries it forward,
+# and only the workstation key can sign it. That manifest has an end date. Past
+# it 0.2.14 refuses the manifest, and such an installation needs an installer
+# run by hand. The test then runs the bridge installer that way, so what follows
+# stays the same. BRIDGE_ENDED=1 rehearses that day before it comes.
+fetch "https://github.com/afj176/locker/releases/latest/download/$legacy" "$latest/$legacy"
 fetch "$base/v$bridge/$bundle" "$root/feed/download/v$bridge/$bundle"
 cp target/verified/locker-desktop-v2.json "$latest/"
 cp "target/verified/$bundle" "$root/feed/download/v$VERSION/"
-"$cli" update --from "$root/feed"
-test "$("$cli" --version)" = "locker $bridge"
+ended=0
+by_hand=0
+if [[ -n ${BRIDGE_ENDED:-} ]]; then
+  by_hand=1
+elif "$cli" update --from "$root/feed" > "$root/result" 2>&1; then
+  cat "$root/result"
+elif grep -F 'signed release metadata expired' "$root/result"; then
+  ended=1
+  by_hand=1
+else
+  cat "$root/result"
+  exit 1
+fi
+if (( by_hand )); then
+  test "$("$cli" --version)" = 'locker 0.2.14'
+  # The digest the bridge manifest signs for this file, checked as the one above.
+  echo "58ba7470904d645b267dac17646699b17feac7961a3afae3d56c2b0978c75186  $root/feed/download/v$bridge/$bundle" | sha256sum -c -
+  sh "$root/feed/download/v$bridge/$bundle" --install-only
+  test "$("$cli" --version)" = "locker $bridge"
+  echo "0.2.14 reached $bridge by its installer, not by an update"
+  # An installation made by hand reads github.com. This update moves it to the feed.
+  "$cli" update --from "$root/feed"
+else
+  test "$("$cli" --version)" = "locker $bridge"
+fi
 "$cli" update --auto on
 "$cli" __locker_update
 test "$("$cli" --version)" = "locker $VERSION"
 "$cli" update --status --json | python3 -c 'import sys,json; s=json.load(sys.stdin); assert s["automatic"] and s["desktop"]'
+# A manifest older than the installation must not bring it back. The bridge
+# manifest is the older one at hand. Past its end date it is refused for that.
 cp "$latest/$legacy" "$latest/locker-desktop-v2.json"
 if "$cli" update > "$root/result" 2>&1; then exit 1; fi
-grep -F 'refusing rollback' "$root/result"
+if (( ended )); then
+  grep -F 'signed release metadata expired' "$root/result"
+else
+  grep -F 'refusing rollback' "$root/result"
+fi
 test "$("$cli" --version)" = "locker $VERSION"
 echo "Upgrade from 0.2.14 through $bridge to $VERSION passed"
 
