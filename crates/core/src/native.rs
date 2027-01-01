@@ -37,6 +37,7 @@ struct Native {
     networks: BTreeMap<String, Vec<String>>,
     after: Vec<String>,
     wait_healthy: BTreeSet<String>,
+    wait_completed: BTreeSet<String>,
     restart: Option<Restart>,
     #[serde(default, deserialize_with = "deserialize_health")]
     healthcheck: Option<HealthCheck>,
@@ -234,7 +235,7 @@ impl Native {
             .or_else(|| self.build.as_ref().map(|_| Build::local_tag(project, name)))
             .context("expected image or build")?;
         // A readiness dependency is also a startup dependency.
-        for dep in &self.wait_healthy {
+        for dep in self.wait_healthy.iter().chain(&self.wait_completed) {
             if !self.after.contains(dep) {
                 self.after.push(dep.clone());
             }
@@ -267,6 +268,7 @@ impl Native {
             networks: self.networks,
             after: self.after,
             wait_healthy: self.wait_healthy,
+            wait_completed: self.wait_completed,
             restart: self
                 .restart
                 .unwrap_or(if self.rolling || self.replicas.unwrap_or(1) > 1 {
@@ -786,6 +788,10 @@ impl Cluster {
                         .iter()
                         .all(|(net, aliases)| net == "default" && aliases.is_empty()),
                 "[{name}] use native peers for dependencies. Custom cluster networks are unsupported"
+            );
+            ensure!(
+                svc.wait_completed.is_empty(),
+                "[{name}] a cluster service cannot wait for a job to finish"
             );
             ensure!(
                 svc.ports.len() <= 16,

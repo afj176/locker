@@ -216,6 +216,8 @@ Open [Dispatch](http://127.0.0.1:8081/). The web service starts after Redis pass
 
 Locker discovers `locker.toml` first, then `compose`, `docker-compose`, `stack` and `docker-stack` with `.yaml` before `.yml`. All formats translate into the same Locker Core workload. [Bring your Compose file](https://locker.wiki/docs/compose/)
 
+Beside a Compose file it finds itself, Locker also reads `compose.override.yaml` and lays it over the first file. Give `-f` more than once to choose the layers yourself. `--profile NAME` or `COMPOSE_PROFILES` turns on services that belong to a profile. A service can wait for a job with `condition: service_completed_successfully`. Locker refuses a Compose key it cannot honour and says what to use instead.
+
 ## Run a single image
 
 ```powershell
@@ -238,6 +240,8 @@ $locker = '.\target\release\locker.exe'
 | `pull IMAGE` or `run --pull always IMAGE` | Refresh the reference and reuse verified content |
 | `verify IMAGE` | Recheck local metadata, compressed blobs and extracted files offline |
 | `images` | List cached names and the digest selected for this machine's platform, linux/amd64 or linux/arm64, without contacting the registry |
+
+A name that starts with a registry's host, such as `ghcr.io/org/app:1.2`, comes from that registry over HTTPS. Any other name comes from Docker Hub. For private images, run `locker login ghcr.io --username NAME` once. Locker asks for a token or password, checks it with the registry and keeps it in a file only your account can read. `locker logout ghcr.io` forgets it.
 
 For a reproducible run, replace the tag with `@sha256:…` using the full source or platform digest printed by `pull`. First pulls verify the registry response and every layer, including its expanded digest. A normal warm launch checks metadata and trusts the published filesystem. Use `verify` for a full cache check.
 
