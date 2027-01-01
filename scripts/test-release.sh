@@ -1,5 +1,8 @@
 #!/bin/sh
 # Two versions from the same signing key, copied to an isolated account.
+# 0.2.2 was the last version to update from this channel. A later second version
+# is the one last version signed for it: once installed it follows the Desktop
+# releases, so in place of the rollback check the test asks github.com for those.
 set -eu
 old=${1-0.2.0}
 new=${2-0.2.2}
@@ -40,9 +43,18 @@ while [ "$("$cli" --version)" != "locker $new" ]; do
     sleep 1
 done
 test "$("$cli" ps -p preserve | awk '/^web / {print $2}')" = "$pid"
-switch "$old"
-if "$cli" update; then exit 1; fi
-switch "$new"
+case $new in
+0.2.[012])
+    last='rollback protection'
+    switch "$old"
+    if "$cli" update; then exit 1; fi
+    switch "$new" ;;
+*)
+    last='the move to the Desktop releases'
+    seen=$("$cli" update --check --from https://github.com/afj176/locker/releases)
+    echo "$seen" | grep -E '^Locker [0-9]+\.[0-9]+\.[0-9]+ (is current|available )'
+    test "$("$cli" --version)" = "locker $new" ;;
+esac
 "$cli" uninstall
 test ! -L "$cli"
 test "$(get)" = "$marker"
@@ -53,5 +65,5 @@ test "$(get)" = "$marker"
 "$cli" down -p preserve
 "$cli" uninstall
 test ! -e "$HOME/.local/share/locker/releases"
-echo "Signed upgrade, stable PID, rollback protection, live uninstall and volume round trip passed"
+echo "Signed upgrade, stable PID, $last, live uninstall and volume round trip passed"
 case "$tmp" in /*/locker-upgrade.????????) rm -rf -- "$tmp" ;; esac

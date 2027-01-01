@@ -128,6 +128,11 @@ impl Workload {
                     .iter()
                     .flat_map(|dep| groups[dep].iter().cloned())
                     .collect();
+                item.wait_completed = spec
+                    .wait_completed
+                    .iter()
+                    .flat_map(|dep| groups[dep].iter().cloned())
+                    .collect();
                 expanded.insert(instance.clone(), item);
             }
         }

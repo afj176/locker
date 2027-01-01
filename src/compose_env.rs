@@ -244,20 +244,238 @@ fn merge_env(service: &mut Mapping, dir: &Path, vars: &Vars) -> Result<()> {
     }
     Ok(())
 }
-pub fn prepare(dir: &Path, source: &str, env_file: Option<&Path>) -> Result<Value> {
+/// `KEY=value` lines or a table, as one table. A bare `KEY` has no value.
+fn keyed(value: Value) -> Result<Mapping> {
+    match value {
+        Value::Mapping(map) => Ok(map),
+        Value::Null => Ok(Mapping::new()),
+        Value::Sequence(items) => {
+            let mut map = Mapping::new();
+            for item in items {
+                let text = item.as_str().context("expected KEY=value")?;
+                let (key, value) = match text.split_once('=') {
+                    Some((key, value)) => (key, Value::from(value)),
+                    None => (text, Value::Null),
+                };
+                map.insert(key.into(), value);
+            }
+            Ok(map)
+        }
+        _ => bail!("expected a list or a table"),
+    }
+}
+
+/// Where a `volumes` entry is mounted, which is what identifies it.
+fn mount_target(entry: &Value) -> Option<&str> {
+    match entry {
+        Value::String(short) => short.split(':').nth(1).or(Some(short)),
+        other => other.get("target")?.as_str(),
+    }
+}
+
+fn list(value: Value) -> Vec<Value> {
+    match value {
+        Value::Sequence(items) => items,
+        Value::Null => vec![],
+        one => vec![one],
+    }
+}
+
+/// Settings Compose has no rule of its own for: tables merge key by key,
+/// lists grow and anything else is replaced.
+fn layer(base: &mut Value, over: Value) {
+    match (base, over) {
+        (Value::Mapping(base), Value::Mapping(over)) => {
+            for (key, value) in over {
+                match base.get_mut(&key) {
+                    Some(old) => layer(old, value),
+                    None => {
+                        base.insert(key, value);
+                    }
+                }
+            }
+        }
+        (Value::Sequence(base), Value::Sequence(over)) => {
+            for item in over {
+                if !base.contains(&item) {
+                    base.push(item);
+                }
+            }
+        }
+        // A later file may name a service, network or volume without settings.
+        (Value::Mapping(_), Value::Null) => {}
+        (base, over) => *base = over,
+    }
+}
+
+/// One service from a later file over the same service from the files before.
+fn layer_service(base: &mut Mapping, over: Mapping) -> Result<()> {
+    for (key, value) in over {
+        let Some(old) = base.get_mut(&key) else {
+            base.insert(key, value);
+            continue;
+        };
+        let taken = std::mem::take(old);
+        *old = match key.as_str() {
+            // A command is one thing, not a list to add to.
+            Some("command" | "entrypoint") => value,
+            Some("environment" | "labels") => {
+                let mut merged = keyed(taken)?;
+                merged.extend(keyed(value)?);
+                merged.into()
+            }
+            Some("depends_on" | "networks") => {
+                let started = key.as_str() == Some("depends_on");
+                let table = |value: Value| -> Result<Value> {
+                    Ok(match value {
+                        Value::Sequence(names) => names
+                            .into_iter()
+                            .map(|name| {
+                                let rule = if started {
+                                    Mapping::from_iter([(
+                                        "condition".into(),
+                                        "service_started".into(),
+                                    )])
+                                    .into()
+                                } else {
+                                    Value::Null
+                                };
+                                (name, rule)
+                            })
+                            .collect::<Mapping>()
+                            .into(),
+                        other => other,
+                    })
+                };
+                let mut merged = table(taken)?;
+                layer(&mut merged, table(value)?);
+                merged
+            }
+            Some("volumes") => {
+                let mut merged = list(taken);
+                for entry in list(value) {
+                    let target = mount_target(&entry).map(str::to_owned);
+                    match merged
+                        .iter_mut()
+                        .find(|old| target.is_some() && mount_target(old) == target.as_deref())
+                    {
+                        Some(old) => *old = entry,
+                        None => merged.push(entry),
+                    }
+                }
+                merged.into()
+            }
+            Some("env_file") => {
+                let mut merged = list(taken);
+                merged.extend(list(value));
+                merged.into()
+            }
+            Some("build") => {
+                let table = |value: Value| match value {
+                    Value::String(context) => {
+                        Mapping::from_iter([("context".into(), context.into())]).into()
+                    }
+                    other => other,
+                };
+                let (mut merged, mut value) = (table(taken), table(value));
+                // Build arguments are named like environment values.
+                if let (Some(old), Some(new)) = (merged.get_mut("args"), value.get_mut("args")) {
+                    let mut args = keyed(std::mem::take(old))?;
+                    args.extend(keyed(std::mem::take(new))?);
+                    *new = args.into();
+                    *old = Value::Null;
+                }
+                layer(&mut merged, value);
+                merged
+            }
+            Some("healthcheck") => {
+                let mut merged = taken;
+                let test = value.get("test").cloned();
+                layer(&mut merged, value);
+                if let (Some(test), Some(slot)) = (test, merged.get_mut("test")) {
+                    *slot = test;
+                }
+                merged
+            }
+            _ => {
+                let mut merged = taken;
+                layer(&mut merged, value);
+                merged
+            }
+        };
+    }
+    Ok(())
+}
+
+/// Lay a later Compose file over the files before it, as Docker Compose does:
+/// single values are replaced, tables merge and lists grow. Mounts are matched
+/// by where they are mounted, and a command replaces the whole command.
+fn overlay(base: &mut Value, over: Value) -> Result<()> {
+    let (Value::Mapping(base), Value::Mapping(over)) = (base, over) else {
+        bail!("expected settings at the top of each Compose file")
+    };
+    for (key, value) in over {
+        if key.as_str() == Some("services")
+            && let (Some(Value::Mapping(old)), Value::Mapping(new)) = (base.get_mut(&key), &value)
+        {
+            for (name, service) in new.clone() {
+                match (old.get_mut(&name), service) {
+                    (Some(Value::Mapping(before)), Value::Mapping(after)) => {
+                        layer_service(before, after)
+                            .with_context(|| format!("merging service {name:?}"))?;
+                    }
+                    (Some(Value::Mapping(_)), Value::Null) => {}
+                    (_, service) => {
+                        old.insert(name, service);
+                    }
+                }
+            }
+            continue;
+        }
+        match base.get_mut(&key) {
+            Some(old) if matches!(key.as_str(), Some("networks" | "volumes")) => layer(old, value),
+            _ => {
+                base.insert(key, value);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A Compose project ready to translate.
+pub struct Prepared {
+    pub doc: Value,
+    /// Profiles turned on by `COMPOSE_PROFILES`, in the environment or `.env`.
+    pub profiles: Vec<String>,
+}
+
+/// `sources` are the Compose files in the order given, each with the name to
+/// report it by. Later files are laid over earlier ones.
+pub fn prepare(
+    dir: &Path,
+    sources: &[(String, String)],
+    env_file: Option<&Path>,
+) -> Result<Prepared> {
     let mut vars = Vars::new();
     let default = dir.join(".env");
     if let Some(path) = env_file.or_else(|| default.is_file().then_some(default.as_path())) {
         read_env(path, &mut vars, &Vars::new())?;
     }
-    let mut doc: Value = serde_yaml_ng::from_str(source).context("invalid Compose YAML")?;
-    doc.apply_merge()?;
+    let mut doc = Value::Null;
+    for (name, source) in sources {
+        let mut next: Value = serde_yaml_ng::from_str(source.trim_start_matches('\u{feff}'))
+            .with_context(|| format!("invalid Compose YAML in {name}"))?;
+        next.apply_merge()
+            .with_context(|| format!("invalid YAML merge in {name}"))?;
+        if doc.is_null() {
+            doc = next;
+        } else if !next.is_null() {
+            overlay(&mut doc, next).with_context(|| format!("merging {name}"))?;
+        }
+    }
+    let lookup = |k: &str| std::env::var(k).ok().or_else(|| vars.get(k).cloned());
     let mut budget = BUNDLE_LIMIT;
-    substitute(
-        &mut doc,
-        &|k| std::env::var(k).ok().or_else(|| vars.get(k).cloned()),
-        &mut budget,
-    )?;
+    substitute(&mut doc, &lookup, &mut budget)?;
     for (_, service) in doc
         .get_mut("services")
         .and_then(Value::as_mapping_mut)
@@ -271,5 +489,116 @@ pub fn prepare(dir: &Path, source: &str, env_file: Option<&Path>) -> Result<Valu
             &vars,
         )?;
     }
-    Ok(doc)
+    let profiles = lookup("COMPOSE_PROFILES")
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|profile| !profile.is_empty())
+        .map(str::to_owned)
+        .collect();
+    Ok(Prepared { doc, profiles })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn merged(files: &[&str]) -> Value {
+        let sources: Vec<_> = files
+            .iter()
+            .enumerate()
+            .map(|(i, text)| (format!("file {i}"), text.to_string()))
+            .collect();
+        let dir = tempfile::tempdir().unwrap();
+        prepare(dir.path(), &sources, None).unwrap().doc
+    }
+
+    #[test]
+    fn later_files_override_single_values_and_add_to_lists_and_tables() {
+        let doc = merged(&[
+            r#"
+services:
+  web:
+    image: site:1
+    command: ["serve", "--port", "80"]
+    environment: ["MODE=prod", "REGION=eu"]
+    ports: ["8080:80"]
+    volumes: ["./src:/src:ro", "data:/data"]
+    depends_on: [db]
+    networks: [front]
+    build: ./web
+    healthcheck: {test: ["CMD", "true"], interval: 5s}
+  db: {image: postgres:17}
+networks: {front: {}}
+volumes: {data: {}}
+"#,
+            r#"
+services:
+  web:
+    image: site:dev
+    command: ["serve", "--debug"]
+    environment: {MODE: dev, TRACE: "1"}
+    ports: ["8080:80", "9229:9229"]
+    volumes: ["./src:/src", "cache:/cache"]
+    depends_on:
+      cache: {condition: service_healthy}
+    networks: {back: {aliases: [site]}}
+    build: {args: {FLAVOR: debug}}
+    healthcheck: {test: ["CMD", "false"]}
+  cache: {image: redis:8}
+  db:
+networks: {back: {}}
+volumes: {cache: {}}
+"#,
+        ]);
+        let web = &doc["services"]["web"];
+        assert_eq!(web["image"], "site:dev");
+        let list = |value: &Value| -> Vec<String> {
+            value
+                .as_sequence()
+                .unwrap()
+                .iter()
+                .map(|item| item.as_str().unwrap().to_owned())
+                .collect()
+        };
+        assert_eq!(list(&web["command"]), ["serve", "--debug"]);
+        assert_eq!(list(&web["ports"]), ["8080:80", "9229:9229"]);
+        // The later mount of /src replaces the read-only one.
+        assert_eq!(
+            list(&web["volumes"]),
+            ["./src:/src", "data:/data", "cache:/cache"]
+        );
+        let env = &web["environment"];
+        assert_eq!(
+            (&env["MODE"], &env["REGION"], &env["TRACE"]),
+            (&"dev".into(), &"eu".into(), &"1".into())
+        );
+        assert_eq!(web["depends_on"]["db"]["condition"], "service_started");
+        assert_eq!(web["depends_on"]["cache"]["condition"], "service_healthy");
+        assert!(web["networks"]["front"].is_null());
+        assert_eq!(list(&web["networks"]["back"]["aliases"]), ["site"]);
+        assert_eq!(web["build"]["context"], "./web");
+        assert_eq!(web["build"]["args"]["FLAVOR"], "debug");
+        assert_eq!(list(&web["healthcheck"]["test"]), ["CMD", "false"]);
+        assert_eq!(web["healthcheck"]["interval"], "5s");
+        // Naming a service without settings keeps what the first file said.
+        assert_eq!(doc["services"]["db"]["image"], "postgres:17");
+        assert_eq!(doc["services"]["cache"]["image"], "redis:8");
+        assert!(doc["networks"].get("front").is_some() && doc["networks"].get("back").is_some());
+        assert!(doc["volumes"].get("data").is_some() && doc["volumes"].get("cache").is_some());
+    }
+
+    #[test]
+    fn profiles_come_from_the_project_environment_file() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join(".env"), "COMPOSE_PROFILES=tools, data\n").unwrap();
+        let source = (
+            "compose.yaml".to_owned(),
+            "services: {a: {image: x}}".to_owned(),
+        );
+        if std::env::var_os("COMPOSE_PROFILES").is_none() {
+            let prepared = prepare(dir.path(), &[source], None).unwrap();
+            assert_eq!(prepared.profiles, ["tools", "data"]);
+        }
+    }
 }

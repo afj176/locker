@@ -3,7 +3,7 @@ import { readFileSync, statSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
-import { sample, compose, desktopVersion, home, remote, remoteLinks } from './src/ui.mjs'
+import { sample, compose, desktopVersion, home, remote, remoteLinks, stores } from './src/ui.mjs'
 import { remotePage } from './src/handbook.mjs'
 
 const base = new URL('https://afj176.github.io/locker/')
@@ -107,12 +107,26 @@ test('both formats have identical copy text on the homepage and quickstart', () 
     assert.deepEqual(texts.slice(0,2),[sample,compose])
   }
 })
-test('the two CLI commands point to scripts with pinned bootstraps', () => {
+test('the two CLI commands install the signed Desktop package without the app', () => {
   const html = load('docs/installation/index.html')
-  for (const [file,count] of [['install.ps1',1],['install.sh',4]]) {
+  assert.ok(html.includes('id="earlier"') && !html.includes('bootstrap'))
+  for (const [file,packages] of [['install.ps1',['windows-x86_64.exe']],['install.sh',['linux-x86_64.run','linux-aarch64.run','macos-aarch64.run','macos-x86_64.run']]]) {
     assert.ok(html.includes('https://locker.wiki/'+file))
-    assert.equal(load(file).match(/[0-9a-f]{64}/ig)?.length,count)
-    assert.ok(load(file).includes('install --install-only'))
+    const script = load(file)
+    assert.ok(!script.includes('\r') && !script.includes('bootstrap'))
+    // One release, fetched by its tag, and one digest for each of its packages.
+    const versions = [...script.matchAll(/^\s*\$?version ?= ?'?(\d+\.\d+\.\d+)'?$/gm)].map(m=>m[1])
+    assert.equal(versions.length,1)
+    assert.ok(script.includes('https://github.com/afj176/locker/releases/download/v$version/locker-desktop-'))
+    const digests = script.match(/[0-9a-f]{64}/g)
+    assert.equal(digests?.length,packages.length)
+    for (const name of packages) assert.ok(script.includes(name.replace(/\.\w+$/,'')),name)
+    // The release pipeline writes both. Before its first release the script names none.
+    const blank = digests.filter(d=>/^0+$/.test(d)).length
+    assert.equal(blank, versions[0]==='0.0.0' ? packages.length : 0)
+    if (blank===0) assert.equal(new Set(digests).size,packages.length)
+    // The package holds the app too. The script asks it for the command alone.
+    assert.match(script,/LOCKER_CLI_ONLY ?= ?'?1'?[\s\S]*--install-only/)
   }
 })
 test('one link per signed desktop package on the homepage and setup page', () => {
@@ -130,6 +144,20 @@ test('one link per signed desktop package on the homepage and setup page', () =>
     const files = [...load(page).matchAll(/href="https:\/\/github.com\/afj176\/locker\/releases\/download\/v[\d.]+\/locker-desktop-([^"]+)"/g)].map(m=>m[1])
     assert.deepEqual(files.sort(),[...expected].sort())
   }
+})
+test('Windows can also get Desktop from the Microsoft Store and winget', () => {
+  // The site names the package the release pipeline publishes to winget.
+  const id = readFileSync(new URL('../scripts/ci/winget.ps1', import.meta.url),'utf8').match(/^\$id='([^']+)'/m)[1]
+  assert.equal(stores.winget, `winget install ${id}`)
+  assert.match(stores.microsoft, /^https:\/\/apps\.microsoft\.com\/detail\/[A-Z0-9]+$/)
+  for (const page of ['index.html','docs/desktop/index.html']) {
+    assert.ok(load(page).includes(`href="${stores.microsoft}"`), page)
+    assert.ok(load(page).includes(stores.winget), page)
+  }
+  const readme = readFileSync(new URL('../README.md', import.meta.url),'utf8')
+  assert.ok(readme.includes(`(${stores.microsoft})`) && readme.includes('`'+stores.winget+'`'))
+  // A store trails a release while it reviews it, and the page says so.
+  assert.ok(docs.find(p=>p.path==='docs/desktop/').content.includes('earlier release'))
 })
 test('Locker Remote asks for testers and shows each way to get the app once it exists', () => {
   const page = load('docs/remote/index.html')

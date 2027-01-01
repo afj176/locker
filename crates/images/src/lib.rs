@@ -9,7 +9,7 @@ mod layer;
 pub use layer::prepare_mounts;
 pub mod reference;
 #[cfg(target_os = "linux")]
-mod registry;
+pub mod registry;
 #[cfg(target_os = "linux")]
 pub mod store;
 use anyhow::{Context, Result, ensure};

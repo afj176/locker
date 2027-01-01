@@ -5,6 +5,28 @@ umask 077
 fail() { echo "locker: $*" >&2; exit 1; }
 desktop=0
 launch=0
+prefix=locker
+if [ "$desktop" = 1 ]; then prefix=locker-desktop; fi
+# A Desktop bundle installs the command alone when asked. The install commands
+# on locker.wiki ask, and so does an update of an installation without the app.
+# An installation that has the app keeps it, at this release. With no arguments
+# the bundle installs and opens the app, whatever was asked.
+if [ "$desktop" = 1 ] && [ "$#" != 0 ] && [ "${LOCKER_CLI_ONLY-}" = 1 ]; then
+    case "$(uname -s)" in
+        Darwin)
+            had="$HOME/Applications/Locker Desktop.app"
+            owner=
+            if [ -L "$had" ]; then owner=$(readlink "$had")
+            elif [ -d "$had" ]; then
+                owner=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$had/Contents/Info.plist" 2>/dev/null) || owner=
+            fi ;;
+        *) owner=$(readlink "$HOME/.local/bin/locker-desktop" 2>/dev/null) || owner= ;;
+    esac
+    case "$owner" in
+        wiki.locker.desktop|"$HOME/.local/share/locker/releases"/*/locker-desktop|"$HOME/.local/share/locker/releases"/*/'Locker Desktop.app') ;;
+        *) desktop=0 ;;
+    esac
+fi
 if [ "$desktop" = 1 ] && [ "$#" = 0 ]; then
     launch=1
     set -- --install-only
@@ -24,8 +46,6 @@ case "$(uname -s):$(uname -m)" in
     Darwin:arm64) host=macos-aarch64 ;;
     *) fail "Unsupported operating system or CPU" ;;
 esac
-prefix=locker
-if [ "$desktop" = 1 ]; then prefix=locker-desktop; fi
 [ "$host" = '@OS@-@ARCH@' ] || fail "Use $prefix-$host.run on this machine."
 base="$HOME/.local/share/locker"
 version='@VERSION@'
@@ -108,15 +128,13 @@ line=$(LC_ALL=C awk '/^__LOCKER_PAYLOAD__$/ {print NR+1; exit}' "$0")
 tail -n "+$line" "$0" > "$tmp/payload.tgz"
 [ "$(digest "$tmp/payload.tgz")" = "$id" ] || fail "Installer checksum mismatch"
 step "Verified the download"
-if [ ! -x "$release/locker" ]; then
-    mkdir "$tmp/release"
-    tar -xzf "$tmp/payload.tgz" -C "$tmp/release"
-    if [ "$desktop" = 1 ] && [ '@OS@' = linux ]; then
-        missing=$(ldd "$tmp/release/locker-desktop" 2>&1) || fail "Locker Desktop requires a 64-bit glibc Linux desktop"
-        case "$missing" in *'not found'*)
-            fail "Install GTK 3 and WebKitGTK 4.1 first (Debian: sudo apt install libgtk-3-0 libwebkit2gtk-4.1-0). $missing" ;;
-        esac
-        cat > "$tmp/release/locker-desktop.desktop" <<ENTRY
+# Check that the app in the folder $1 can start here. Write its menu entry to $2.
+launcher() {
+    missing=$(ldd "$1/locker-desktop" 2>&1) || fail "Locker Desktop requires a 64-bit glibc Linux desktop"
+    case "$missing" in *'not found'*)
+        fail "Install GTK 3 and WebKitGTK 4.1 first (Debian: sudo apt install libgtk-3-0 libwebkit2gtk-4.1-0). $missing" ;;
+    esac
+    cat > "$2/locker-desktop.desktop" <<ENTRY
 [Desktop Entry]
 Type=Application
 Name=Locker Desktop
@@ -126,11 +144,16 @@ Icon=$release/peek.png
 Terminal=false
 Categories=Development;System;
 ENTRY
-    fi
+}
+if [ ! -x "$release/locker" ]; then
+    mkdir "$tmp/release"
+    tar -xzf "$tmp/payload.tgz" -C "$tmp/release"
+    if [ "$desktop" = 1 ] && [ '@OS@' = linux ]; then launcher "$tmp/release" "$tmp/release"; fi
     if [ '@OS@' = macos ]; then
         # Keep the release directory private. Apple checks all three execute bits.
+        # A Desktop bundle holds the app also when only the command is installed.
         chmod 755 "$tmp/release/locker"
-        if [ "$desktop" = 1 ]; then
+        if [ -f "$tmp/release/Locker Desktop.app/Contents/MacOS/locker-desktop" ]; then
             chmod 755 "$tmp/release/Locker Desktop.app/Contents/MacOS/locker-desktop"
         fi
         cpu=$(uname -m)
@@ -142,12 +165,21 @@ ENTRY
         tar -xzf "$tmp/lima.tgz" -C "$tmp/release/lima"
     fi
     if [ -d "$release" ]; then
+        # An uninstall kept this folder for a running project, without the
+        # command. It has no menu entry if the command was installed alone.
         [ "$(cat "$release/.locker-release")" = "$id" ] || fail "Unrecognized release directory"
+        if [ -f "$tmp/release/locker-desktop.desktop" ] && [ ! -f "$release/locker-desktop.desktop" ]; then
+            mv "$tmp/release/locker-desktop.desktop" "$release/locker-desktop.desktop"
+        fi
         mv "$tmp/release/locker" "$release/locker"
     else
         echo "$id" > "$tmp/release/.locker-release"
         mv "$tmp/release" "$release"
     fi
+elif [ "$desktop" = 1 ] && [ '@OS@' = linux ] && [ ! -f "$release/locker-desktop.desktop" ]; then
+    # This release is here without its app: the command was installed alone.
+    launcher "$release" "$tmp"
+    mv "$tmp/locker-desktop.desktop" "$release/locker-desktop.desktop"
 fi
 step "Unpacked this release"
 if [ '@OS@' = macos ]; then

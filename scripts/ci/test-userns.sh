@@ -15,11 +15,12 @@ repo=$(cd "$(dirname "$0")/../.." && pwd)
 work=$(mktemp -d /tmp/locker-userns.XXXXXXXXXX)
 profile="/etc/apparmor.d/locker-$(id -u)"
 cli=
+jobs=
 cleanup() {
   local status=$?
-  if [[ -n $cli ]]; then for project in shop plain; do "$cli" down -p "$project" > /dev/null 2>&1 || :; done; fi
+  if [[ -n $cli ]]; then for project in shop plain jobs; do "$cli" down -p "$project" > /dev/null 2>&1 || :; done; fi
   if [[ -f $profile ]]; then sudo apparmor_parser -R "$profile" || :; sudo rm -f "$profile"; fi
-  rm -rf -- "$work"
+  rm -rf -- "$work" ${jobs:+"$jobs"}
   exit "$status"
 }
 trap cleanup EXIT
@@ -29,6 +30,7 @@ cd "$repo"
 target=x86_64-unknown-linux-musl
 cargo build --locked --target "$target" -p locker -p locker-runtime -p locker-images
 cargo test --locked --target "$target" -p locker-runtime --lib userns
+cargo test --locked --target "$target" -p locker-runtime --bin locker-project limits::
 built="target/$target/debug"
 
 # A published release, pinned by the digest GitHub lists for the file. It
@@ -80,6 +82,43 @@ done
 [[ $page == 'Locker unpacked' ]]
 "$cli" ps -p shop
 "$cli" down -p shop
+
+echo '=== A Compose project: an override file, another registry, a job that must finish first ==='
+# In the home folder: a container has its own /tmp, so the runtime cannot
+# mount a folder of a project kept there.
+jobs=$(mktemp -d "$HOME/locker-jobs.XXXXXXXXXX")
+mkdir "$jobs/shared"
+cat > "$jobs/compose.yaml" <<'EOF'
+services:
+  migrate:
+    image: public.ecr.aws/docker/library/busybox:1.37
+    volumes: ["./shared:/out"]
+    command: ["sh", "-c", "sleep 1 && echo v1 > /out/schema"]
+  web:
+    image: busybox:1.37
+    volumes: ["./shared:/out"]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    command: ["sh", "-c", "echo $$LAYER $$(cat /out/schema) > /out/seen && sleep 600"]
+EOF
+cat > "$jobs/compose.override.yaml" <<'EOF'
+services:
+  web:
+    environment: {LAYER: override}
+EOF
+(cd "$jobs" && "$cli" up -p jobs)
+# The web service read what the job wrote, so it started after the job ended.
+[[ $(< "$jobs/shared/seen") == 'override v1' ]]
+"$cli" ps -p jobs | tee "$work/ps"
+grep -Eq '^migrate +[^ ]+ +completed' "$work/ps"
+grep -Eq '^web +[^ ]+ +running' "$work/ps"
+# Each up runs the job again, as Docker Compose does. The web service stays.
+rm "$jobs/shared/schema"
+(cd "$jobs" && "$cli" up -p jobs) | tee "$work/again"
+grep -q 'recreate  migrate' "$work/again"
+grep -q 'unchanged web' "$work/again"
+[[ $(< "$jobs/shared/schema") == v1 ]]
+"$cli" down -p jobs
 
 echo '=== The undo line from the script puts the refusal back ==='
 sudo apparmor_parser -R "$profile" && sudo rm "$profile"

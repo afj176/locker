@@ -44,6 +44,15 @@ fn log_path(name: &str, console: Option<&Path>) -> std::path::PathBuf {
         .unwrap_or_else(|| format!("{name}.log").into())
 }
 
+/// A job is a service that another one waits for to finish. It runs once and
+/// exits. Success leaves it `completed` until the next launch runs it again.
+fn job(d: &Desired, name: &str) -> bool {
+    d.project
+        .services()
+        .values()
+        .any(|service| service.wait_completed.contains(name))
+}
+
 fn lease_console() -> Option<std::path::PathBuf> {
     std::env::var_os("LOCKER_LEASE_CONSOLE")
         .map(std::path::PathBuf::from)
@@ -201,7 +210,8 @@ impl Slot {
                     self.consecutive = self.consecutive.saturating_add(1);
                 } else {
                     self.uplink = None;
-                    self.state = "exited";
+                    let finished = status.success() && self.state != "starting" && job(d, name);
+                    self.state = if finished { "completed" } else { "exited" };
                 }
                 eprintln!("{name} exited ({status}), {}", self.state);
             }
@@ -363,6 +373,7 @@ impl Supervisor {
                 let issue = match self.live.get_mut(name) {
                     None => Fault::Missing,
                     Some(slot) if matches!(slot.state, "exited" | "stopped") => Fault::Exited,
+                    Some(slot) if slot.state == "completed" => Fault::Finished,
                     Some(slot) => {
                         if let Some(link) = &mut slot.uplink
                             && !link.alive()?
@@ -598,6 +609,7 @@ impl Supervisor {
             let mut waiting = BTreeSet::new();
             ensure!(!STOP.load(Ordering::Relaxed), "project stopping");
             let mut ready = true;
+            let mut unfinished = None;
             for name in d.project.waves().iter().flatten() {
                 let spec = &d.project.services()[name];
                 let service = d.project.logical(name);
@@ -609,10 +621,15 @@ impl Supervisor {
                     }
                     let deps_ready = spec.after.iter().all(|dep| {
                         self.live.get(dep).is_some_and(|s| {
-                            if spec.wait_healthy.contains(dep) {
+                            if spec.wait_completed.contains(dep) {
+                                s.state == "completed"
+                            } else if spec.wait_healthy.contains(dep) {
                                 s.state == "healthy"
                             } else {
-                                matches!(s.state, "running" | "checking" | "healthy" | "unhealthy")
+                                matches!(
+                                    s.state,
+                                    "running" | "checking" | "healthy" | "unhealthy" | "completed"
+                                )
                             }
                         })
                     });
@@ -649,6 +666,14 @@ impl Supervisor {
                     slot.state != "unhealthy",
                     "{name} is unhealthy. Check locker logs"
                 );
+                // A job is ready once it has finished, not once it is running.
+                if job(d, name) {
+                    if slot.state != "completed" {
+                        ready = false;
+                        unfinished = Some(name);
+                    }
+                    continue;
+                }
                 if !slot.backend.admitted() {
                     ready = false;
                     if rolling {
@@ -668,10 +693,12 @@ impl Supervisor {
             if ready {
                 return Ok(());
             }
-            ensure!(
-                start.elapsed() < Duration::from_secs(120),
-                "timed out waiting for project readiness"
-            );
+            if start.elapsed() >= Duration::from_secs(120) {
+                match unfinished {
+                    Some(job) => bail!("{job} did not finish within two minutes"),
+                    None => bail!("timed out waiting for project readiness"),
+                }
+            }
             // The guest status pipes signal readiness and termination. Retain a
             // timeout for restart timers, port probes and the stability window.
             let mut fds: Vec<_> = self

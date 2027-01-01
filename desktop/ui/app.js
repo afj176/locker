@@ -42,7 +42,7 @@ const folder = path => path.split(/[/\\]/).at(-2) || 'Project';
 const shortPath = path => path.split(/[/\\]/).slice(-3).join('/');
 const formatMiB = bytes => bytes == null ? '—' : String(Math.round(bytes / 1048576 * 10) / 10);
 const stateColor = state => ['running','healthy'].includes(state) ? '' :
-  ['stopped','exited','unknown'].includes(state) ? 'muted' : state === 'unhealthy' ? 'bad' : 'amber';
+  ['stopped','exited','completed','unknown'].includes(state) ? 'muted' : state === 'unhealthy' ? 'bad' : 'amber';
 const projectInstances = () => (live?.active && !live.legacy ? live.instances : (plan?.steps.flat() ?? []))
   .slice().sort((a,b) => b.ports.length - a.ports.length || a.name.localeCompare(b.name));
 const inactive = () => live && !live.legacy ? 'stopped' : 'unknown';
