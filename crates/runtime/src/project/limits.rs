@@ -14,6 +14,8 @@ use std::{
 
 const BASE: &str = "/sys/fs/cgroup/locker-wsl-v1";
 const ACCOUNT: u32 = 1000;
+/// What Locker limits a service with.
+const CONTROLLERS: [&str; 3] = ["memory", "pids", "cpu"];
 static DELEGATION: OnceLock<PathBuf> = OnceLock::new();
 
 /// Native sessions use only the caller's own delegated systemd scope.
@@ -125,8 +127,26 @@ fn attach_windows(path: &str) -> Result<()> {
     Ok(())
 }
 
-/// Delegate a fixed subtree. Never write the shared WSL root's control files.
-/// This runs before reading any arguments derived from the project or its images.
+/// The controllers still to switch on at the root before Locker's subtree can
+/// use them, given what the kernel offers there and what is on already.
+fn missing(offered: &str, enabled: &str) -> Result<Vec<&'static str>> {
+    let lists = |all: &str, name: &str| all.split_whitespace().any(|entry| entry == name);
+    for controller in CONTROLLERS {
+        ensure!(
+            lists(offered, controller),
+            "WSL does not offer the {controller} cgroup v2 controller"
+        );
+    }
+    Ok(CONTROLLERS
+        .into_iter()
+        .filter(|controller| !lists(enabled, controller))
+        .collect())
+}
+
+/// Delegate a fixed subtree. The WSL root is shared with every other
+/// distribution: switch on a controller that is off there, and write nothing
+/// else. This runs before reading any arguments derived from the project or
+/// its images.
 pub fn bootstrap() -> Result<()> {
     let base = Path::new(BASE);
     // SAFETY: ID queries and permanent group, GID and UID changes happen
@@ -135,12 +155,17 @@ pub fn bootstrap() -> Result<()> {
         if let Some(path) = std::env::args().nth(3) {
             attach_windows(&path)?;
         }
-        let enabled = fs::read_to_string("/sys/fs/cgroup/cgroup.subtree_control")?;
-        for controller in ["memory", "pids", "cpu"] {
-            ensure!(
-                enabled.split_whitespace().any(|s| s == controller),
-                "WSL has not enabled the {controller} cgroup v2 controller"
-            );
+        let root = Path::new("/sys/fs/cgroup");
+        let offered = fs::read_to_string(root.join("cgroup.controllers"))
+            .context("WSL has not mounted cgroup v2 at /sys/fs/cgroup")?;
+        let control = root.join("cgroup.subtree_control");
+        // WSL mounts the hierarchy with every controller off. systemd or
+        // Docker Desktop switch them on when one runs in this WSL. On a
+        // computer with neither nothing does, so do it here. A controller
+        // that is already on is left as it is.
+        for controller in missing(&offered, &fs::read_to_string(&control)?)? {
+            fs::write(&control, format!("+{controller}"))
+                .with_context(|| format!("switching on the {controller} cgroup v2 controller"))?;
         }
         fs::create_dir_all(base.join("supervisors"))?;
         fs::write(base.join("cgroup.subtree_control"), "+memory +pids +cpu")?;
@@ -270,5 +295,38 @@ impl Drop for Group {
             thread::sleep(Duration::from_millis(10));
         }
         eprintln!("cgroup still busy: {}", dir.display());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn switches_on_only_the_controllers_that_are_off() {
+        let offered = "cpuset cpu io memory hugetlb pids rdma";
+        // A WSL where nothing else has run: every controller is off.
+        assert_eq!(missing(offered, "").unwrap(), ["memory", "pids", "cpu"]);
+        assert_eq!(
+            missing(offered, "cpuset cpu\n").unwrap(),
+            ["memory", "pids"]
+        );
+        // systemd or Docker Desktop got there first: nothing to write.
+        assert!(
+            missing(offered, "cpuset cpu io memory pids")
+                .unwrap()
+                .is_empty()
+        );
+        // A longer name that contains a wanted one does not count.
+        assert_eq!(
+            missing(offered, "cpuset").unwrap(),
+            ["memory", "pids", "cpu"]
+        );
+        // A controller held by the old hierarchy cannot be switched on here.
+        let refused = missing("cpuset cpu io pids", "").unwrap_err().to_string();
+        assert_eq!(
+            refused,
+            "WSL does not offer the memory cgroup v2 controller"
+        );
     }
 }
