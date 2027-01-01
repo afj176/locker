@@ -49,6 +49,8 @@ pub enum Fault {
     Missing,
     Exited,
     Uplink,
+    /// A job that finished. Each launch runs it again, as Docker Compose does.
+    Finished,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -134,7 +136,7 @@ fn explain(a: &Service, b: &Service, reasons: &mut Vec<String>) {
     changed!("mounts", volumes);
     changed!("root access", read_only);
     changed!("networks", networks, isolated, egress);
-    changed!("startup dependencies", after, wait_healthy);
+    changed!("startup dependencies", after, wait_healthy, wait_completed);
     changed!("health check", healthcheck);
     changed!("restart policy", restart);
     changed!("resource limits", memory_mb, cpus, pids);
@@ -249,6 +251,7 @@ pub fn plan(
                         Fault::Missing => "process missing",
                         Fault::Exited => "process exited",
                         Fault::Uplink => "network uplink lost",
+                        Fault::Finished => "job runs again",
                     }
                     .into(),
                 );

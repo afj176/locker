@@ -54,6 +54,10 @@ pub struct Service {
     pub after: Vec<String>,
     #[serde(default)]
     pub wait_healthy: BTreeSet<String>,
+    /// Dependencies that are jobs: each must exit with success before this
+    /// service starts. Omitted when empty, so earlier releases read the rest.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub wait_completed: BTreeSet<String>,
     #[serde(default)]
     pub restart: Restart,
     pub healthcheck: Option<HealthCheck>,
@@ -337,6 +341,19 @@ impl TryFrom<Workload> for Project {
                     "[{name}] requires [{dep}] in its dependencies with a healthcheck"
                 );
             }
+            for dep in &service.wait_completed {
+                ensure!(
+                    service.after.contains(dep) && !service.wait_healthy.contains(dep),
+                    "[{name}] waits for [{dep}] to finish, so list it once in its dependencies"
+                );
+                // A job runs once. One that is restarted whenever it exits, or
+                // that runs as several copies, never finishes.
+                ensure!(
+                    services.get(dep).is_some_and(|job| !job.pooled()
+                        && matches!(job.restart, Restart::No | Restart::OnFailure(_))),
+                    "[{name}] waits for [{dep}] to finish, so [{dep}] needs one replica and restart no or on-failure"
+                );
+            }
             for port in &service.ports {
                 if let Some(other) = ports.insert(port.host, name) {
                     bail!(
@@ -412,6 +429,7 @@ impl Project {
                             restart: &svc.restart,
                             healthcheck: svc.healthcheck.is_some(),
                             wait_healthy: &svc.wait_healthy,
+                            wait_completed: &svc.wait_completed,
                         }
                     })
                     .collect()
@@ -457,6 +475,8 @@ pub struct PlannedService<'a> {
     pub restart: &'a Restart,
     pub healthcheck: bool,
     pub wait_healthy: &'a BTreeSet<String>,
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub wait_completed: &'a BTreeSet<String>,
     pub name: &'a str,
     pub image: &'a str,
     pub ports: &'a [Port],

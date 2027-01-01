@@ -1,7 +1,7 @@
 //! Validated content-addressed blobs, complete filesystem snapshots and atomic tag pointers.
 use crate::{
     ARCH, Descriptor, Digest, MAX_BLOB, MAX_METADATA, Manifest, check_stream, layer, load_config,
-    read_limited, reference::Reference, registry::Hub,
+    read_limited, reference::Reference, registry::Registry,
 };
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
@@ -133,7 +133,7 @@ impl Store {
         Ok(rows)
     }
 
-    fn fetch(&self, hub: &Hub, d: &Descriptor) -> Result<()> {
+    fn fetch(&self, hub: &Registry, d: &Descriptor) -> Result<()> {
         let path = d.digest.blob(&self.0);
         if path.is_file() && self.check_blob(d).is_ok() {
             eprintln!("  cached    {}", &d.digest.hex()[..12]);
@@ -163,7 +163,7 @@ impl Store {
             .open(self.0.join("pull.lock"))?;
         lock.lock()?;
         eprintln!("  resolving {}  linux/{ARCH}", image.name());
-        let hub = Hub::login(image)?;
+        let hub = Registry::login(image)?;
         let (source, initial) = hub.manifest(&image.selector)?;
         if let Some(pin) = &image.pin {
             ensure!(pin == &source, "pinned digest mismatch");
