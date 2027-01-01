@@ -3,7 +3,7 @@ import { readFileSync, statSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import { runInNewContext } from 'node:vm'
-import { sample, compose, desktopVersion, home, remote, remoteLinks } from './src/ui.mjs'
+import { sample, compose, desktopVersion, home, remote, remoteLinks, stores } from './src/ui.mjs'
 import { remotePage } from './src/handbook.mjs'
 
 const base = new URL('https://afj176.github.io/locker/')
@@ -144,6 +144,20 @@ test('one link per signed desktop package on the homepage and setup page', () =>
     const files = [...load(page).matchAll(/href="https:\/\/github.com\/afj176\/locker\/releases\/download\/v[\d.]+\/locker-desktop-([^"]+)"/g)].map(m=>m[1])
     assert.deepEqual(files.sort(),[...expected].sort())
   }
+})
+test('Windows can also get Desktop from the Microsoft Store and winget', () => {
+  // The site names the package the release pipeline publishes to winget.
+  const id = readFileSync(new URL('../scripts/ci/winget.ps1', import.meta.url),'utf8').match(/^\$id='([^']+)'/m)[1]
+  assert.equal(stores.winget, `winget install ${id}`)
+  assert.match(stores.microsoft, /^https:\/\/apps\.microsoft\.com\/detail\/[A-Z0-9]+$/)
+  for (const page of ['index.html','docs/desktop/index.html']) {
+    assert.ok(load(page).includes(`href="${stores.microsoft}"`), page)
+    assert.ok(load(page).includes(stores.winget), page)
+  }
+  const readme = readFileSync(new URL('../README.md', import.meta.url),'utf8')
+  assert.ok(readme.includes(`(${stores.microsoft})`) && readme.includes('`'+stores.winget+'`'))
+  // A store trails a release while it reviews it, and the page says so.
+  assert.ok(docs.find(p=>p.path==='docs/desktop/').content.includes('earlier release'))
 })
 test('Locker Remote asks for testers and shows each way to get the app once it exists', () => {
   const page = load('docs/remote/index.html')

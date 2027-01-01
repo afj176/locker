@@ -57,6 +57,13 @@ export function downloads() {
       return `<a href="${repo}/releases/download/v${desktopVersion}/${file}" data-cpu="${cpu}" aria-label="Download Locker Desktop for ${name} ${label}">${label} ${icon('download-simple')}</a>`
     }).join('')}</div>`).join('')}</div>`
 }
+// Two more ways to get Locker Desktop on Windows. Both run a release's own
+// signed setup program with --install-only. The winget id is the one
+// scripts/ci/winget.ps1 publishes.
+export const stores = {
+  microsoft: 'https://apps.microsoft.com/detail/XPFC24JH0166DB',
+  winget: 'winget install Locker.LockerDesktop',
+}
 // Locker Remote, the phone app. Each way to get it shows on the site once it is
 // switched on here: `play` when Google Play lists the app for everyone, `apk`
 // when the latest release carries locker-remote-android.apk.
@@ -92,6 +99,7 @@ export function home(state = remote) {
           <h2>Get Locker Desktop</h2>
           <p>Version ${desktopVersion} · <a href="${repo}/releases/tag/v${desktopVersion}">Release notes</a></p>
           ${downloads()}
+          <p class="also">On Windows, also in the <a href="${stores.microsoft}">Microsoft Store</a> and on winget: <code>${stores.winget}</code></p>
           <div class="links"><a href="./docs/desktop/">Setup guide ${icon('arrow-right')}</a><a href="./docs/installation/">Prefer the CLI?</a></div>
         </div>
         <div class="frame"><div aria-hidden="true"><i></i><i></i><i></i></div>
