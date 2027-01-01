@@ -11,6 +11,9 @@
 #
 # With `archive` as its argument the script stops once the archive is built.
 # That needs no Apple account, so mobile.yml runs it on every pull request.
+#
+# From April 2027 Apple takes only uploads built with the iOS 27 SDK or later,
+# which comes with Xcode 27. The script refuses an archive built with an older one.
 set -euo pipefail
 fail() { echo "$1" >&2; exit 1; }
 only=${1-}
@@ -44,6 +47,12 @@ app="$archive/Products/Applications/Locker Remote.app"
     fail 'The archived app has the wrong version'
 [[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist") == "$build" ]] ||
     fail 'The archived app has the wrong build number'
+# What Xcode wrote into the app, which is what Apple reads.
+sdk=$(/usr/libexec/PlistBuddy -c 'Print :DTPlatformVersion' "$app/Info.plist" 2> /dev/null || true)
+[[ "$sdk" =~ ^([0-9]+)(\.[0-9]+)*$ ]] || fail 'The archived app does not say which iOS SDK built it'
+(( BASH_REMATCH[1] >= 27 )) ||
+    fail "The app was built with the iOS $sdk SDK. Apple needs 27 or later: build with Xcode 27, on GitHub the xcode-27 runner"
+echo "Built with the iOS $sdk SDK, $(xcodebuild -version | tr '\n' ' ')"
 if [[ -n "$only" ]]; then
     echo "Archived Locker Remote $VERSION (build $build). Nothing was signed or uploaded."
     exit 0

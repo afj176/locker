@@ -106,10 +106,11 @@ jobs:
           -Bundle mobile/android/app/build/outputs/bundle/release/app-release.aab
 
   # Archives Locker Remote for iOS and uploads it to App Store Connect, where it
-  # appears under TestFlight.
+  # appears under TestFlight. On GitHub's Xcode 27 image, as the pull request
+  # build in mobile.yml: Apple takes only uploads built with the iOS 27 SDK.
   testflight:
     if: github.repository == 'afj176/locker' && github.ref == 'refs/heads/main' && vars.STORE_TESTFLIGHT == 'true'
-    runs-on: macos-latest
+    runs-on: xcode-27
     environment: stores
     timeout-minutes: 60
     steps:
