@@ -82,6 +82,188 @@ networks:
 }
 
 #[test]
+fn override_files_and_profiles_follow_docker_compose() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path();
+    fs::write(
+        dir.join("compose.yaml"),
+        r#"
+name: layered
+x-logging: &quiet {driver: none}
+services:
+  web:
+    image: nginxinc/nginx-unprivileged:alpine
+    container_name: site
+    labels: {tier: front}
+    ports: ["8080:8080"]
+    environment: {MODE: prod}
+  tools:
+    image: alpine:3.22
+    profiles: [debug]
+"#,
+    )
+    .unwrap();
+    fs::write(
+        dir.join("compose.override.yaml"),
+        "services:\n  web:\n    environment: {TRACE: '1'}\n    ports: ['9090:9090']\n",
+    )
+    .unwrap();
+    fs::write(
+        dir.join("prod.yaml"),
+        "services:\n  web:\n    image: nginxinc/nginx-unprivileged:1.29\n",
+    )
+    .unwrap();
+    let plan = |args: &[&str]| -> serde_json::Value {
+        let mut all = vec!["plan", "--json"];
+        all.extend(args);
+        serde_json::from_str(&success(cli(dir, &all))).unwrap()
+    };
+    let ports = |plan: &serde_json::Value| plan["steps"][0][0]["ports"].as_array().unwrap().len();
+    // Found by itself, the Compose file takes its override file with it.
+    let found = plan(&[]);
+    assert_eq!(found["project"], "layered");
+    assert_eq!(found["steps"][0].as_array().unwrap().len(), 1);
+    assert_eq!(ports(&found), 2);
+    assert_eq!(
+        found["steps"][0][0]["env_keys"],
+        serde_json::json!(["MODE", "TRACE"])
+    );
+    assert_eq!(found["steps"][0][0]["networks"]["default"][0], "site");
+    // Named with -f, it is read alone, and further files are laid over it.
+    let alone = plan(&["-f", "compose.yaml"]);
+    assert_eq!(ports(&alone), 1);
+    let layered = plan(&["-f", "compose.yaml", "-f", "prod.yaml"]);
+    assert_eq!(
+        layered["steps"][0][0]["image"],
+        "nginxinc/nginx-unprivileged:1.29"
+    );
+    assert_eq!(ports(&layered), 1);
+    // A profile adds its services. The environment turns one on as well.
+    let names = |plan: &serde_json::Value| -> Vec<String> {
+        plan["steps"][0]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["name"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(names(&plan(&["--profile", "debug"])), ["tools", "web"]);
+    let from_env = Command::new(env!("CARGO_BIN_EXE_locker"))
+        .current_dir(dir)
+        .args(["plan", "--json"])
+        .env("COMPOSE_PROFILES", "debug")
+        .output()
+        .unwrap();
+    let from_env: serde_json::Value = serde_json::from_str(&success(from_env)).unwrap();
+    assert_eq!(names(&from_env), ["tools", "web"]);
+    // A locker.toml project is one file, and a refusal names what Locker does.
+    fs::write(dir.join("locker.toml"), "[web]\nimage = 'alpine'\n").unwrap();
+    assert!(
+        !cli(dir, &["plan", "-f", "locker.toml", "-f", "prod.yaml"])
+            .status
+            .success()
+    );
+    fs::write(
+        dir.join("prod.yaml"),
+        "services:\n  web:\n    privileged: true\n",
+    )
+    .unwrap();
+    let refused = cli(dir, &["plan", "-f", "compose.yaml", "-f", "prod.yaml"]);
+    assert!(!refused.status.success());
+    let text = String::from_utf8_lossy(&refused.stderr).into_owned();
+    assert!(
+        text.contains("compose.yaml and prod.yaml") && text.contains("never runs privileged"),
+        "{text}"
+    );
+}
+
+#[test]
+#[cfg(windows)]
+#[ignore = "requires deployed WSL runtime and cached Alpine"]
+fn a_service_starts_after_its_job_finishes_and_not_when_it_fails() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    let name = format!("jobs-{}", std::process::id());
+    struct Stop<'a>(&'a Path, String);
+    impl Drop for Stop<'_> {
+        fn drop(&mut self) {
+            let _ = cli(self.0, &["down", "-p", &self.1]);
+        }
+    }
+    let _stop = Stop(dir, name.clone());
+    fs::create_dir(dir.join("shared")).unwrap();
+    let project = |job: &str| {
+        fs::write(
+            dir.join("compose.yaml"),
+            format!(
+                r#"
+services:
+  migrate:
+    image: alpine:3.22
+    container_name: schema
+    volumes: ["./shared:/out"]
+    command: ["sh", "-c", "{job}"]
+  web:
+    image: alpine:3.22
+    volumes: ["./shared:/out"]
+    depends_on:
+      migrate: {{condition: service_completed_successfully}}
+    command: ["sh", "-c", "cat /out/schema > /out/seen && sleep 600"]
+"#
+            ),
+        )
+        .unwrap();
+    };
+    let up = || cli(dir, &["up", "-p", &name, "--pull", "never"]);
+    let status = |service: &str| -> String {
+        let table = success(cli(dir, &["ps", "-p", &name]));
+        table
+            .lines()
+            .find(|line| line.starts_with(service))
+            .and_then(|line| line.split_whitespace().nth(2))
+            .unwrap_or("missing")
+            .to_owned()
+    };
+    // The job takes a moment, so a service that did not wait would find no file.
+    project("sleep 1 && echo v1 > /out/schema");
+    success(up());
+    assert_eq!(fs::read_to_string(dir.join("shared/seen")).unwrap(), "v1\n");
+    assert_eq!(status("migrate"), "completed");
+    assert_eq!(status("web"), "running");
+    // Each up runs the job again, as Docker Compose does. What waited for it
+    // keeps running.
+    fs::remove_file(dir.join("shared/schema")).unwrap();
+    let again = success(up());
+    assert!(
+        again.contains("recreate  migrate") && again.contains("unchanged web"),
+        "{again}"
+    );
+    assert_eq!(
+        fs::read_to_string(dir.join("shared/schema")).unwrap(),
+        "v1\n"
+    );
+    // A changed job runs too, and the up waits for it.
+    project("echo v2 > /out/schema");
+    let changed = success(up());
+    assert!(changed.contains("recreate  migrate"), "{changed}");
+    assert_eq!(
+        fs::read_to_string(dir.join("shared/schema")).unwrap(),
+        "v2\n"
+    );
+    assert_eq!(status("migrate"), "completed");
+    // A job that fails stops the up and says why. What ran before is put back.
+    project("echo broken schema >&2; exit 3");
+    let failed = up();
+    assert!(!failed.status.success());
+    let text = String::from_utf8_lossy(&failed.stderr).into_owned();
+    assert!(
+        text.contains("migrate exited") && text.contains("broken schema"),
+        "{text}"
+    );
+    assert_eq!(status("web"), "running");
+}
+
+#[test]
 #[cfg(windows)]
 #[ignore = "requires deployed WSL runtime and cached Python and Redis"]
 fn real_network_isolation_and_windows_binds() {

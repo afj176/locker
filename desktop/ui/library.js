@@ -4,7 +4,7 @@
 const addLabels = {projects:'Open project',images:'Pull image',volumes:'Create volume'};
 const emptyViews = {
   projects:'Open one or more locker.toml or Docker Compose files to get started.',
-  images:'Pull a public image or build a service to add it here.',
+  images:'Pull an image or build a service to add it here.',
   volumes:'Named volumes stay here after their projects stop. Bind mounts belong to their host folders.',
   networks:'Start a project to see its private network. Locker creates and releases bridges with the project.'
 };
@@ -162,7 +162,7 @@ function libraryAction(button, op) {
   };
   const input = (label,id,placeholder) => `<label class="field">${label}<input id="${id}" autocomplete="off" spellcheck="false" placeholder="${placeholder}"></label>`;
   if (op==='add' && page==='images') return confirm('pull','Pull image',
-    input('Public Docker Hub reference','value','alpine:3.22')+'<p>Locker verifies the downloaded layers. Running services keep their current image.</p>','Pull image');
+    input('Image reference','value','alpine:3.22')+'<p>Locker verifies the downloaded layers. Running services keep their current image.</p>','Pull image');
   if (op==='add' && page==='volumes') return confirm('createvolume','Create volume',
     input('Stopped project name','project','mailroom')+input('Volume name','value','data')+'<p>Mount this name in the project file to use it.</p>','Create volume');
   if (op==='verify') return runResource(op,args);

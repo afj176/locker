@@ -38,6 +38,9 @@ struct Cli {
     /// Override the project's default .env interpolation file
     #[arg(long, global = true)]
     env_file: Option<PathBuf>,
+    /// Turn on a Compose profile. Repeat for more, or use * for all
+    #[arg(long, global = true, value_name = "NAME")]
+    profile: Vec<String>,
     #[command(subcommand)]
     command: Operation,
 }
@@ -149,9 +152,10 @@ enum Operation {
         context: PathBuf,
         #[arg(short = 't', long)]
         tag: Option<String>,
-        /// Project file, or a Dockerfile path relative to a standalone context
+        /// Project file, or a Dockerfile path relative to a standalone context.
+        /// Repeat to lay Compose files over one another
         #[arg(short = 'f', long)]
-        file: Option<PathBuf>,
+        file: Vec<PathBuf>,
         /// Select a single service from a project
         #[arg(long)]
         service: Option<String>,
@@ -172,8 +176,9 @@ enum Operation {
     },
     /// Compare a workload to its live services without pulling, building or starting
     Preview {
+        /// Project file. Repeat to lay Compose files over one another
         #[arg(short = 'f', long)]
-        file: Option<PathBuf>,
+        file: Vec<PathBuf>,
         #[command(flatten)]
         target: Target,
         #[arg(long, value_enum, default_value = "missing")]
@@ -191,8 +196,9 @@ enum Operation {
         dry_run: bool,
         #[arg(long, requires = "dry_run")]
         json: bool,
+        /// Project file. Repeat to lay Compose files over one another
         #[arg(short = 'f', long)]
-        file: Option<PathBuf>,
+        file: Vec<PathBuf>,
         #[command(flatten)]
         target: Target,
         #[arg(long, value_enum, default_value = "missing")]
@@ -228,8 +234,24 @@ enum Operation {
         #[command(flatten)]
         target: Target,
     },
-    /// Refresh a public Docker Hub image and validate its native Linux layers
+    /// Refresh an image from its registry and validate its native Linux layers
     Pull { image: String },
+    /// Sign in to a registry for its private images
+    ///
+    /// Locker asks for the token or password and hides the typing. A script
+    /// pipes it in instead. Prefer a token that can only read packages.
+    Login {
+        /// The registry's host, such as ghcr.io or docker.io
+        registry: String,
+        /// The account's user name
+        #[arg(short, long)]
+        username: String,
+    },
+    /// Forget the sign-in kept for a registry
+    Logout {
+        /// The registry's host, such as ghcr.io or docker.io
+        registry: String,
+    },
     /// List cached image references and their platform manifest digests
     Images,
     /// Recheck cached metadata, layer blobs and the extracted tree offline
@@ -239,7 +261,7 @@ enum Operation {
         /// Name visible in the private UTS namespace
         #[arg(long, default_value = "locker")]
         hostname: String,
-        /// Choose when to contact Docker Hub
+        /// Choose when to contact the image's registry
         #[arg(long, value_enum, default_value = "missing")]
         pull: Pull,
         /// Opt in to isolated IPv4 and DNS with --network default
@@ -259,8 +281,9 @@ enum Operation {
     Init,
     /// Validate locker.toml, Compose or stack YAML and show startup order offline
     Plan {
+        /// Project file. Repeat to lay Compose files over one another
         #[arg(short = 'f', long = "file", value_name = "FILE")]
-        file: Option<PathBuf>,
+        file: Vec<PathBuf>,
         #[arg(short = 'p', long)]
         project: Option<String>,
         #[arg(long)]
@@ -288,6 +311,10 @@ fn main() -> ExitCode {
 
 fn run(cli: Cli) -> Result<u8> {
     let env_file = cli.env_file.as_deref();
+    let source = Source {
+        env_file,
+        profiles: &cli.profile,
+    };
     if matches!(
         cli.command,
         Operation::Up { dry_run: false, .. }
@@ -334,7 +361,7 @@ fn run(cli: Cli) -> Result<u8> {
             pull,
         } => {
             let project_file_requested = file
-                .as_ref()
+                .first()
                 .and_then(|f| f.extension())
                 .and_then(|ext| ext.to_str())
                 .is_some_and(|ext| {
@@ -342,7 +369,7 @@ fn run(cli: Cli) -> Result<u8> {
                         .iter()
                         .any(|e| ext.eq_ignore_ascii_case(e))
                 });
-            let native_directory = file.is_none()
+            let native_directory = file.is_empty()
                 && context.join("locker.toml").is_file()
                 && !context.join("Dockerfile").is_file();
             if tag.is_none()
@@ -356,15 +383,20 @@ fn run(cli: Cli) -> Result<u8> {
                     "set build arguments and network in the project file"
                 );
                 ensure!(
-                    file.is_none() || context == Path::new("."),
+                    file.is_empty() || context == Path::new("."),
                     "pass either a project file or a directory"
                 );
-                let path = file
-                    .or_else(|| discover(&context))
-                    .context("no project found. Use -t TAG for a standalone Dockerfile")?;
-                let (plan, cluster) = load_project(&path, project.project.as_deref(), env_file)?;
+                let files = if file.is_empty() {
+                    with_override(
+                        discover(&context)
+                            .context("no project found. Use -t TAG for a standalone Dockerfile")?,
+                    )
+                } else {
+                    file
+                };
+                let (plan, cluster) = load_files(&files, project.project.as_deref(), &source)?;
                 ensure!(cluster.is_none(), "cluster deployments use prebuilt images");
-                let full = path.canonicalize()?;
+                let full = files[0].canonicalize()?;
                 let dir = full.parent().context("missing project directory")?;
                 let builds: Vec<_> = plan
                     .workload()
@@ -394,6 +426,7 @@ fn run(cli: Cli) -> Result<u8> {
                 return Ok(0);
             }
             let tag = tag.context("provide -t TAG for standalone builds")?;
+            ensure!(file.len() <= 1, "a standalone build reads one Dockerfile");
             let args = build_args
                 .into_iter()
                 .map(|pair| {
@@ -406,8 +439,8 @@ fn run(cli: Cli) -> Result<u8> {
             let build = Build {
                 context: ".".into(),
                 source: locker_core::BuildSource::Dockerfile(
-                    file.as_deref()
-                        .unwrap_or(Path::new("Dockerfile"))
+                    file.first()
+                        .map_or(Path::new("Dockerfile"), PathBuf::as_path)
                         .to_str()
                         .context("invalid Dockerfile path")?
                         .to_string(),
@@ -436,10 +469,10 @@ fn run(cli: Cli) -> Result<u8> {
             dry_run: true,
             ..
         } => update(
-            &project_file(file)?,
+            &project_files(file)?,
             target,
             pull,
-            env_file,
+            &source,
             Some(json),
             false,
         ),
@@ -449,7 +482,7 @@ fn run(cli: Cli) -> Result<u8> {
             pull,
             no_cache,
             ..
-        } => update(&project_file(file)?, target, pull, env_file, None, no_cache),
+        } => update(&project_files(file)?, target, pull, &source, None, no_cache),
         Operation::Down { target } => manage("down", target, None, env_file),
         Operation::Ps { target } => manage("ps", target, None, env_file),
         Operation::Inspect { target, logs } => manage(
@@ -474,6 +507,10 @@ fn run(cli: Cli) -> Result<u8> {
         ),
         Operation::Logs { target, service } => manage("logs", target, Some(service), env_file),
         Operation::Pull { image } => launch(IMAGES, &["pull".into(), image.into()]),
+        Operation::Login { registry, username } => {
+            launch(IMAGES, &["login".into(), registry.into(), username.into()])
+        }
+        Operation::Logout { registry } => launch(IMAGES, &["logout".into(), registry.into()]),
         Operation::Verify { image } => launch(IMAGES, &["verify".into(), image.into()]),
         Operation::Images => launch(IMAGES, &["images".into()]),
         Operation::Run {
@@ -524,8 +561,8 @@ fn run(cli: Cli) -> Result<u8> {
             project,
             json,
         } => {
-            let file = project_file(file)?;
-            let (plan, cluster) = load_project(&file, project.as_deref(), env_file)?;
+            let files = project_files(file)?;
+            let (plan, cluster) = load_files(&files, project.as_deref(), &source)?;
             if let Some(spec) = cluster {
                 return cluster::plan(&plan, &spec, json);
             }
@@ -539,9 +576,56 @@ fn run(cli: Cli) -> Result<u8> {
     }
 }
 
+/// What a project file is read with, besides the files themselves.
+struct Source<'a> {
+    env_file: Option<&'a Path>,
+    /// Compose profiles turned on with --profile.
+    profiles: &'a [String],
+}
+
+/// The one project file a cluster command reads: the one named, or the
+/// project found in this directory.
 fn project_file(file: Option<PathBuf>) -> Result<PathBuf> {
     file.or_else(|| discover(Path::new(".")))
         .context("run 'locker init' or pass -f FILE")
+}
+
+/// The files to read a project from: the ones named with -f, or the project
+/// found in this directory.
+fn project_files(files: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
+    if !files.is_empty() {
+        return Ok(files);
+    }
+    discover(Path::new("."))
+        .map(with_override)
+        .context("run 'locker init' or pass -f FILE")
+}
+
+/// Docker Compose lays an override file over the Compose file it finds by
+/// itself. A file named with -f is read alone, as it is there.
+fn with_override(found: PathBuf) -> Vec<PathBuf> {
+    let main = found
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| {
+            [
+                "compose.yaml",
+                "compose.yml",
+                "docker-compose.yaml",
+                "docker-compose.yml",
+            ]
+            .contains(&name)
+        });
+    let over = [
+        "compose.override.yaml",
+        "compose.override.yml",
+        "docker-compose.override.yaml",
+        "docker-compose.override.yml",
+    ]
+    .into_iter()
+    .map(|name| found.with_file_name(name))
+    .find(|path| main && path.is_file());
+    std::iter::once(found).chain(over).collect()
 }
 
 fn discover(dir: &Path) -> Option<PathBuf> {
@@ -561,17 +645,32 @@ fn discover(dir: &Path) -> Option<PathBuf> {
     .find(|p| p.is_file())
 }
 
+/// One project file, read by itself. The cluster commands take exactly one.
 fn bundle_project(
     file: &Path,
     name: Option<&str>,
     env_file: Option<&Path>,
     validate: bool,
 ) -> Result<(Bundle, Option<locker_core::Cluster>, PathBuf)> {
+    let source = Source {
+        env_file,
+        profiles: &[],
+    };
+    bundle_files(&[file.to_owned()], name, &source, validate)
+}
+
+fn bundle_files(
+    files: &[PathBuf],
+    name: Option<&str>,
+    source: &Source,
+    validate: bool,
+) -> Result<(Bundle, Option<locker_core::Cluster>, PathBuf)> {
+    let file = &files[0];
     let full = file
         .canonicalize()
         .with_context(|| format!("opening {}", file.display()))?;
     let dir = full.parent().context("missing project directory")?;
-    let (project, cluster) = load_project(file, name, env_file)?;
+    let (project, cluster) = load_files(files, name, source)?;
     if validate {
         project.validate_execution()?;
     }
@@ -624,15 +723,15 @@ fn bundle_project(
 }
 
 fn update(
-    file: &Path,
+    files: &[PathBuf],
     target: Target,
     pull: Pull,
-    env_file: Option<&Path>,
+    source: &Source,
     preview: Option<bool>,
     no_cache: bool,
 ) -> Result<u8> {
     let (bundle, cluster, dir) =
-        bundle_project(file, target.project.as_deref(), env_file, preview.is_none())?;
+        bundle_files(files, target.project.as_deref(), source, preview.is_none())?;
     let dir = dir.as_path();
     if let Some(spec) = cluster {
         ensure!(
@@ -834,9 +933,14 @@ fn manage(
         "inspect" | "inspect-logs" | "start" | "stop" | "restart"
     );
     let name = if target.project.is_none()
-        && let Ok(file) = project_file(None)
+        && let Ok(files) = project_files(vec![])
     {
-        let (project, cluster) = load_project(&file, None, env_file)?;
+        // Only the project's name is wanted, whichever profiles are running.
+        let every = Source {
+            env_file,
+            profiles: &["*".to_owned()],
+        };
+        let (project, cluster) = load_files(&files, None, &every)?;
         ensure!(
             !local_only || cluster.is_none(),
             "this command is for local projects"
@@ -1022,44 +1126,86 @@ fn launch(program: &str, command: &[OsString]) -> Result<u8> {
     }
 }
 
+/// One project file, read by itself.
 fn load_project(
     file: &Path,
     name: Option<&str>,
     env_file: Option<&Path>,
 ) -> Result<(Project, Option<locker_core::Cluster>)> {
+    let source = Source {
+        env_file,
+        profiles: &[],
+    };
+    load_files(&[file.to_owned()], name, &source)
+}
+
+/// Read a project from its files. The first one names the project folder. Any
+/// others are Compose files laid over it in order.
+fn load_files(
+    files: &[PathBuf],
+    name: Option<&str>,
+    source: &Source,
+) -> Result<(Project, Option<locker_core::Cluster>)> {
+    let native = |file: &Path| {
+        file.extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("toml"))
+    };
+    let read = |file: &Path| -> Result<String> {
+        let size = file
+            .metadata()
+            .with_context(|| format!("opening {}", file.display()))?
+            .len();
+        ensure!(size <= BUNDLE_LIMIT, "{} exceeds 2 MiB", file.display());
+        fs::read_to_string(file).with_context(|| format!("reading {}", file.display()))
+    };
+    let file = &files[0];
     let full = file
         .canonicalize()
         .with_context(|| format!("opening {}", file.display()))?;
-    let inferred = full
-        .parent()
-        .and_then(Path::file_name)
+    let dir = full.parent().context("missing directory")?;
+    let inferred = dir
+        .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    ensure!(
-        full.metadata()?.len() <= BUNDLE_LIMIT,
-        "project exceeds 2 MiB"
-    );
-    let input = fs::read_to_string(&full).with_context(|| format!("reading {}", file.display()))?;
-    let source = input.trim_start_matches('\u{feff}');
-    if file
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("toml"))
-    {
-        Project::parse_document(name.unwrap_or(&inferred), source)
-    } else {
-        Project::from_compose_value(
-            compose_env::prepare(
-                full.parent().context("missing directory")?,
-                source,
-                env_file,
-            )?,
-            name,
-            &inferred,
+    if native(file) {
+        ensure!(
+            files.len() == 1,
+            "a locker.toml project is one file. Only Compose files can be laid over one another"
+        );
+        ensure!(
+            source.profiles.is_empty(),
+            "profiles belong to Compose files"
+        );
+        let input = read(&full)?;
+        return Project::parse_document(
+            name.unwrap_or(&inferred),
+            input.trim_start_matches('\u{feff}'),
         )
-        .map(|p| (p, None))
+        .with_context(|| format!("loading {}", file.display()));
     }
-    .with_context(|| format!("loading {}", file.display()))
+    let mut sources = Vec::new();
+    for file in files {
+        ensure!(
+            !native(file),
+            "{} cannot be laid over a Compose file",
+            file.display()
+        );
+        sources.push((file.display().to_string(), read(file)?));
+    }
+    let listed = files
+        .iter()
+        .map(|file| file.display().to_string())
+        .collect::<Vec<_>>()
+        .join(" and ");
+    (|| {
+        let prepared = compose_env::prepare(dir, &sources, source.env_file)?;
+        let mut profiles = prepared.profiles;
+        profiles.extend(source.profiles.iter().cloned());
+        Project::from_compose_value(prepared.doc, name, &inferred, &profiles)
+    })()
+    .map(|project| (project, None))
+    .with_context(|| format!("loading {listed}"))
 }
 
 fn show_plan(project: &Project) {
@@ -1126,6 +1272,9 @@ fn show_plan(project: &Project) {
             }
             for dep in service.wait_healthy {
                 println!("       wait for healthy {dep}");
+            }
+            for dep in service.wait_completed {
+                println!("       wait for {dep} to finish");
             }
             for port in service.ports {
                 println!("       127.0.0.1:{} -> {}/tcp", port.host, port.container);

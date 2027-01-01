@@ -682,7 +682,7 @@ impl Bridge {
                         && value
                             .bytes()
                             .all(|c| c.is_ascii_alphanumeric() || b"-_./:@".contains(&c)),
-                    "Enter a public image reference such as alpine:3.22"
+                    "Enter an image reference such as alpine:3.22"
                 );
                 self.cli(&["pull", value])?;
             }
@@ -859,7 +859,7 @@ mod tests {
             ("removevolume", 42, "b/db", "Type the complete"),
             ("createvolume", 42, "../db", "without paths"),
             ("pausebridge", 42, "public", "Unknown project bridge"),
-            ("pull", 42, "--help", "public image"),
+            ("pull", 42, "--help", "image reference"),
         ] {
             let response = bridge.handle(
                 &json!({"op":op,"id":1,"revision":revision,

@@ -23,6 +23,9 @@ jobs:
       - run: node --test scripts/ci/handoff.test.mjs
       - name: Run the store scripts against stand-in services
         run: node --test scripts/ci/stores.test.mjs
+      - name: Check what publishing accepts as the bridge manifest, near and past its end date
+        shell: pwsh
+        run: ./scripts/ci/test-bridge.ps1
       - name: Check Azure permission scopes with local fixtures
         shell: pwsh
         run: ./scripts/ci/test-azure-setup.ps1
